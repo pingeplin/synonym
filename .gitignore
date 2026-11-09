@@ -1,2 +1,6 @@
 .claude/worktrees/
 .env
+/build/
+/HostApp.xcodeproj/
+/Frameworks/
+/Generated/

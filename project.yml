@@ -1,0 +1,105 @@
+name: HostApp
+
+options:
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    DEVELOPMENT_TEAM: 5Q458ND242
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+
+targets:
+  HostApp:
+    type: application
+    platform: macOS
+    sources: [App]
+    dependencies:
+      - target: FileProviderExtension
+      - target: Shared
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: HM Spike
+        LSUIElement: true
+    entitlements:
+      path: App/HostApp.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups: [5Q458ND242.com.eplin.hmsynology]
+        keychain-access-groups: [5Q458ND242.com.eplin.hmsynology.shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.eplin.hmsynology
+
+  FileProviderExtension:
+    type: app-extension
+    platform: macOS
+    sources:
+      - Extension
+      - path: Generated/HMCore/hm_ffi.swift
+        optional: true
+    dependencies:
+      - target: Shared
+        embed: false
+      - framework: Frameworks/HMCore.xcframework
+        embed: false
+    preBuildScripts:
+      - name: Build Rust core
+        script: '"${SRCROOT}/scripts/build-core.sh"'
+        basedOnDependencyAnalysis: false
+    info:
+      path: Extension/Info.plist
+      properties:
+        CFBundleDisplayName: HM Spike
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.fileprovider-nonui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FileProviderExtension
+          NSExtensionFileProviderDocumentGroup: 5Q458ND242.com.eplin.hmsynology
+          NSExtensionFileProviderSupportsEnumeration: true
+    entitlements:
+      path: Extension/FileProviderExtension.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups: [5Q458ND242.com.eplin.hmsynology]
+        com.apple.security.network.client: true
+        keychain-access-groups: [5Q458ND242.com.eplin.hmsynology.shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.eplin.hmsynology.fileprovider
+        ENABLE_USER_SCRIPT_SANDBOXING: false
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks"
+
+  Shared:
+    type: framework
+    platform: macOS
+    sources: [Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.eplin.hmsynology.shared-framework
+        GENERATE_INFOPLIST_FILE: true
+
+  SharedTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [SharedTests]
+    dependencies:
+      - target: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.eplin.hmsynology.shared-tests
+        GENERATE_INFOPLIST_FILE: true
+
+schemes:
+  HostApp:
+    build:
+      targets:
+        HostApp: all
+  SharedTests:
+    build:
+      targets:
+        SharedTests: [test]
+    test:
+      targets: [SharedTests]
