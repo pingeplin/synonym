@@ -1,0 +1,30 @@
+[package]
+name = "sync-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+testing = []
+live = []
+live-manual = ["live"]
+
+[dependencies]
+drive-model = { path = "../drive-model" }
+async-trait = "0.1.92"
+rand = "0.10.3"
+rusqlite = { version = "0.41.1", features = ["bundled"] }
+sha2 = "0.11.1"
+thiserror = "2.0.21"
+tracing = "0.1.44"
+
+[dev-dependencies]
+sync-core = { path = ".", features = ["testing"] }
+proptest = "1.12.0"
+secrecy = "0.10.3"
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "macros", "sync", "time"] }
+tracing-subscriber = { version = "0.3.23", features = ["registry"] }
+syno-connect = { path = "../syno-connect" }
+syno-drive = { path = "../syno-drive" }
+url = "2.5.8"

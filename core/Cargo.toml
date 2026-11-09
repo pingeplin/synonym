@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["drive-model", "hm-ffi", "syno-connect", "syno-drive"]
+members = ["drive-model", "hm-ffi", "syno-connect", "syno-drive", "sync-core"]
 
 [workspace.dependencies]
 async-trait = "0.1.92"

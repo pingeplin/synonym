@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a5cf50f8985d5744f14e95d23fb7d1b3a4c4e617d6cad5d8d322025dbc047528 # shrinks to initial = [(0, true), (0, false), (0, false)], listed = [554], ops = [Delete(2001463511915109307), Modify(11410691894307785448), Delete(14711096970447547643), Create { parent: 13468166968575450705, folder: false }, Poll, Create { parent: 13445044042940804090, folder: false }, Modify(9253966033979707544), Create { parent: 148414051920089921, folder: false }, Poll, Poll, Reconcile, Poll, Poll, Enumerate(16273225829653118556), Poll, Poll, Create { parent: 11400758577397858982, folder: true }, Rename(9544335610718163309), Rename(3655712421346368848), Move { item: 15831954400243215991, dest: 16370459188237260612 }, Poll, Delete(3519136740083890611), Enumerate(13968556009749071136), Enumerate(7094092431897345188), Modify(14384341423500156955), Create { parent: 1388834387204246564, folder: true }]

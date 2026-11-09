@@ -150,3 +150,38 @@
 | `conflict_action=version` 上傳後立刻 `get`（同一個 session 和新 session，30 輪） | 0 次失敗 |
 
 結論：約 1% 的登入回傳一個從第一個請求就無效的 session，原因不明（NAS 端）。它不會影響其他 session。對產品的影響：`syno-drive` 收到 1002 時重新登入一次並重送（spec 2611.0004），所以已經處理；連續兩次都拿到無效 session 的機率約 0.01%，這時回傳 `Api { code: 1002 }`，由呼叫者的下一個週期重試。測試用的原始請求層 session 現在也在登入後先確認 session 有效，無效時重新登入（最多 3 次）。
+
+## 8. sync-core live 測試（spec 2611.0005）
+
+日期：2026-11-09。`core/sync-core/tests/live.rs`，用 `syno-drive` 的 `DriveClient`（TLS 由 `syno-connect` 用 leaf 憑證的 SHA-256 釘選）。同一個帳號登入兩個 session（A、B）。所有寫入都在新建的 `/mydrive/hm-test-<16 hex>/`，結束時刪除並確認已經不在 My Drive；兩個 session 都已經登出。團隊資料夾只有讀取（`get` 根目錄）。執行 2 次，結果相同，沒有出現 1002。
+
+### 8.1 L1：另一個 session 的深層變更
+
+A 建立 `hm-test-<r>/1/2/3/4/5/`，第 5 層上傳 `m`、`d`、`s`，用 A 的 `Poller` 列出 My Drive 根目錄和全部 6 層，再輪詢一次。然後 B 在第 5 層上傳新檔案 `n`、用 `conflict_action=version` 上傳新內容到 `m`、刪除 `d`。A 執行一次 `poll_once`。
+
+| 項目 | 結果 |
+|---|---|
+| A 的 `changes_since`，`hm-test-<r>` 子樹內 | ✅ 正好 3 個：`n`、`m` 在 `updated`，`d` 在 `deleted`。子樹外 0 個 |
+| 上層資料夾（`hm-test-<r>`、`1`–`5`）有沒有被送出 | ✅ 沒有。上層資料夾的 `change_id` 改變了，但可見欄位（包括 `modified_time`）沒有改變 |
+| 這次輪詢的請求數 | 17（`list_views` 1 + 團隊資料夾 `get` 1 + My Drive 根目錄和 6 層，每層 `list` + `get` 一次，都是一致的列表） |
+| 下一次 `poll_once` 的請求數 | ✅ 3，等於基準請求數（2 個 view + 1） |
+| `list(第 5 層)` 不包含 `d`（A7） | ✅ |
+| `list` 和 `get` 的可見欄位一致（A1） | ✅ 檔案 `m` 和資料夾 `4` 都一致；`change_id` 也一致 |
+| B 的上傳讓 `m` 保持同一個 `file_id`（設計前提 #5） | ✅ |
+
+所以設計的 Key assumption 在「同一個帳號的另一個 session、5 層深」成立（A2 的一部分）。不同使用者、網頁介面（L2）、官方 client（L3）、團隊資料夾（L4，A3）沒有驗證。
+
+### 8.2 A4：檔案自己的 `change_id`
+
+| 檔案 | B 修改前 | B 修改後 | B 做了什麼 |
+|---|---|---|---|
+| `m`（第 1 次） | 6058 | 6062 | 上傳新內容 |
+| `s`（第 1 次） | 6060 | 6060 | 沒有改變（兄弟檔案 `n` 新增、`d` 刪除） |
+| `m`（第 2 次） | 6077 | 6081 | 上傳新內容 |
+| `s`（第 2 次） | 6079 | 6079 | 沒有改變 |
+
+和 §7.2 一致：檔案自己的 `change_id` 在自己改變時增加，兄弟改變時不變。資料夾 `4` 的 `change_id`（6063、6082）比 `m` 大，因為之後 `d` 的刪除又讓上層增加（§1）。`sync-core` 的正確性不依賴 A4。
+
+### 8.3 L2：Drive 網頁介面（手動）
+
+測試 `l2_web_ui_rename_is_found_by_one_poll` 已經寫好。它需要有人操作，所以只在 feature `live-manual` 下建置：`HM_TEST_ENV_FILE=<.env 的路徑> cargo test -p sync-core --features live-manual --test live -- --ignored --test-threads=1 l2`。開始時它印出步驟：在網頁介面打開 `My Drive > hm-test-<r> > 1 > 2 > 3 > 4 > 5`，把 `rename-me.txt` 改名為 `renamed-in-web-ui.txt`，然後按 Enter。**還沒有執行**：需要開發者操作。
