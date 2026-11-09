@@ -58,12 +58,27 @@
 |---|---|
 | 登入、列出、讀取、下載、上傳、建立、改名、移動、刪除 | ✅ 實測 |
 | `change_id` 是子樹變更計數器 | ✅ 實測 |
-| `file_id` 在移動和改名後不變 | ✅ 實測 |
+| `file_id` 在改名後不變（資料夾和檔案） | ✅ 實測（檔案：[live-probe](live-probe-2026-11-09.md) §7.2） |
+| `file_id` 在移動後不變 | ⚠️ 只有 `conflict_action="autorename"` 或不送時成立；`"stop"` 會產生新的 `file_id`（包括子項目）（[live-probe](live-probe-2026-11-09.md) §7.3a） |
+| `file_id` 在 `conflict_action=version` 上傳新內容後不變（設計前提 #5） | ✅ 實測（§7.2） |
+| 改名不改 `hash`（設計前提 #6） | ✅ 實測（§7.2） |
+| `version` 上傳保留舊版本（設計前提 #7） | ✅ `revisions` 加 1；改名也加 1（§7.2） |
+| `get`、`list`、`create`、`update`、`upload`、`move`、`delete` 接受 `id:` 路徑（設計前提 #4） | ✅ 實測（§7.2） |
+| 同一個帳號同時有兩個 session（設計前提 #10） | ✅ 實測（§7.2）；24 個同時存在也都有效；登出一個 session 不影響其他 session（§7.4） |
+| 新登入的 session 偶爾一開始就無效 | ⚠️ 約 1%（510 次裡 5 次），只影響那個新 session；由重新登入一次處理（§7.4） |
+| Session 過期的錯誤碼 106/107/119（設計前提 #9） | ❌ 已登出的 session：`Files` 1002、`TeamFolders` 105、`Tasks get` 1000（§7.3b）。逾時和被中斷的情況沒有測試 |
+| `Files` 1003 = 項目不存在 | ✅ 從來沒有存在過的路徑（§7.3c） |
+| 已刪除的項目，`get id:` 回傳 `removed: true`，不是錯誤 | ✅ 實測（§7.3c）；`list` 不回傳已刪除的項目 |
+| 登入回應有 `did`（沒有 2FA 也有） | ✅ 實測（§7.1） |
+| `Files list` 回應有 `total` | ✅ 實測（§7.1） |
+| 登入用 `POST` body；控制請求用 `POST` form body + `_sid` 在 query | ✅ 實測（§7.1） |
 | 下載支援 HTTP Range | ✅ 實測 |
 | `Tasks get` 的用法和「只能讀一次」 | ✅ 實測 |
 | REST v1/v2 端點存在 | ✅ 實測（只測 login） |
-| 2FA OTP 和 device token | ❌ 沒有實測 |
+| 2FA OTP 和 device token（設計前提 #8）；Auth 錯誤碼 403、404、406 | ❌ 沒有實測（S33 需要開啟 2FA 的帳號，已跳過）。只知道回應欄位叫 `did`（§7.1） |
+| Auth 錯誤碼 400（錯誤的密碼） | ❌ 沒有實測（S44 需要 `HM_TEST_ALLOW_BAD_LOGIN=1`，已跳過） |
 | 上傳是否保留 `modified_time` | ✅ 實測：放在 query string，Unix 秒（[large-upload.md](large-upload.md)） |
 | 分段或續傳上傳（HTTP） | ✅ 實測：`upload` v2 + `SLICEUPLOAD` header（[large-upload.md](large-upload.md)） |
-| 上傳大小限制 | ❌ 沒有文件，也沒有實測 |
+| 上傳大小限制（設計前提 #14 的一部分） | ❌ 沒有文件，也沒有實測 |
+| 未完成的暫存檔保留多久（設計前提 #14） | ✅ 下限：鎖解除後至少 120 分鐘（S34，每 15 分鐘查詢一次，`uploaded_size` 不變）。查詢可能延長保留時間，所以只是下限（[large-upload.md](large-upload.md) §3.4） |
 | webhook payload 和 `app_id` | ❌ 沒有實測 |

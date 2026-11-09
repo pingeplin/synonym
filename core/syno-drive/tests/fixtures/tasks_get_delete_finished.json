@@ -1,0 +1,22 @@
+{
+  "progress": 100,
+  "result": {
+    "action": "delete",
+    "errors": null,
+    "names": [
+      "b.txt"
+    ],
+    "params": {
+      "files": [
+        {
+          "path": "id:100000000000000005"
+        }
+      ],
+      "permanent": 0
+    },
+    "processed_size": 1,
+    "total_size": 1
+  },
+  "status": "finished",
+  "task_id": "task-28"
+}

@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": 1002,
+    "errors": {
+      "line": 87,
+      "message": "get file infomation failed"
+    }
+  },
+  "success": false
+}

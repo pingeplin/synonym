@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "capabilities": {
+        "can_comment": false,
+        "can_delete": false,
+        "can_download": true,
+        "can_encrypt": false,
+        "can_organize": false,
+        "can_preview": true,
+        "can_read": true,
+        "can_rename": false,
+        "can_share": false,
+        "can_sync": true,
+        "can_write": false
+      },
+      "disable_download": false,
+      "enable_versioning": false,
+      "file_id": "100000000000000001",
+      "keep_versions": 0,
+      "name": "team-a",
+      "team_id": "1"
+    }
+  ],
+  "total": 1
+}

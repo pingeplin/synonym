@@ -1,0 +1,71 @@
+{
+  "access_time": 1794194035,
+  "adv_shared": false,
+  "app_properties": {
+    "type": "none"
+  },
+  "capabilities": {
+    "can_auto_lock": false,
+    "can_comment": true,
+    "can_delete": true,
+    "can_download": true,
+    "can_encrypt": true,
+    "can_lock": false,
+    "can_organize": true,
+    "can_preview": true,
+    "can_read": true,
+    "can_rename": true,
+    "can_share": true,
+    "can_sync": true,
+    "can_write": true
+  },
+  "change_id": 156,
+  "change_time": 1794194035,
+  "content_snippet": "",
+  "content_type": "document",
+  "created_time": 1794194035,
+  "disable_download": false,
+  "display_path": "/recycle-bin/mydrive/b.txt",
+  "dsm_path": "",
+  "enable_watermark": false,
+  "encrypted": false,
+  "file_id": "100000000000000005",
+  "force_watermark_download": false,
+  "hash": "c407e02a4c1362f506fca9a357ec5d6e",
+  "image_metadata": {
+    "time": 1600000005
+  },
+  "in_disconnected_cold_tier": false,
+  "labels": [],
+  "max_id": 154,
+  "modified_time": 1600000005,
+  "name": "b.txt",
+  "node_locking": {
+    "is_locked": false
+  },
+  "original_path": "/mydrive/hm-test-0000000000000000/b.txt",
+  "owner": {
+    "display_name": "tester",
+    "name": "tester",
+    "nickname": "",
+    "uid": 99999
+  },
+  "parent_id": "100000000000000004",
+  "path": "/hm-test-0000000000000000/b.txt",
+  "permanent_link": "PermanentLinkRedacted0000000000",
+  "properties": {},
+  "recycled_time": 1794194036,
+  "removed": true,
+  "revisions": 3,
+  "shared": false,
+  "shared_with": [],
+  "size": 6000,
+  "starred": false,
+  "support_remote": false,
+  "sync_id": 156,
+  "sync_to_device": false,
+  "transient": false,
+  "type": "file",
+  "version_id": "156",
+  "watermark_version": 0
+}

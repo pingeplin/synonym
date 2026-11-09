@@ -1,0 +1,34 @@
+{
+  "progress": 100,
+  "result": {
+    "action": "move",
+    "errors": [],
+    "names": [
+      "y.txt"
+    ],
+    "params": {
+      "files": [
+        {
+          "path": "id:100000000000000003"
+        }
+      ],
+      "to_parent_folder": "id:100000000000000006",
+      "to_parent_folder_name": "sub"
+    },
+    "processed_size": 1048576,
+    "targets": [
+      {
+        "file_id": "100000000000000007",
+        "file_size": 1048576,
+        "file_type": "file",
+        "name": "y.txt",
+        "parent_id": "100000000000000006",
+        "path": "/hm-test-0000000000000000/sub/y.txt",
+        "permanent_link": "PermanentLinkRedacted0000000000"
+      }
+    ],
+    "total_size": 1048576
+  },
+  "status": "finished",
+  "task_id": "task-26"
+}

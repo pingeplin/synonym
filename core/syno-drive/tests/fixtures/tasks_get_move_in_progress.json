@@ -1,0 +1,21 @@
+{
+  "progress": 0,
+  "result": {
+    "action": "move",
+    "errors": null,
+    "names": [
+      "y.txt"
+    ],
+    "params": {
+      "files": [
+        {
+          "path": "id:100000000000000003"
+        }
+      ],
+      "to_parent_folder": "id:100000000000000006",
+      "to_parent_folder_name": "sub"
+    }
+  },
+  "status": "in_progress",
+  "task_id": "task-26"
+}

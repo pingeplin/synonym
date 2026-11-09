@@ -1,0 +1,79 @@
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use drive_model::{
+    DriveError, DriveRead, DriveWrite, FileId, Item, Progress, TaskOutcome, UploadJournal, UploadKey, UploadRequest,
+    View,
+};
+
+use crate::auth::Session;
+use crate::clock::Clock;
+use crate::config::DriveConfig;
+use crate::files::{self, id_path};
+use crate::upload::UploadStats;
+
+pub struct DriveClient {
+    pub(crate) session: Session,
+    pub(crate) cfg: DriveConfig,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) uploads: Mutex<HashMap<UploadKey, UploadStats>>,
+}
+
+impl DriveClient {
+    pub fn new(session: Session, cfg: DriveConfig, clock: Arc<dyn Clock>) -> Self {
+        Self { session, cfg, clock, uploads: Mutex::new(HashMap::new()) }
+    }
+
+    pub async fn logout(self) -> Result<(), DriveError> {
+        self.session.logout().await
+    }
+}
+
+#[async_trait]
+impl DriveRead for DriveClient {
+    async fn list_views(&self) -> Result<Vec<View>, DriveError> {
+        files::list_views(&self.session, self.cfg.list_page_size).await
+    }
+
+    async fn list(&self, folder: &FileId) -> Result<Vec<Item>, DriveError> {
+        files::list(&self.session, self.cfg.list_page_size, folder).await
+    }
+
+    async fn get(&self, id: &FileId) -> Result<Item, DriveError> {
+        files::get(&self.session, &id_path(id)).await
+    }
+}
+
+#[async_trait]
+impl DriveWrite for DriveClient {
+    async fn download(&self, id: &FileId, dest: &Path, progress: &dyn Progress) -> Result<(), DriveError> {
+        self.download_impl(id, dest, progress).await
+    }
+
+    async fn upload(
+        &self,
+        req: UploadRequest,
+        journal: &dyn UploadJournal,
+        progress: &dyn Progress,
+    ) -> Result<Item, DriveError> {
+        self.upload_impl(req, journal, progress).await
+    }
+
+    async fn create_folder(&self, parent: &FileId, name: &str) -> Result<Item, DriveError> {
+        files::create_folder(&self.session, parent, name).await
+    }
+
+    async fn rename(&self, id: &FileId, name: &str) -> Result<Item, DriveError> {
+        files::rename(&self.session, id, name).await
+    }
+
+    async fn move_to(&self, id: &FileId, new_parent: &FileId) -> Result<TaskOutcome, DriveError> {
+        self.move_impl(id, new_parent).await
+    }
+
+    async fn delete(&self, id: &FileId) -> Result<TaskOutcome, DriveError> {
+        self.delete_impl(id).await
+    }
+}
