@@ -1,0 +1,54 @@
+{
+  "command": "get_server_info",
+  "version": 1,
+  "errno": 0,
+  "env": {
+    "control_host": "ctl.example",
+    "relay_region": "xx1"
+  },
+  "server": {
+    "serverID": "987654321",
+    "ds_state": "CONNECTED",
+    "ddns": "nas.ddns.example",
+    "fqdn": "nas.fqdn.example",
+    "external": {
+      "ip": "203.0.113.20",
+      "ipv6": "2001:db8::20"
+    },
+    "interface": [
+      {
+        "ip": "10.1.0.11",
+        "ipv6": [{ "address": "fe80::11", "scope": "link" }],
+        "name": "eth0"
+      },
+      {
+        "ip": "10.1.0.12",
+        "ipv6": [],
+        "name": "eth1"
+      }
+    ],
+    "ca_fingerprints": [
+      "1111111111111111111111111111111111111111111111111111111111111111",
+      "2222222222222222222222222222222222222222222222222222222222222222"
+    ],
+    "pingpong_path": "",
+    "redirect_prefix": "",
+    "udp_punch_port": 0
+  },
+  "service": {
+    "port": 5443,
+    "ext_port": 15443,
+    "relay_ip": "198.51.100.30",
+    "relay_dn": "relay.example",
+    "relay_port": 40443
+  },
+  "smartdns": {
+    "host": "fullnas.direct.quickconnect.to",
+    "lan": [
+      "10-1-0-11.fullnas.direct.quickconnect.to",
+      "10-1-0-12.fullnas.direct.quickconnect.to"
+    ],
+    "external": "syn4-wan.fullnas.direct.quickconnect.to",
+    "externalv6": "syn6-wan.fullnas.direct.quickconnect.to"
+  }
+}

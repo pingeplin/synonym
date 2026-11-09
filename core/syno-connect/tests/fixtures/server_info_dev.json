@@ -1,0 +1,53 @@
+{
+  "command": "get_server_info",
+  "env": {
+    "control_host": "usc.quickconnect.to",
+    "relay_region": "tw"
+  },
+  "errno": 0,
+  "server": {
+    "ca_fingerprints": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "ddns": "NULL",
+    "ds_state": "CONNECTED",
+    "external": {
+      "ip": "203.0.113.7",
+      "ipv6": "::"
+    },
+    "fqdn": "NULL",
+    "gateway": "10.0.0.1",
+    "interface": [
+      {
+        "ip": "10.0.0.10",
+        "ipv6": [],
+        "mask": "255.255.255.0",
+        "name": "eth0"
+      }
+    ],
+    "ipv6_tunnel": [],
+    "is_bsm": false,
+    "pingpong_path": "",
+    "redirect_prefix": "",
+    "serverID": "123456789",
+    "tcp_punch_port": 0,
+    "udp_punch_port": 40000
+  },
+  "service": {
+    "port": 5443,
+    "ext_port": 0,
+    "pingpong": "UNKNOWN",
+    "pingpong_desc": []
+  },
+  "smartdns": {
+    "host": "abcdefghijkl.direct.quickconnect.to",
+    "external": "syn4-wanlabel-203-0-113-7.abcdefghijkl.direct.quickconnect.to",
+    "externalv6": "syn6-wanlabelv6.abcdefghijkl.direct.quickconnect.to",
+    "lan": [
+      "10-0-0-10.abcdefghijkl.direct.quickconnect.to"
+    ],
+    "hole_punch": "10-0-0-10.abcdefghijkl.direct.quickconnect.to"
+  },
+  "version": 1
+}

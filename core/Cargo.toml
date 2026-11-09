@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+members = ["syno-connect"]
+
+[workspace.dependencies]
+async-trait = "0.1.92"
+futures-util = { version = "0.3.31", default-features = false, features = ["std"] }
+hex = "0.4.3"
+md-5 = "0.11.0"
+rcgen = { version = "0.14.10", default-features = false, features = ["aws_lc_rs", "pem"] }
+reqwest = { version = "0.13.5", default-features = false }
+rustls = { version = "0.23.46", default-features = false, features = ["std", "tls12", "aws_lc_rs"] }
+rustls-platform-verifier = "0.7.1"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+thiserror = "2.0.21"
+time = "0.3"
+tokio = "1.54.1"
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+url = "2.5.8"
+x509-parser = "0.18.1"
