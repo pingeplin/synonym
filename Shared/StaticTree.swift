@@ -29,7 +29,7 @@ public struct StaticTree: Sendable {
     public static let rootID = NSFileProviderItemIdentifier.rootContainer.rawValue
 
     public static let spike = StaticTree(rootName: SpikeIdentifiers.domainDisplayName, files: [
-        ("README.txt", .text("hm-synology-client spike")),
+        ("README.txt", .text("synonym-drive spike")),
         ("empty.txt", .text("")),
         ("文件/報告.txt", .text("繁體中文內容")),
         ("nested/a/b/deep.txt", .text("deep")),

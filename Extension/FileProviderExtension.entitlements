@@ -6,13 +6,13 @@
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>5Q458ND242.com.eplin.hmsynology</string>
+		<string>5Q458ND242.tech.radiw.synonym</string>
 	</array>
 	<key>com.apple.security.network.client</key>
 	<true/>
 	<key>keychain-access-groups</key>
 	<array>
-		<string>5Q458ND242.com.eplin.hmsynology.shared</string>
+		<string>5Q458ND242.tech.radiw.synonym.shared</string>
 	</array>
 </dict>
 </plist>

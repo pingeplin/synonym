@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds core/hm-ffi for arm64 macOS and packages it as Frameworks/HMCore.xcframework
-# plus the generated Swift binding in Generated/HMCore/.
+# Builds core/syn-ffi for arm64 macOS and packages it as Frameworks/SynCore.xcframework
+# plus the generated Swift binding in Generated/SynCore/.
 set -euo pipefail
 
 export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:$PATH"
@@ -9,23 +9,23 @@ export MACOSX_DEPLOYMENT_TARGET=26.0
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 core="$repo/core"
 target="aarch64-apple-darwin"
-library="$core/target/$target/release/libhm_ffi.a"
-staging="$repo/build/hm-core"
+library="$core/target/$target/release/libsyn_ffi.a"
+staging="$repo/build/syn-core"
 headers="$staging/include"
-swift_out="$repo/Generated/HMCore"
-xcframework="$repo/Frameworks/HMCore.xcframework"
+swift_out="$repo/Generated/SynCore"
+xcframework="$repo/Frameworks/SynCore.xcframework"
 
 cd "$core"
-cargo build -p hm-ffi --release --target "$target"
+cargo build -p syn-ffi --release --target "$target"
 
 bindgen() {
-  cargo run --quiet -p hm-ffi --features bindgen --bin uniffi-bindgen-swift -- "$@"
+  cargo run --quiet -p syn-ffi --features bindgen --bin uniffi-bindgen-swift -- "$@"
 }
 
 rm -rf "$staging"
 mkdir -p "$headers" "$swift_out"
 bindgen --swift-sources "$library" "$swift_out"
-bindgen --headers --modulemap --module-name hm_ffiFFI \
+bindgen --headers --modulemap --module-name syn_ffiFFI \
   --modulemap-filename module.modulemap "$library" "$headers"
 
 rm -rf "$xcframework"

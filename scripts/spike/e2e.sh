@@ -1,26 +1,27 @@
 #!/usr/bin/env bash
 # End-to-end acceptance test for spec 2611.0002 (S1–S12).
-# It changes the real environment: it installs HostApp into ~/Applications, registers the
-# File Provider domain "spike" and the keychain item hm-spike/nonce, and always removes the
+# It changes the real environment: it installs Synonym.app into ~/Applications, registers the
+# File Provider domain "spike" and the keychain item synonym-spike/nonce, and always removes the
 # domain and the keychain item with --teardown before it exits. The app stays installed,
 # because System Settings keeps the user's enable switch for it.
 set -uo pipefail
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 team=5Q458ND242
+host_id=tech.radiw.synonym
+extension_id="$host_id.fileprovider"
+app_group="$team.$host_id"
+keychain_group="$app_group.shared"
 cloud="$HOME/Library/CloudStorage"
-group="$HOME/Library/Group Containers/$team.com.eplin.hmsynology"
+group="$HOME/Library/Group Containers/$app_group"
 result_file="$group/hostapp-result.txt"
 domain_path_file="$group/domain-path.txt"
 crash_reports="$HOME/Library/Logs/DiagnosticReports"
 derived="$repo/build/DerivedData"
-built_app="$derived/Build/Products/Debug/HostApp.app"
-app="$HOME/Applications/HostApp.app"
+built_app="$derived/Build/Products/Debug/Synonym.app"
+app="$HOME/Applications/Synonym.app"
 appex="$app/Contents/PlugIns/FileProviderExtension.appex"
 lsregister=/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister
-extension_id=com.eplin.hmsynology.fileprovider
-app_group="$team.com.eplin.hmsynology"
-keychain_group="$team.com.eplin.hmsynology.shared"
 wait_seconds=30
 register_seconds=120
 max_recoveries=2
@@ -36,7 +37,7 @@ app_installed=false
 finishing=false
 failed_while_finishing=false
 teardown_result="teardown keychain=absent"
-app_folder_prefix="HostApp-"
+app_folder_prefix="Synonym-"
 
 # Exits, except during finish, which must still run its remaining checks.
 fail() {
@@ -198,7 +199,7 @@ teardown_domain() {
   remove_domain "$1" || exit 1
 }
 
-# Folders named like the spike's domain folder (observed prefix "HostApp-").
+# Folders named like the spike's domain folder (observed prefix "Synonym-").
 spike_folders() {
   local name
   while IFS= read -r name; do
@@ -355,11 +356,11 @@ install_app() {
   local installed_id
   if [[ -e $app ]]; then
     installed_id=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Contents/Info.plist" 2>/dev/null)
-    [[ $installed_id == com.eplin.hmsynology ]] || fail S1 "refusing to replace $app: its bundle id is <$installed_id>"
+    [[ $installed_id == "$host_id" ]] || fail S1 "refusing to replace $app: its bundle id is <$installed_id>"
     rm -rf "$app"
   fi
   mkdir -p "$(dirname "$app")"
-  ditto "$built_app" "$app" || fail S1 "cannot copy HostApp to $app"
+  ditto "$built_app" "$app" || fail S1 "cannot copy Synonym.app to $app"
   "$lsregister" -u "$built_app"
   "$lsregister" -f "$app" || fail S1 "lsregister -f $app failed"
   app_installed=true
@@ -367,11 +368,11 @@ install_app() {
 
 scenario_s1_build() {
   local log="$work/xcodebuild.log"
-  rm -rf "$repo/build" "$repo/HostApp.xcodeproj" "$repo/Frameworks/HMCore.xcframework" "$repo/Generated"
+  rm -rf "$repo/build" "$repo/Synonym.xcodeproj" "$repo/Frameworks/SynCore.xcframework" "$repo/Generated"
   mkdir -p "$work"
   "$repo/scripts/build-core.sh" > "$work/build-core.log" 2>&1 || { cat "$work/build-core.log"; fail S1 "build-core.sh failed"; }
   (cd "$repo" && xcodegen generate --quiet) || fail S1 "xcodegen generate failed"
-  if ! xcodebuild -project "$repo/HostApp.xcodeproj" -scheme HostApp -configuration Debug \
+  if ! xcodebuild -project "$repo/Synonym.xcodeproj" -scheme Synonym -configuration Debug \
     -derivedDataPath "$derived" -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="$team" build > "$log" 2>&1; then
     print_build_errors "$log"
     fail S1 "xcodebuild failed"
@@ -398,7 +399,7 @@ print_enable_instructions() {
 MANUAL STEP: macOS registered the domain "spike" as user-disabled (fileproviderctl dump: user-disabled).
 This script removes the domain when it exits. To enable it:
   1. open -W -a "$app" --args --setup-no-secret
-  2. Turn on "HM Spike" in System Settings > General > Login Items & Extensions > File Providers.
+  2. Turn on "Synonym" in System Settings > General > Login Items & Extensions > File Providers.
   3. Check that "fileproviderctl dump $extension_id/spike" shows "enabled: yes".
   4. Run this script again.
 EOF
@@ -425,7 +426,7 @@ scenario_s4_placeholder_tree() {
 }
 
 scenario_s5_download_on_open() {
-  expect_content S5 README.txt "hm-synology-client spike"
+  expect_content S5 README.txt "synonym-drive spike"
   ! is_dataless README.txt || fail S5 "README.txt is still dataless after reading"
   pass S5
 }

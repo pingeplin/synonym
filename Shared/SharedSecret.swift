@@ -13,7 +13,7 @@ public struct KeychainError: Error, CustomStringConvertible {
 /// A generic password item in the data-protection keychain, shared through a keychain access group.
 public struct SharedSecret: Sendable {
     public static let spikeNonce = SharedSecret(
-        service: "hm-spike",
+        service: "synonym-spike",
         account: "nonce",
         accessGroup: SpikeIdentifiers.keychainAccessGroup
     )

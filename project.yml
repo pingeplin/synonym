@@ -1,4 +1,4 @@
-name: HostApp
+name: Synonym
 
 options:
   deploymentTarget:
@@ -12,7 +12,7 @@ settings:
     SWIFT_VERSION: "5.0"
 
 targets:
-  HostApp:
+  Synonym:
     type: application
     platform: macOS
     sources: [App]
@@ -22,29 +22,29 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: HM Spike
+        CFBundleDisplayName: Synonym
         LSUIElement: true
     entitlements:
-      path: App/HostApp.entitlements
+      path: App/Synonym.entitlements
       properties:
         com.apple.security.app-sandbox: true
-        com.apple.security.application-groups: [5Q458ND242.com.eplin.hmsynology]
-        keychain-access-groups: [5Q458ND242.com.eplin.hmsynology.shared]
+        com.apple.security.application-groups: [5Q458ND242.tech.radiw.synonym]
+        keychain-access-groups: [5Q458ND242.tech.radiw.synonym.shared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.eplin.hmsynology
+        PRODUCT_BUNDLE_IDENTIFIER: tech.radiw.synonym
 
   FileProviderExtension:
     type: app-extension
     platform: macOS
     sources:
       - Extension
-      - path: Generated/HMCore/hm_ffi.swift
+      - path: Generated/SynCore/syn_ffi.swift
         optional: true
     dependencies:
       - target: Shared
         embed: false
-      - framework: Frameworks/HMCore.xcframework
+      - framework: Frameworks/SynCore.xcframework
         embed: false
     preBuildScripts:
       - name: Build Rust core
@@ -53,22 +53,22 @@ targets:
     info:
       path: Extension/Info.plist
       properties:
-        CFBundleDisplayName: HM Spike
+        CFBundleDisplayName: Synonym
         NSExtension:
           NSExtensionPointIdentifier: com.apple.fileprovider-nonui
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FileProviderExtension
-          NSExtensionFileProviderDocumentGroup: 5Q458ND242.com.eplin.hmsynology
+          NSExtensionFileProviderDocumentGroup: 5Q458ND242.tech.radiw.synonym
           NSExtensionFileProviderSupportsEnumeration: true
     entitlements:
       path: Extension/FileProviderExtension.entitlements
       properties:
         com.apple.security.app-sandbox: true
-        com.apple.security.application-groups: [5Q458ND242.com.eplin.hmsynology]
+        com.apple.security.application-groups: [5Q458ND242.tech.radiw.synonym]
         com.apple.security.network.client: true
-        keychain-access-groups: [5Q458ND242.com.eplin.hmsynology.shared]
+        keychain-access-groups: [5Q458ND242.tech.radiw.synonym.shared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.eplin.hmsynology.fileprovider
+        PRODUCT_BUNDLE_IDENTIFIER: tech.radiw.synonym.fileprovider
         ENABLE_USER_SCRIPT_SANDBOXING: false
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks"
 
@@ -78,7 +78,7 @@ targets:
     sources: [Shared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.eplin.hmsynology.shared-framework
+        PRODUCT_BUNDLE_IDENTIFIER: tech.radiw.synonym.shared-framework
         GENERATE_INFOPLIST_FILE: true
 
   SharedTests:
@@ -89,14 +89,14 @@ targets:
       - target: Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.eplin.hmsynology.shared-tests
+        PRODUCT_BUNDLE_IDENTIFIER: tech.radiw.synonym.shared-tests
         GENERATE_INFOPLIST_FILE: true
 
 schemes:
-  HostApp:
+  Synonym:
     build:
       targets:
-        HostApp: all
+        Synonym: all
   SharedTests:
     build:
       targets:

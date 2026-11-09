@@ -103,7 +103,7 @@
 腳本：`scripts/web-ui-change-id-diag.py`（只用 Python 標準函式庫；TLS 用 `HM_TEST_CERT_SHA256` 釘選；不印出帳號、密碼、`sid`、`synotoken`）。
 
 ```
-cd <repo> && python3 -I scripts/web-ui-change-id-diag.py .env
+cd ~/workspace/hm-synology-client && python3 -I scripts/web-ui-change-id-diag.py ~/workspace/hm-synology-client/.env
 ```
 
 它做的事：

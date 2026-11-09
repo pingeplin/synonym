@@ -47,7 +47,7 @@ Shared/                  Swift 共用型別、app group 路徑
 | `fileproviderctl` 指令和 log subsystem | ✅ 在開發用 Mac 上檢查 |
 | 系統會不會載入用付費 team 簽章的 extension | ✅ 會（app 在 `~/Applications`、使用者啟用 domain 以後）。e2e S1–S12 全部通過過一次以上。見下面「Spike 2611.0002 實測紀錄」 |
 | Keychain access group 在 app 和 extension 之間共用 | ✅ HostApp 寫入的 nonce，extension 讀到完全相同的值（S6、S11） |
-| UniFFI async（`async_runtime = "tokio"`）在 Rust 端可以用 | ✅ 在開發用 Mac 上實測（`cargo test -p hm-ffi`，見 A6） |
+| UniFFI async（`async_runtime = "tokio"`）在 Rust 端可以用 | ✅ 在開發用 Mac 上實測（`cargo test -p hm-ffi`，見 A6；這個 crate 在 2026-11-09 改名為 `syn-ffi`） |
 | UniFFI 0.32.2 的 `uniffi-bindgen-swift` 可以從 staticlib（`.a`）產生 Swift binding、header、modulemap | ✅ 在開發用 Mac 上實測 |
 | Extension 透過 UniFFI 呼叫 Rust async 函式 | ✅ `diagnostics/rust.txt` 等於 `shasum -a 256` 的結果（S7、S12） |
 | App 是否必須放在 `/Applications` | ✅ **不需要 `/Applications`，但不可以在隱藏資料夾裡。** App 在 `.claude/worktrees/…` 時，「系統設定」的 File Providers 清單不列出它；放在 `~/Applications`（不需要管理者權限）可以 |
@@ -63,7 +63,7 @@ Shared/                  Swift 共用型別、app group 路徑
 只用 `-allowProvisioningUpdates` 時，每個 target 都失敗：
 
 ```
-error: Device "EPs-MBP" isn't registered in your developer account. The device must be registered in order to be included in a provisioning profile. (in target 'HostApp' from project 'HostApp')
+error: Device "<device>" isn't registered in your developer account. The device must be registered in order to be included in a provisioning profile. (in target 'HostApp' from project 'HostApp')
 error: No profiles for 'com.eplin.hmsynology' were found: Xcode couldn't find any Mac App Development provisioning profiles matching 'com.eplin.hmsynology'. (in target 'HostApp' from project 'HostApp')
 ```
 
@@ -78,7 +78,7 @@ error: No profiles for 'com.eplin.hmsynology' were found: Xcode couldn't find an
 - 第一次註冊時，`fileproviderctl dump com.eplin.hmsynology.fileprovider/spike` 顯示 `(⏹  user-disabled)`；`fileproviderd` 的每個工作都失敗：`FP -2011 "Sync is not enabled"`（`NSFileProviderError.domainDisabled`）；domain 裡的任何路徑都回傳 `Operation timed out`；extension process 沒有啟動。
 - App 在 `.claude/worktrees/…`（隱藏資料夾）時，「系統設定 > 一般 > 登入項目與延伸功能 > File Providers」不列出 extension。專案負責人把 app 複製到 `~/Applications/HostApp.app`（`ditto`、`lsregister -u` 舊路徑、`lsregister -f` 新路徑），重新註冊 domain 以後，清單出現它，啟用以後 dump 顯示 `enabled: yes`。
 - 啟用狀態**會保留**：`--teardown` 再 `--setup-no-secret` 以後，dump 仍然是 `enabled: yes`；e2e 每次重新安裝 app（`rm -rf` + `ditto`）以後，S3 也沒有出現 `user-disabled`。
-- `e2e.sh` 現在把 app 安裝到 `~/Applications/HostApp.app`，結束時 app 留在那裡。
+- `e2e.sh` 現在把 app 安裝到 `~/Applications/Synonym.app`（2026-11-09 改名以前是 `~/Applications/HostApp.app`），結束時 app 留在那裡。
 
 ### Extension 的兩個錯誤（已修正）
 
@@ -90,6 +90,26 @@ error: No profiles for 'com.eplin.hmsynology' were found: Xcode couldn't find an
 - 實際名稱是 `HostApp-HMSpike`：display name `HM Spike` 的空白被移除。
 - HostApp 和 extension 的 `CFBundleDisplayName` 改成 `HM Spike` 以後，名稱**仍然**是 `HostApp-HMSpike`。所以字首不是 `CFBundleDisplayName`（推測是 `CFBundleName` 或執行檔名稱，沒有確認）。
 - HostApp 現在用 `getUserVisibleURL(for: .rootContainer)` 取得路徑，寫入 group container 的 `domain-path.txt`；`e2e.sh` 用這個路徑，不再用名稱規則。
+
+### 改名為 Synonym（2026-11-09）
+
+專案改名為 Synonym（見設計文件的「開發者已經確認的決定」）。這份文件裡的舊識別碼（`com.eplin.hmsynology*`、`HostApp.app`、`HM Spike`、`HostApp-HMSpike`）是改名以前的實測紀錄，不修改。
+
+| 項目 | 改名以前 | 現在 |
+|---|---|---|
+| Host app bundle id | `com.eplin.hmsynology` | `tech.radiw.synonym` |
+| Extension bundle id | `com.eplin.hmsynology.fileprovider` | `tech.radiw.synonym.fileprovider` |
+| App group | `5Q458ND242.com.eplin.hmsynology` | `5Q458ND242.tech.radiw.synonym` |
+| Keychain access group | `5Q458ND242.com.eplin.hmsynology.shared` | `5Q458ND242.tech.radiw.synonym.shared` |
+| 安裝位置 | `~/Applications/HostApp.app` | `~/Applications/Synonym.app` |
+| `CFBundleDisplayName` | `HM Spike` | `Synonym` |
+| Domain display name | `HM Spike` | `Synonym Spike` |
+| Rust FFI crate、xcframework | `hm-ffi`、`HMCore.xcframework` | `syn-ffi`、`SynCore.xcframework` |
+
+- 移除舊的 app：`fileproviderctl dump com.eplin.hmsynology.fileprovider/spike` 沒有 `domain:` 行（沒有註冊的 domain），所以不需要舊 app 的 `--teardown`。確認 `CFBundleIdentifier` 是 `com.eplin.hmsynology` 以後，執行 `lsregister -u`，然後刪除 `~/Applications/HostApp.app`。之後 `pluginkit -m -p com.apple.fileprovider-nonui` 不再列出 `com.eplin.hmsynology.fileprovider`。
+- 新的 bundle id 是新的 extension，所以使用者要在「系統設定」再啟用一次（見「手動啟用和 app 位置」）。2026-11-09 實測：改名以後第一次 e2e 在 S3 得到 `user-disabled`；專案負責人啟用 `Synonym` 以後，第二次 e2e 的 S1–S12 全部通過，S3、S11、S12 的註冊都沒有重試（`retries=0`）。
+- **新的 domain 資料夾名稱（實測）：** `~/Library/CloudStorage/Synonym-SynonymSpike`（來自 `getUserVisibleURL`，e2e 的 `NOTE S3 domain folder`）。Domain display name `Synonym Spike` 的空白被移除，和改名以前的 `HostApp-HMSpike` 規則相同。現在 `CFBundleName`、執行檔名稱和 `CFBundleDisplayName` 都是 `Synonym`，所以這次實測仍然不能分辨字首來自哪一個。
+- `e2e.sh` 的殘留資料夾檢查用字首 `Synonym-`。
 
 ### Domain 出現以後，要等一下才能讀取
 
@@ -120,7 +140,7 @@ error: No profiles for 'com.eplin.hmsynology' were found: Xcode couldn't find an
 ### 其他實測項目
 
 - **A6：✅ 成立。** 在 `#[tokio::test]` 裡 `digest("abc")` 回傳 SHA-256 公開測試向量；用 `futures_executor::block_on` 直接呼叫時 panic，訊息是 `there is no reactor running, must be called from the context of a Tokio 1.x runtime`。UniFFI 產生的 Swift 函式是 `public func digest(input: String) async -> String`。
-- **建置順序：** `Frameworks/HMCore.xcframework` 不存在時，Xcode 在 `CreateBuildDescription` 階段就失敗（`There is no XCFramework found at ...`），`preBuildScripts` 還沒有執行。所以 `e2e.sh` 在 `xcodegen generate` 之前先執行 `scripts/build-core.sh`。同一個 DerivedData 會記住這個失敗，所以 `e2e.sh` 每次都刪除 `build/`。
+- **建置順序：** `Frameworks/SynCore.xcframework`（2026-11-09 改名以前是 `HMCore.xcframework`）不存在時，Xcode 在 `CreateBuildDescription` 階段就失敗（`There is no XCFramework found at ...`），`preBuildScripts` 還沒有執行。所以 `e2e.sh` 在 `xcodegen generate` 之前先執行 `scripts/build-core.sh`。同一個 DerivedData 會記住這個失敗，所以 `e2e.sh` 每次都刪除 `build/`。
 - **Deployment target 26.0：** Rust 標準函式庫是為 macOS 26.0 編譯的；deployment target 15.0 時，連結器對每個 std 物件檔發出警告。
 - **`uniffi-bindgen-swift --xcframework`** 產生 `framework module`，不適合 `-library` + `-headers` 的 xcframework，所以不使用。
 - **`pipefail` 和 `grep -q`：** `codesign -dv … | grep -qx …` 在 `pipefail` 下會失敗（SIGPIPE），`e2e.sh` 改用 `grep … > /dev/null`。
