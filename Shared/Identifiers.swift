@@ -1,0 +1,26 @@
+import FileProvider
+
+public enum Identifiers {
+    public static let appGroup = "5Q458ND242.tech.radiw.synonym"
+    public static let keychainAccessGroup = "5Q458ND242.tech.radiw.synonym.shared"
+    public static let keychainService = "tech.radiw.synonym.account"
+    public static let logSubsystem = "tech.radiw.synonym"
+    public static let errorDomain = "tech.radiw.synonym"
+    public static let domainID = "synonym"
+    public static let domainDisplayName = "Synonym"
+    public static let spikeDomainID = "spike"
+    public static let spikeDomainDisplayName = "Synonym Spike"
+    public static let spikeKeychainService = "synonym-spike"
+    /// `sync-core`'s `ROOT_CONTAINER`.
+    public static let rootContainer = "__root__"
+    public static let defaultPageSize: UInt32 = 500
+
+    public static func groupContainer() -> URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+    }
+
+    /// `<group container>/Library/Application Support/Synonym/sync.sqlite`.
+    public static func storeURL(in container: URL) -> URL {
+        container.appendingPathComponent("Library/Application Support/Synonym/sync.sqlite")
+    }
+}

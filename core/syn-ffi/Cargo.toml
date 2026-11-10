@@ -12,15 +12,33 @@ name = "uniffi-bindgen-swift"
 path = "src/bin/uniffi-bindgen-swift.rs"
 required-features = ["bindgen"]
 
+[[bin]]
+name = "e2e-drive"
+path = "src/bin/e2e-drive.rs"
+required-features = ["e2e"]
+
 [features]
 bindgen = ["uniffi/cli"]
+e2e = ["tokio/rt-multi-thread", "dep:url"]
 
 [dependencies]
+drive-model = { path = "../drive-model" }
+syno-connect = { path = "../syno-connect" }
+syno-drive = { path = "../syno-drive" }
+sync-core = { path = "../sync-core" }
+async-trait.workspace = true
 hex.workspace = true
-sha2.workspace = true
-tokio = { workspace = true, features = ["rt"] }
+secrecy = "0.10.3"
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+tracing.workspace = true
 uniffi = { workspace = true, features = ["tokio"] }
+url = { workspace = true, optional = true }
 
 [dev-dependencies]
-futures-executor.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+md-5.workspace = true
+serde_json.workspace = true
+url.workspace = true
+sync-core = { path = "../sync-core", features = ["testing"] }
+tempfile = "3.27.0"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

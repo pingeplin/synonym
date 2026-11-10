@@ -22,5 +22,7 @@
 	<string>1</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Synonym connects to your Synology NAS on the local network.</string>
 </dict>
 </plist>

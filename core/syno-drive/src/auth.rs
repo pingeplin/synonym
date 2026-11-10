@@ -11,7 +11,7 @@ use crate::raw::{self, RawError, Target, Tokens};
 use crate::transport::{Channels, Transport};
 
 /// `device_name` sent with `enable_device_token=yes` when the caller has no `DeviceToken` yet.
-pub const DEFAULT_DEVICE_NAME: &str = "HM Synology Client";
+pub const DEFAULT_DEVICE_NAME: &str = "Synonym";
 
 #[derive(Debug, Clone)]
 pub struct DeviceToken {

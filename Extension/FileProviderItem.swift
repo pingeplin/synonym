@@ -2,33 +2,20 @@ import FileProvider
 import Shared
 import UniformTypeIdentifiers
 
+/// An `FpItem` as File Provider sees it.
 final class FileProviderItem: NSObject, NSFileProviderItem {
-    private static let version = NSFileProviderItemVersion(contentVersion: Data("1".utf8), metadataVersion: Data("1".utf8))
+    let item: FpItem
 
-    private let item: StaticItem
-    private let size: Int?
-
-    /// `size` is nil for folders.
-    init(_ item: StaticItem, size: Int?) {
+    init(_ item: FpItem) {
         self.item = item
-        self.size = size
-    }
-
-    /// Declares the real size of every file, diagnostic files included: a placeholder
-    /// declared with a nil size is read back as 0 bytes even after `fetchContents`.
-    static func make(_ item: StaticItem, contents: ContentSource) async throws -> FileProviderItem {
-        switch item.kind {
-        case .folder: FileProviderItem(item, size: nil)
-        case .file(let content): FileProviderItem(item, size: try await contents.data(for: content).count)
-        }
     }
 
     var itemIdentifier: NSFileProviderItemIdentifier {
-        NSFileProviderItemIdentifier(item.id)
+        ItemMapping.identifier(forCoreID: item.id)
     }
 
     var parentItemIdentifier: NSFileProviderItemIdentifier {
-        NSFileProviderItemIdentifier(item.parentID)
+        ItemMapping.identifier(forCoreID: item.parentId)
     }
 
     var filename: String {
@@ -36,24 +23,23 @@ final class FileProviderItem: NSObject, NSFileProviderItem {
     }
 
     var contentType: UTType {
-        switch item.kind {
-        case .folder: .folder
-        case .file: .plainText
-        }
+        ItemMapping.contentType(for: item)
     }
 
     var capabilities: NSFileProviderItemCapabilities {
-        switch item.kind {
-        case .folder: [.allowsReading, .allowsContentEnumerating]
-        case .file: .allowsReading
-        }
+        ItemMapping.capabilities(for: item)
     }
 
+    /// The real size: a placeholder declared without one reads back as 0 bytes.
     var documentSize: NSNumber? {
-        size.map { NSNumber(value: $0) }
+        NSNumber(value: item.size)
+    }
+
+    var contentModificationDate: Date? {
+        ItemMapping.modificationDate(for: item)
     }
 
     var itemVersion: NSFileProviderItemVersion {
-        Self.version
+        ItemMapping.itemVersion(for: item)
     }
 }

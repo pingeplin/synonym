@@ -1,0 +1,539 @@
+import Combine
+import FileProvider
+import Foundation
+import Shared
+
+/// Fast-forwarded time. `sleep` suspends until `advance` reaches its wake time.
+final class FakeClock: Sleeper, @unchecked Sendable {
+    static let origin = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private struct Sleeping {
+        let id: Int
+        let wake: Double
+        let continuation: CheckedContinuation<Void, Error>
+    }
+
+    private(set) var seconds: Double = 0
+    private var sleeping: [Sleeping] = []
+    private var nextID = 0
+
+    var now: Date {
+        Self.origin.addingTimeInterval(seconds)
+    }
+
+    func date(_ seconds: Double) -> Date {
+        Self.origin.addingTimeInterval(seconds)
+    }
+
+    @MainActor
+    func sleep(seconds delay: Double) async throws {
+        let id = nextID
+        nextID += 1
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                } else {
+                    sleeping.append(Sleeping(id: id, wake: seconds + max(0, delay), continuation: continuation))
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in self.cancel(id) }
+        }
+    }
+
+    @MainActor
+    private func cancel(_ id: Int) {
+        guard let index = sleeping.firstIndex(where: { $0.id == id }) else { return }
+        sleeping.remove(at: index).continuation.resume(throwing: CancellationError())
+    }
+
+    @MainActor
+    private func wakeEarliest(upTo limit: Double) -> Bool {
+        guard let next = sleeping.filter({ $0.wake <= limit }).min(by: { ($0.wake, $0.id) < ($1.wake, $1.id) }) else {
+            return false
+        }
+        sleeping.removeAll { $0.id == next.id }
+        seconds = max(seconds, next.wake)
+        next.continuation.resume()
+        return true
+    }
+
+    /// Lets every ready task run, waking sleepers that are already due.
+    @MainActor
+    func settle() async {
+        repeat {
+            for _ in 0..<200 {
+                await Task.yield()
+            }
+        } while wakeEarliest(upTo: seconds)
+    }
+
+    @MainActor
+    func advance(to target: Double) async {
+        await settle()
+        while wakeEarliest(upTo: target) {
+            await settle()
+        }
+        seconds = max(seconds, target)
+        await settle()
+    }
+}
+
+/// Every fake writes here, so tests can check the order of calls across fakes.
+final class CallLog: @unchecked Sendable {
+    struct Entry: Equatable {
+        let name: String
+        let at: Double
+    }
+
+    private let clock: FakeClock
+    private(set) var entries: [Entry] = []
+
+    init(clock: FakeClock) {
+        self.clock = clock
+    }
+
+    func record(_ name: String) {
+        entries.append(Entry(name: name, at: clock.seconds))
+    }
+
+    var names: [String] {
+        entries.map(\.name)
+    }
+
+    func count(_ name: String) -> Int {
+        entries.filter { $0.name == name }.count
+    }
+
+    func times(_ name: String) -> [Double] {
+        entries.filter { $0.name == name }.map(\.at)
+    }
+
+    /// Whether `expected` appears in this order, possibly with other calls between.
+    func contains(inOrder expected: [String]) -> Bool {
+        var remaining = expected[...]
+        for name in names where name == remaining.first {
+            remaining = remaining.dropFirst()
+        }
+        return remaining.isEmpty
+    }
+
+    func index(of name: String) -> Int? {
+        names.firstIndex(of: name)
+    }
+}
+
+func summary(journalAdded: UInt32 = 0, viaRelay: Bool = false) -> PollSummary {
+    PollSummary(journalAdded: journalAdded, requests: 1, failedViews: 0, viaRelay: viaRelay)
+}
+
+final class FakeCore: CoreFacade, @unchecked Sendable {
+    private let log: CallLog
+    private let clock: FakeClock
+
+    var signInResults: [Result<SignInResult, Error>] = []
+    var pollResults: [Result<PollSummary, Error>] = []
+    var reconcileResults: [Result<UInt32?, Error>] = []
+    /// Fast-forwarded seconds each `pollOnce` takes.
+    var pollDuration: Double = 0
+
+    private(set) var signInOtps: [String?] = []
+    private(set) var pollStarts: [Double] = []
+    private(set) var pollEnds: [Double] = []
+    private(set) var maxConcurrentPolls = 0
+    private(set) var relayPolicies: [RelayChoice] = []
+    private(set) var networkChanges = 0
+    private(set) var shutdowns = 0
+    private var running = 0
+
+    init(log: CallLog, clock: FakeClock) {
+        self.log = log
+        self.clock = clock
+    }
+
+    @MainActor
+    func signIn(otp: String?) async throws -> SignInResult {
+        log.record("signIn")
+        signInOtps.append(otp)
+        let result = signInResults.isEmpty ? .success(SignInResult(deviceName: nil, did: nil)) : signInResults.removeFirst()
+        return try result.get()
+    }
+
+    @MainActor
+    func pollOnce() async throws -> PollSummary {
+        log.record("pollOnce")
+        pollStarts.append(clock.seconds)
+        running += 1
+        maxConcurrentPolls = max(maxConcurrentPolls, running)
+        defer {
+            running -= 1
+            pollEnds.append(clock.seconds)
+        }
+        if pollDuration > 0 {
+            try await clock.sleep(seconds: pollDuration)
+        }
+        let result = pollResults.isEmpty ? .success(summary()) : pollResults.removeFirst()
+        return try result.get()
+    }
+
+    @MainActor
+    func reconcileIfDue() async throws -> UInt32? {
+        log.record("reconcileIfDue")
+        let result = reconcileResults.isEmpty ? .success(nil) : reconcileResults.removeFirst()
+        return try result.get()
+    }
+
+    func setRelayPolicy(_ choice: RelayChoice) {
+        log.record("setRelayPolicy")
+        relayPolicies.append(choice)
+    }
+
+    func networkChanged() {
+        log.record("networkChanged")
+        networkChanges += 1
+    }
+
+    @MainActor
+    func shutdown() async {
+        log.record("shutdown")
+        shutdowns += 1
+    }
+}
+
+struct FakeFailure: Error {}
+
+final class FakeFactory: CoreFactory, @unchecked Sendable {
+    private let log: CallLog
+    /// Returned in order; the last one is returned again.
+    var cores: [FakeCore]
+    private(set) var configs: [CoreConfig] = []
+    private(set) var secrets: [Secrets?] = []
+
+    init(log: CallLog, cores: [FakeCore]) {
+        self.log = log
+        self.cores = cores
+    }
+
+    func make(config: CoreConfig, secrets: Secrets?) throws -> CoreFacade {
+        log.record("make")
+        configs.append(config)
+        self.secrets.append(secrets)
+        return cores.count > 1 ? cores.removeFirst() : cores[0]
+    }
+}
+
+final class FakeDomains: DomainManaging, @unchecked Sendable {
+    private let log: CallLog
+    var ids: [String] = []
+    var enabled = true
+    /// Codes of the next failing `add` calls.
+    var addFailures: [Int] = []
+    var addAlwaysFails: Int?
+    /// A removed domain stays listed until this many recoveries (`add` + `remove`) happened.
+    var stuckForRecoveries = 0
+    var url = URL(fileURLWithPath: "/Users/tester/Library/CloudStorage/Synonym-Synonym")
+    var signalError: Error?
+    /// The next this many `isUserEnabled` calls throw.
+    var enabledFailures = 0
+    var urlFails = false
+    private var removes: [String: Int] = [:]
+
+    init(log: CallLog) {
+        self.log = log
+    }
+
+    @MainActor
+    func add(_ id: String, displayName: String) async throws {
+        log.record("add(\(id),\(displayName))")
+        if let code = addAlwaysFails {
+            throw NSError(domain: NSFileProviderErrorDomain, code: code)
+        }
+        if !addFailures.isEmpty {
+            throw NSError(domain: NSFileProviderErrorDomain, code: addFailures.removeFirst())
+        }
+        if !ids.contains(id) {
+            ids.append(id)
+        }
+    }
+
+    @MainActor
+    func remove(_ id: String) async throws {
+        log.record("remove(\(id))")
+        removes[id, default: 0] += 1
+        if removes[id, default: 0] > stuckForRecoveries {
+            ids.removeAll { $0 == id }
+        }
+    }
+
+    @MainActor
+    func domainIDs() async throws -> [String] {
+        log.record("domainIDs")
+        return ids
+    }
+
+    @MainActor
+    func isUserEnabled(_ id: String) async throws -> Bool {
+        log.record("isUserEnabled")
+        if enabledFailures > 0 {
+            enabledFailures -= 1
+            throw NSFileProviderError(.providerNotFound)
+        }
+        return enabled
+    }
+
+    @MainActor
+    func userVisibleURL(_ id: String) async throws -> URL {
+        log.record("userVisibleURL")
+        guard ids.contains(id), !urlFails else { throw NSFileProviderError(.noSuchItem) }
+        return url
+    }
+
+    @MainActor
+    func signalWorkingSet(_ id: String) async throws {
+        log.record("signalWorkingSet(\(id))")
+        if let signalError {
+            throw signalError
+        }
+    }
+}
+
+final class FakeProbe: FolderProbe, @unchecked Sendable {
+    private let log: CallLog
+    private let clock: FakeClock
+    /// The first this many `isListable` calls answer false.
+    var unlistableChecks = 0
+    /// The folder exists while the fast-forwarded time is below this.
+    var existsUntil: Double = 0
+    private var listChecks = 0
+
+    init(log: CallLog, clock: FakeClock) {
+        self.log = log
+        self.clock = clock
+    }
+
+    func isListable(_ url: URL) -> Bool {
+        log.record("isListable")
+        listChecks += 1
+        return listChecks > unlistableChecks
+    }
+
+    func exists(_ url: URL) -> Bool {
+        log.record("exists")
+        return clock.seconds < existsUntil
+    }
+}
+
+final class FakeAccounts: AccountStoring, @unchecked Sendable {
+    private let log: CallLog?
+    var config: AccountConfig?
+    var secrets: [String: Secrets] = [:]
+    var pendingAttention: PendingAttention?
+    var saveConfigError: Error?
+    private(set) var savedConfigs: [AccountConfig] = []
+    private(set) var savedSecrets: [Secrets] = []
+
+    init(log: CallLog? = nil) {
+        self.log = log
+    }
+
+    func loadConfig() -> AccountConfig? { config }
+
+    func saveConfig(_ config: AccountConfig) throws {
+        log?.record("saveConfig")
+        if let saveConfigError {
+            throw saveConfigError
+        }
+        self.config = config
+        savedConfigs.append(config)
+    }
+
+    func clearConfig() {
+        log?.record("clearConfig")
+        config = nil
+    }
+
+    func loadSecrets(account: String) throws -> Secrets? { secrets[account] }
+
+    func saveSecrets(_ secrets: Secrets, account: String) throws {
+        log?.record("saveSecrets")
+        self.secrets[account] = secrets
+        savedSecrets.append(secrets)
+    }
+
+    func deleteSecrets() throws {
+        log?.record("deleteSecrets")
+        secrets = [:]
+    }
+
+    func loadPendingAttention() -> PendingAttention? { pendingAttention }
+
+    func savePendingAttention(_ attention: PendingAttention) {
+        log?.record("savePendingAttention")
+        pendingAttention = attention
+    }
+
+    func clearPendingAttention() {
+        log?.record("clearPendingAttention")
+        pendingAttention = nil
+    }
+}
+
+final class FakeCleaner: LocalDataCleaning, @unchecked Sendable {
+    private let log: CallLog
+
+    init(log: CallLog) {
+        self.log = log
+    }
+
+    func deleteStoreFiles() throws { log.record("deleteStoreFiles") }
+    func deleteSpikeKeychainItem() throws { log.record("deleteSpikeKeychainItem") }
+}
+
+final class FakeLoginItems: LoginItemManaging, @unchecked Sendable {
+    private let log: CallLog
+
+    init(log: CallLog) {
+        self.log = log
+    }
+
+    func register() throws { log.record("loginItem.register") }
+    func unregister() throws { log.record("loginItem.unregister") }
+}
+
+final class FakeHostLog: HostLogging, @unchecked Sendable {
+    private(set) var infos: [String] = []
+    private(set) var warnings: [String] = []
+
+    func info(_ message: String) { infos.append(message) }
+    func warn(_ message: String) { warnings.append(message) }
+}
+
+final class FakeLocalNetwork: LocalNetworkChecking, @unchecked Sendable {
+    var denied = false
+    private(set) var checks: [String] = []
+
+    func isDenied(host: String, port: UInt16) async -> Bool {
+        checks.append("\(host):\(port)")
+        return denied
+    }
+}
+
+final class FakeNetwork: NetworkMonitoring, @unchecked Sendable {
+    let updates: AsyncStream<Bool>
+    private let continuation: AsyncStream<Bool>.Continuation
+
+    init() {
+        (updates, continuation) = AsyncStream<Bool>.makeStream()
+    }
+
+    func send(_ satisfied: Bool) {
+        continuation.yield(satisfied)
+    }
+}
+
+final class FakeEvents: SystemEvents, @unchecked Sendable {
+    let events: AsyncStream<SystemEvent>
+    private let continuation: AsyncStream<SystemEvent>.Continuation
+
+    init() {
+        (events, continuation) = AsyncStream<SystemEvent>.makeStream()
+    }
+
+    func send(_ event: SystemEvent) {
+        continuation.yield(event)
+    }
+}
+
+/// A `HostController` over fakes, with every call recorded in one `CallLog`.
+@MainActor
+final class Harness {
+    static let sha = String(repeating: "ab", count: 32)
+    static let otherSha = String(repeating: "cd", count: 32)
+
+    let clock = FakeClock()
+    let log: CallLog
+    let core: FakeCore
+    let factory: FakeFactory
+    let domains: FakeDomains
+    let accounts: FakeAccounts
+    let probe: FakeProbe
+    let network = FakeNetwork()
+    let events = FakeEvents()
+    let hostLog = FakeHostLog()
+    let localNetwork = FakeLocalNetwork()
+    let mode: HostMode
+    private(set) var states: [HostState] = []
+    private var observation: AnyCancellable?
+
+    init(mode: HostMode = .interactive) {
+        self.mode = mode
+        log = CallLog(clock: clock)
+        core = FakeCore(log: log, clock: clock)
+        factory = FakeFactory(log: log, cores: [core])
+        domains = FakeDomains(log: log)
+        accounts = FakeAccounts(log: log)
+        probe = FakeProbe(log: log, clock: clock)
+    }
+
+    var deps: HostDependencies {
+        HostDependencies(
+            factory: factory,
+            domains: domains,
+            accounts: accounts,
+            cleaner: FakeCleaner(log: log),
+            sleeper: clock,
+            network: network,
+            events: events,
+            probe: probe,
+            log: hostLog,
+            loginItems: FakeLoginItems(log: log),
+            storePath: "/tmp/synonym-tests/sync.sqlite",
+            localNetwork: localNetwork
+        )
+    }
+
+    private var made: HostController?
+
+    var controller: HostController {
+        if let made {
+            return made
+        }
+        let controller = HostController(deps: deps, mode: mode)
+        observation = controller.$state.sink { [weak self] in self?.states.append($0) }
+        made = controller
+        return controller
+    }
+
+    func another() -> FakeCore {
+        FakeCore(log: log, clock: clock)
+    }
+
+    /// A stored account whose domain exists, as after an earlier sign-in.
+    func storeAccount(target: ConnectTarget = .quickConnect(id: "qc"), relayChoice: RelayChoice = .ask, domain: Bool = true) {
+        accounts.config = AccountConfig(target: target, account: "tester", relayChoice: relayChoice)
+        accounts.secrets["tester"] = Secrets(password: "pw", deviceName: nil, did: nil)
+        if domain {
+            domains.ids = [Identifiers.domainID]
+        }
+    }
+
+    nonisolated static let form = SignInForm(target: .quickConnect("qc"), account: "tester", password: "pw")
+
+    /// Signed in through the UI flow at time 0: the first poll started at 0, then registration.
+    func signedIn(form: SignInForm = Harness.form) async {
+        await controller.signIn(form)
+        await clock.settle()
+    }
+
+    /// Runs `body` in its own task, so that time can be advanced while it waits.
+    @discardableResult
+    func launch(_ body: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        Task { await body() }
+    }
+
+    var running: HostState? {
+        if case .running = controller.state { return controller.state }
+        return nil
+    }
+}

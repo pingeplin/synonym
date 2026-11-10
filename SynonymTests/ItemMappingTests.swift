@@ -1,0 +1,130 @@
+import FileProvider
+import Shared
+import UniformTypeIdentifiers
+import XCTest
+
+func makeItem(
+    id: String = "123",
+    parentId: String = "456",
+    name: String = "report.pdf",
+    isFolder: Bool = false,
+    size: UInt64 = 0,
+    modifiedTime: Int64 = 0,
+    capabilities: FpCapabilities = FpCapabilities(read: false, write: false, rename: false, reparent: false, delete: false, addSubItems: false)
+) -> FpItem {
+    FpItem(
+        id: id,
+        parentId: parentId,
+        name: name,
+        isFolder: isFolder,
+        size: size,
+        modifiedTime: modifiedTime,
+        contentVersion: Data("hash:abc".utf8),
+        metadataVersion: Data([0, 1, 2, 3, 4, 5, 6, 7]),
+        capabilities: capabilities
+    )
+}
+
+final class ItemMappingTests: XCTestCase {
+    func testX1RootAndPlainIdentifiersMapBothWays() throws {
+        XCTAssertEqual(ItemMapping.identifier(forCoreID: "__root__"), .rootContainer)
+        XCTAssertEqual(ItemMapping.identifier(forCoreID: "123"), NSFileProviderItemIdentifier("123"))
+        XCTAssertEqual(try ItemMapping.coreID(for: .rootContainer), "__root__")
+        XCTAssertEqual(try ItemMapping.coreID(for: NSFileProviderItemIdentifier("123")), "123")
+    }
+
+    func testX1RootItemParentIsTheRootContainer() {
+        let root = FileProviderItem(rootItem())
+
+        XCTAssertEqual(root.itemIdentifier, .rootContainer)
+        XCTAssertEqual(root.parentItemIdentifier, .rootContainer)
+    }
+
+    func testX1TrashContainerIsNoSuchItem() {
+        XCTAssertThrowsError(try ItemMapping.coreID(for: .trashContainer)) { error in
+            XCTAssertEqual((error as? NSFileProviderError)?.code, .noSuchItem)
+        }
+    }
+
+    func testX1InitialPagesBecomeNilAndOtherPagesPassThrough() {
+        let page = Data([0, 0, 0, 0, 0, 0, 0, 2])
+
+        XCTAssertNil(ItemMapping.corePage(NSFileProviderPage(NSFileProviderPage.initialPageSortedByName as Data)))
+        XCTAssertNil(ItemMapping.corePage(NSFileProviderPage(NSFileProviderPage.initialPageSortedByDate as Data)))
+        XCTAssertEqual(ItemMapping.corePage(NSFileProviderPage(page)), page)
+    }
+
+    func testX2RootItemHasTheFilenameSynonym() {
+        let root = FileProviderItem(rootItem())
+
+        XCTAssertEqual(root.filename, "Synonym")
+        XCTAssertFalse(root.filename.isEmpty)
+    }
+
+    func testX3SizeAndDateAreDeclared() {
+        let item = FileProviderItem(makeItem(size: 5_242_880, modifiedTime: 1_700_000_000))
+
+        XCTAssertEqual(item.documentSize?.uint64Value, 5_242_880)
+        XCTAssertEqual(item.contentModificationDate?.timeIntervalSince1970, 1_700_000_000)
+    }
+
+    func testX4ItemVersionCarriesBothVersions() {
+        let fp = makeItem()
+
+        let version = FileProviderItem(fp).itemVersion
+
+        XCTAssertEqual(version.contentVersion, fp.contentVersion)
+        XCTAssertEqual(version.metadataVersion, fp.metadataVersion)
+    }
+
+    func testX5EachFlagAddsOnlyItsCapability() {
+        let none = FpCapabilities(read: false, write: false, rename: false, reparent: false, delete: false, addSubItems: false)
+        let cases: [(FpCapabilities, NSFileProviderItemCapabilities)] = [
+            (FpCapabilities(read: true, write: false, rename: false, reparent: false, delete: false, addSubItems: false), .allowsReading),
+            (FpCapabilities(read: false, write: true, rename: false, reparent: false, delete: false, addSubItems: false), .allowsWriting),
+            (FpCapabilities(read: false, write: false, rename: true, reparent: false, delete: false, addSubItems: false), .allowsRenaming),
+            (FpCapabilities(read: false, write: false, rename: false, reparent: true, delete: false, addSubItems: false), .allowsReparenting),
+            (FpCapabilities(read: false, write: false, rename: false, reparent: false, delete: true, addSubItems: false), .allowsDeleting),
+            (FpCapabilities(read: false, write: false, rename: false, reparent: false, delete: false, addSubItems: true), .allowsAddingSubItems),
+        ]
+
+        XCTAssertEqual(FileProviderItem(makeItem(capabilities: none)).capabilities, [])
+        for (flags, expected) in cases {
+            XCTAssertEqual(FileProviderItem(makeItem(capabilities: flags)).capabilities, expected, "\(flags)")
+        }
+    }
+
+    func testX5FoldersAreEnumerableAndNothingIsTrashable() {
+        let all = FpCapabilities(read: true, write: true, rename: true, reparent: true, delete: true, addSubItems: true)
+
+        let none = FpCapabilities(read: false, write: false, rename: false, reparent: false, delete: false, addSubItems: false)
+
+        let folder = FileProviderItem(makeItem(isFolder: true, capabilities: all)).capabilities
+        let file = FileProviderItem(makeItem(isFolder: false, capabilities: all)).capabilities
+        let unreadable = FileProviderItem(makeItem(isFolder: true, capabilities: none)).capabilities
+
+        XCTAssertTrue(folder.contains(.allowsContentEnumerating))
+        XCTAssertFalse(unreadable.contains(.allowsContentEnumerating))
+        XCTAssertFalse(folder.contains(.allowsTrashing))
+        XCTAssertFalse(file.contains(.allowsTrashing))
+    }
+
+    func testContentTypeComesFromKindAndExtension() {
+        XCTAssertEqual(FileProviderItem(makeItem(name: "dir", isFolder: true)).contentType, .folder)
+        XCTAssertEqual(FileProviderItem(makeItem(name: "a.pdf")).contentType, .pdf)
+        XCTAssertEqual(FileProviderItem(makeItem(name: "no-extension")).contentType, .data)
+    }
+
+    func testModificationCarriesOnlyChangedFields() throws {
+        let item = FileProviderItem(makeItem(parentId: "789", name: "b.txt"))
+        let contents = URL(fileURLWithPath: "/tmp/contents")
+
+        let moved = try ItemMapping.modification(of: item, changedFields: [.parentItemIdentifier, .filename], contents: nil)
+        let rewritten = try ItemMapping.modification(of: item, changedFields: [.contents], contents: contents)
+        let tagged = try ItemMapping.modification(of: item, changedFields: [.tagData], contents: nil)
+
+        XCTAssertEqual(moved, FpModify(newParent: "789", newName: "b.txt", content: false))
+        XCTAssertEqual(rewritten, FpModify(newParent: nil, newName: nil, content: true))
+        XCTAssertEqual(tagged, FpModify(newParent: nil, newName: nil, content: false))
+    }
+}

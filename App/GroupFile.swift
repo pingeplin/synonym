@@ -1,29 +1,32 @@
 import Foundation
 import Shared
 
-/// A file in the app group container, read by scripts/spike/e2e.sh.
-struct GroupFile {
-    static let result = GroupFile(name: "hostapp-result.txt")
-    static let domainPath = GroupFile(name: "domain-path.txt")
+/// Files in the App Group container that `scripts/e2e.sh` exchanges with the command-line actions.
+struct GroupFiles {
+    static let resultName = "cli-result.txt"
 
-    let name: String
+    let container: URL
 
-    func write(_ text: String) throws {
-        try Data(text.utf8).write(to: url(), options: .atomic)
+    static func shared() -> GroupFiles? {
+        Identifiers.groupContainer().map(GroupFiles.init)
     }
 
-    /// Succeeds when the file does not exist.
-    func remove() throws {
-        let url = try url()
-        if FileManager.default.fileExists(atPath: url.path) {
-            try FileManager.default.removeItem(at: url)
+    /// Replaces the previous result.
+    func writeResult(_ line: String) throws {
+        try Data(line.utf8).write(to: container.appendingPathComponent(Self.resultName), options: .atomic)
+    }
+
+    #if DEBUG
+    static let devCredentialsName = "dev-credentials.env"
+
+    /// Reads and at once deletes the test credentials; nil when the file does not exist.
+    func takeDevCredentials() -> String? {
+        let url = container.appendingPathComponent(Self.devCredentialsName)
+        guard let data = try? Data(contentsOf: url) else {
+            return nil
         }
+        try? FileManager.default.removeItem(at: url)
+        return String(decoding: data, as: UTF8.self)
     }
-
-    private func url() throws -> URL {
-        guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SpikeIdentifiers.appGroup) else {
-            throw CocoaError(.fileNoSuchFile, userInfo: [NSLocalizedDescriptionKey: "no app group container \(SpikeIdentifiers.appGroup)"])
-        }
-        return container.appendingPathComponent(name)
-    }
+    #endif
 }

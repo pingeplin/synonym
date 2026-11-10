@@ -1,0 +1,130 @@
+import Foundation
+import Shared
+
+/// The external systems `HostController` uses (spec 2611.0007, Interface Contract).
+
+protocol CoreFacade: AnyObject, Sendable {
+    func signIn(otp: String?) async throws -> SignInResult
+    func pollOnce() async throws -> PollSummary
+    func reconcileIfDue() async throws -> UInt32?
+    func setRelayPolicy(_ choice: RelayChoice)
+    func networkChanged()
+    func shutdown() async
+}
+
+protocol DomainManaging: Sendable {
+    func add(_ id: String, displayName: String) async throws
+    func remove(_ id: String) async throws
+    func domainIDs() async throws -> [String]
+    func isUserEnabled(_ id: String) async throws -> Bool
+    func userVisibleURL(_ id: String) async throws -> URL
+    func signalWorkingSet(_ id: String) async throws
+}
+
+protocol CoreFactory: Sendable {
+    func make(config: CoreConfig, secrets: Secrets?) throws -> CoreFacade
+}
+
+protocol FolderProbe: Sendable {
+    func isListable(_ url: URL) -> Bool
+    func exists(_ url: URL) -> Bool
+}
+
+/// Each value is one path change; true = satisfied.
+protocol NetworkMonitoring: Sendable {
+    var updates: AsyncStream<Bool> { get }
+}
+
+enum SystemEvent: Equatable {
+    case didWake, didBecomeActive
+}
+
+protocol SystemEvents: Sendable {
+    var events: AsyncStream<SystemEvent> { get }
+}
+
+protocol Sleeper: Sendable {
+    func sleep(seconds: Double) async throws
+    var now: Date { get }
+}
+
+protocol HostLogging: Sendable {
+    func info(_ message: String)
+    func warn(_ message: String)
+}
+
+/// `SMAppService.mainApp`; errors are only logged.
+protocol LoginItemManaging: Sendable {
+    func register() throws
+    func unregister() throws
+}
+
+/// Whether macOS denies this app the local network for `host:port` (Local Network privacy).
+protocol LocalNetworkChecking: Sendable {
+    func isDenied(host: String, port: UInt16) async -> Bool
+}
+
+protocol LocalDataCleaning: Sendable {
+    func deleteStoreFiles() throws
+    func deleteSpikeKeychainItem() throws
+}
+
+struct RegisterReport: Equatable {
+    let retries: Int
+    let waited: Int
+}
+
+struct RemoveReport: Equatable {
+    let recoveries: Int
+    let waited: Int
+}
+
+enum HostState: Equatable {
+    case signedOut, registering, needsEnable, running(lastSync: Date?), offline
+    case needsSignIn, needsRelayConsent, needsCertificateTrust(expected: String?, actual: String)
+    case signingOut, error(HostFailure)
+}
+
+enum HostFailure: Equatable {
+    case registerFailed(retries: Int, waited: Int), removeFailed(recoveries: Int, waited: Int), unreachable
+}
+
+extension HostState {
+    /// Scheduled polling runs only in these states.
+    var polls: Bool {
+        switch self {
+        case .running, .error(.unreachable): true
+        default: false
+        }
+    }
+
+    /// A network change or wake-up may poll at once in these states.
+    var pollsOnNetworkChange: Bool {
+        polls || self == .offline
+    }
+}
+
+/// The Rust variant name of a `CoreError`, for logs and command-line results.
+func variantName(_ error: CoreError) -> String {
+    error.variantName
+}
+
+/// `CoreError` variant names, or `NSError<code>` for anything else.
+func reasonName(_ error: Error) -> String {
+    if let core = error as? CoreError {
+        return core.variantName
+    }
+    return "NSError\((error as NSError).code)"
+}
+
+/// Every 2 characters joined by `:`; case unchanged.
+func formatFingerprint(_ hex: String) -> String {
+    var pairs: [String] = []
+    var index = hex.startIndex
+    while index < hex.endIndex {
+        let next = hex.index(index, offsetBy: 2, limitedBy: hex.endIndex) ?? hex.endIndex
+        pairs.append(String(hex[index..<next]))
+        index = next
+    }
+    return pairs.joined(separator: ":")
+}

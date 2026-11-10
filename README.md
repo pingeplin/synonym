@@ -10,7 +10,7 @@ Repository / Homebrew cask slug: `synonym-drive`.
 
 ## Status
 
-Early development. Done: the core Rust crates (`syno-connect`, `syno-drive`, `drive-model`, `sync-core`) and a File Provider spike (`App/`, `Extension/`, `core/syn-ffi`) that proves the extension, the shared keychain and the Rust bridge. There is no usable app yet.
+Early development. Done: the core Rust crates (`syno-connect`, `syno-drive`, `drive-model`, `sync-core`), the Rust interface `core/syn-ffi` (`SynCore`), the File Provider extension (`Extension/`) and the menu-bar app (`App/`: sign-in, domain registration, polling, relay consent, certificate trust).
 
 ## Build prerequisites
 
@@ -30,10 +30,12 @@ scripts/check-no-trust-all.sh
 
 scripts/build-core.sh
 xcodegen generate
-xcodebuild test -project Synonym.xcodeproj -scheme SharedTests
+xcodebuild test -project Synonym.xcodeproj -scheme Synonym -allowProvisioningUpdates DEVELOPMENT_TEAM=5Q458ND242
+shellcheck scripts/*.sh
+scripts/check-release-no-dev-credentials.sh
 ```
 
-`scripts/spike/e2e.sh` is the end-to-end test of the File Provider spike. It changes the real environment: it installs `~/Applications/Synonym.app` and registers a File Provider domain.
+`scripts/e2e.sh` is the end-to-end test against a NAS and Finder (spec 2611.0006, L1–L6). It changes the real environment: it installs `~/Applications/Synonym.app`, registers the File Provider domain `synonym` with the test account from `HM_TEST_ENV_FILE` (default `.env`), and writes one `/mydrive/hm-test-<16 hex>/` folder, which it deletes before it signs out.
 
 ## License
 

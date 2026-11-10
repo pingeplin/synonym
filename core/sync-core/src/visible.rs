@@ -13,7 +13,7 @@ pub struct ItemVersion {
 }
 
 impl ItemVersion {
-    pub(crate) fn of(item: &Item) -> Self {
+    pub fn of(item: &Item) -> Self {
         ItemVersion { content: item.hash.clone(), metadata: metadata_digest(item) }
     }
 }

@@ -10,12 +10,19 @@ settings:
     DEVELOPMENT_TEAM: 5Q458ND242
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
+    # The Rust core is built for arm64 only (scripts/build-core.sh).
+    ARCHS: arm64
+    # The generated binding in Shared imports the C module syn_ffiFFI. Xcode copies its module map
+    # to $(BUILT_PRODUCTS_DIR)/include for Shared; every importer of Shared needs to find it too.
+    SWIFT_INCLUDE_PATHS: "$(inherited) $(BUILT_PRODUCTS_DIR)/include"
 
 targets:
   Synonym:
     type: application
     platform: macOS
-    sources: [App]
+    sources:
+      - path: App
+        excludes: ["Info.plist", "*.entitlements"]
     dependencies:
       - target: FileProviderExtension
       - target: Shared
@@ -24,11 +31,13 @@ targets:
       properties:
         CFBundleDisplayName: Synonym
         LSUIElement: true
+        NSLocalNetworkUsageDescription: Synonym connects to your Synology NAS on the local network.
     entitlements:
       path: App/Synonym.entitlements
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.application-groups: [5Q458ND242.tech.radiw.synonym]
+        com.apple.security.network.client: true
         keychain-access-groups: [5Q458ND242.tech.radiw.synonym.shared]
     settings:
       base:
@@ -38,18 +47,11 @@ targets:
     type: app-extension
     platform: macOS
     sources:
-      - Extension
-      - path: Generated/SynCore/syn_ffi.swift
-        optional: true
+      - path: Extension
+        excludes: ["Info.plist", "*.entitlements"]
     dependencies:
       - target: Shared
         embed: false
-      - framework: Frameworks/SynCore.xcframework
-        embed: false
-    preBuildScripts:
-      - name: Build Rust core
-        script: '"${SRCROOT}/scripts/build-core.sh"'
-        basedOnDependencyAnalysis: false
     info:
       path: Extension/Info.plist
       properties:
@@ -69,27 +71,44 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tech.radiw.synonym.fileprovider
-        ENABLE_USER_SCRIPT_SANDBOXING: false
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks"
 
   Shared:
     type: framework
     platform: macOS
-    sources: [Shared]
+    sources:
+      - Shared
+      - path: Generated/SynCore/syn_ffi.swift
+        optional: true
+    dependencies:
+      - framework: Frameworks/SynCore.xcframework
+        embed: false
+    preBuildScripts:
+      - name: Build Rust core
+        script: '"${SRCROOT}/scripts/build-core.sh"'
+        basedOnDependencyAnalysis: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tech.radiw.synonym.shared-framework
         GENERATE_INFOPLIST_FILE: true
+        ENABLE_USER_SCRIPT_SANDBOXING: false
 
-  SharedTests:
+  # Logic tests without a host app: the app's start-up path must never run under test, because
+  # it would register a real File Provider domain.
+  SynonymTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [SharedTests]
+    sources:
+      - SynonymTests
+      - path: App
+        excludes: ["HostAppEntry.swift", "SynonymApp.swift", "Views/**", "Info.plist", "*.entitlements"]
+      - Extension/FileProviderItem.swift
+      - Extension/ErrorMapping.swift
     dependencies:
       - target: Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: tech.radiw.synonym.shared-tests
+        PRODUCT_BUNDLE_IDENTIFIER: tech.radiw.synonym.tests
         GENERATE_INFOPLIST_FILE: true
 
 schemes:
@@ -97,9 +116,6 @@ schemes:
     build:
       targets:
         Synonym: all
-  SharedTests:
-    build:
-      targets:
-        SharedTests: [test]
+        SynonymTests: [test]
     test:
-      targets: [SharedTests]
+      targets: [SynonymTests]

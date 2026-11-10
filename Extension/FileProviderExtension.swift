@@ -1,35 +1,109 @@
 import FileProvider
 import Shared
+import os
 
+/// Each method converts types and calls one `SynCore` method; every decision is in Rust.
 final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
+    private static let log = Logger(subsystem: Identifiers.logSubsystem, category: "extension")
+
     private let domain: NSFileProviderDomain
-    private let tree = StaticTree.spike
-    private let contents = ContentSource(secret: .spikeNonce)
+    private let accounts: AccountStoring?
+    /// nil without an `AccountConfig`: only the root item is available.
+    private let core: SynCore?
 
     required init(domain: NSFileProviderDomain) {
         self.domain = domain
+        accounts = AccountStore.shared()
+        core = Self.makeCore(accounts)
         super.init()
     }
 
-    func invalidate() {}
+    private static func makeCore(_ accounts: AccountStoring?) -> SynCore? {
+        guard let accounts, let config = accounts.loadConfig(), let container = Identifiers.groupContainer() else {
+            return nil
+        }
+        let secrets = try? accounts.loadSecrets(account: config.account)
+        do {
+            return try SynCore(config: config.coreConfig(storePath: Identifiers.storeURL(in: container).path), secrets: secrets)
+        } catch {
+            log.error("cannot open SynCore: \(Self.variant(error), privacy: .public) \(String(describing: error), privacy: .private)")
+            return nil
+        }
+    }
+
+    func invalidate() {
+        guard let core else { return }
+        Task { await core.shutdown() }
+    }
+
+    private func report(_ error: Error) -> NSError {
+        Self.report(error, accounts: accounts)
+    }
+
+    /// Logs the variant, and for an unreachable direct target whether macOS denies this process
+    /// the local network; then maps the error. Details stay private.
+    private static func report(_ error: Error, accounts: AccountStoring?) -> NSError {
+        log.info("operation failed: \(variant(error), privacy: .public) \(String(describing: error), privacy: .private)")
+        if case .ServerUnreachable(let detail) = error as? CoreError,
+           case .direct(let host, let port, _) = accounts?.loadConfig()?.target {
+            log.info("unreachable direct target: kind=\(kind(of: detail), privacy: .public)")
+            Task {
+                let denied = await LocalNetworkCheck().isDenied(host: host, port: port)
+                log.info("unreachable direct target: localNetworkDenied=\(denied, privacy: .public)")
+            }
+        }
+        return ErrorMapping.report(error, to: accounts)
+    }
+
+    /// The leading words of an error detail, letters and spaces only, so no address can appear.
+    private static func kind(of detail: String) -> String {
+        let words = detail.prefix { $0.isLetter || $0 == " " || $0 == ":" }
+        return String(words.filter { $0.isLetter || $0 == " " || $0 == ":" }.prefix(80))
+    }
+
+    /// The `CoreError` variant, or the error domain and code; never a message.
+    private static func variant(_ error: Error) -> String {
+        if let core = error as? CoreError {
+            return core.variantName
+        }
+        let ns = error as NSError
+        return "\(ns.domain) \(ns.code)"
+    }
+
+    private func requireCore() throws -> SynCore {
+        guard let core else { throw NSFileProviderError(.notAuthenticated) }
+        return core
+    }
+
+    /// Runs `operation` with a cancel token wired to the returned `Progress`.
+    private func perform(_ operation: @escaping @Sendable (SynCore, CancelToken, Progress) async throws -> Void, failure: @escaping @Sendable (Error) -> Void) -> Progress {
+        let token = CancelToken()
+        let progress = Progress.cancelling(token)
+        let core = self.core
+        Task {
+            do {
+                guard let core else { throw NSFileProviderError(.notAuthenticated) }
+                try await operation(core, token, progress)
+            } catch {
+                failure(error)
+            }
+        }
+        return progress
+    }
 
     func item(
         for identifier: NSFileProviderItemIdentifier,
         request: NSFileProviderRequest,
         completionHandler: @escaping (NSFileProviderItem?, Error?) -> Void
     ) -> Progress {
-        let progress = Progress(totalUnitCount: 1)
-        let task = Task { [tree, contents] in
-            do {
-                let item = try await FileProviderItem.make(try resolveItem(identifier, in: tree), contents: contents)
-                progress.completedUnitCount = 1
-                completionHandler(item, nil)
-            } catch {
-                completionHandler(nil, error)
-            }
+        if identifier == .rootContainer, core == nil {
+            completionHandler(FileProviderItem(rootItem()), nil)
+            return Progress()
         }
-        progress.cancellationHandler = { task.cancel() }
-        return progress
+        return perform({ core, _, _ in
+            let item = try await core.item(id: try ItemMapping.coreID(for: identifier))
+            completionHandler(FileProviderItem(item), nil)
+        }, failure: { [self] error in completionHandler(nil, report(error)) })
     }
 
     func fetchContents(
@@ -38,24 +112,19 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
         request: NSFileProviderRequest,
         completionHandler: @escaping (URL?, NSFileProviderItem?, Error?) -> Void
     ) -> Progress {
-        let progress = Progress(totalUnitCount: 1)
-        let task = Task { [domain, tree, contents] in
-            do {
-                let item = try resolveItem(itemIdentifier, in: tree)
-                guard case .file(let content) = item.kind else {
-                    throw POSIXError(.EISDIR)
-                }
-                let data = try await contents.data(for: content)
-                let url = try Self.temporaryFile(for: domain)
-                try data.write(to: url)
-                progress.completedUnitCount = 1
-                completionHandler(url, FileProviderItem(item, size: data.count), nil)
-            } catch {
-                completionHandler(nil, nil, error)
+        let domain = domain
+        return perform({ core, token, progress in
+            guard let manager = NSFileProviderManager(for: domain) else {
+                throw NSFileProviderError(.providerNotFound)
             }
-        }
-        progress.cancellationHandler = { task.cancel() }
-        return progress
+            let fetched = try await core.fetchContents(
+                id: try ItemMapping.coreID(for: itemIdentifier),
+                destDir: try manager.temporaryDirectoryURL().path,
+                progress: ProgressBridge(progress),
+                cancel: token
+            )
+            completionHandler(URL(fileURLWithPath: fetched.path), FileProviderItem(fetched.item), nil)
+        }, failure: { [self] error in completionHandler(nil, nil, report(error)) })
     }
 
     func createItem(
@@ -66,8 +135,18 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
         request: NSFileProviderRequest,
         completionHandler: @escaping (NSFileProviderItem?, NSFileProviderItemFields, Bool, Error?) -> Void
     ) -> Progress {
-        completionHandler(nil, [], false, readOnlyError())
-        return Progress()
+        perform({ core, token, progress in
+            let item = try await core.createItem(
+                parent: try ItemMapping.coreID(for: itemTemplate.parentItemIdentifier),
+                name: itemTemplate.filename,
+                isFolder: itemTemplate.contentType?.conforms(to: .folder) ?? false,
+                contentPath: url?.path,
+                modifiedTime: ItemMapping.unixTime(of: itemTemplate, fallback: Date()),
+                progress: ProgressBridge(progress),
+                cancel: token
+            )
+            completionHandler(FileProviderItem(item), [], false, nil)
+        }, failure: { [self] error in completionHandler(nil, [], false, report(error)) })
     }
 
     func modifyItem(
@@ -79,8 +158,17 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
         request: NSFileProviderRequest,
         completionHandler: @escaping (NSFileProviderItem?, NSFileProviderItemFields, Bool, Error?) -> Void
     ) -> Progress {
-        completionHandler(nil, [], false, readOnlyError())
-        return Progress()
+        perform({ core, token, progress in
+            let modified = try await core.modifyItem(
+                id: try ItemMapping.coreID(for: item.itemIdentifier),
+                changes: try ItemMapping.modification(of: item, changedFields: changedFields, contents: newContents),
+                contentPath: newContents?.path,
+                modifiedTime: ItemMapping.unixTime(of: item, fallback: Date()),
+                progress: ProgressBridge(progress),
+                cancel: token
+            )
+            completionHandler(FileProviderItem(modified), [], false, nil)
+        }, failure: { [self] error in completionHandler(nil, [], false, report(error)) })
     }
 
     func deleteItem(
@@ -90,31 +178,19 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
         request: NSFileProviderRequest,
         completionHandler: @escaping (Error?) -> Void
     ) -> Progress {
-        completionHandler(readOnlyError())
-        return Progress()
+        perform({ core, token, _ in
+            try await core.deleteItem(id: try ItemMapping.coreID(for: identifier), cancel: token)
+            completionHandler(nil)
+        }, failure: { [self] error in completionHandler(report(error)) })
     }
 
     func enumerator(for containerItemIdentifier: NSFileProviderItemIdentifier, request: NSFileProviderRequest) throws -> NSFileProviderEnumerator {
+        let core = try requireCore()
+        let accounts = accounts
+        let report: @Sendable (Error) -> Error = { Self.report($0, accounts: accounts) }
         if containerItemIdentifier == .workingSet {
-            return StaticEnumerator { [] }
+            return WorkingSetEnumerator(core: core, report: report)
         }
-        let container = try resolveItem(containerItemIdentifier, in: tree)
-        guard let children = tree.children(of: container.id) else {
-            throw NSFileProviderError(.noSuchItem)
-        }
-        return StaticEnumerator { [contents] in
-            var items: [NSFileProviderItem] = []
-            for child in children {
-                items.append(try await FileProviderItem.make(child, contents: contents))
-            }
-            return items
-        }
-    }
-
-    private static func temporaryFile(for domain: NSFileProviderDomain) throws -> URL {
-        guard let manager = NSFileProviderManager(for: domain) else {
-            throw NSFileProviderError(.providerNotFound)
-        }
-        return try manager.temporaryDirectoryURL().appendingPathComponent(UUID().uuidString)
+        return FolderEnumerator(core: core, folder: try ItemMapping.coreID(for: containerItemIdentifier), report: report)
     }
 }

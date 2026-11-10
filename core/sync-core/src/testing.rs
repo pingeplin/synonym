@@ -238,6 +238,12 @@ impl FakeDrive {
         item.size = content.len() as u64;
     }
 
+    /// Test-only (spec 2611.0006 S15): replaces an item's `capabilities` without touching any
+    /// `change_id`, so set them before a poll or `list` reads the item.
+    pub fn set_capabilities(&self, id: &FileId, capabilities: Capabilities) {
+        self.state().items.get_mut(id).expect("item").capabilities = capabilities;
+    }
+
     /// The `n`-th `DriveRead` call (1-based, counted from the start) fails with `DriveError::Network`.
     pub fn fail_call(&self, n: usize) {
         self.state().failing_calls.insert(n);
