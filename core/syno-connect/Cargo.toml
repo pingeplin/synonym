@@ -25,6 +25,7 @@ url.workspace = true
 
 [dev-dependencies]
 rcgen.workspace = true
+tempfile = "3.27.0"
 time.workspace = true
 tokio = { workspace = true, features = ["full", "test-util"] }
 tokio-rustls.workspace = true

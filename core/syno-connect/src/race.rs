@@ -7,6 +7,7 @@ use md5::{Digest, Md5};
 use crate::error::ConnectError;
 use crate::model::Candidate;
 use crate::prober::Prober;
+use crate::relay::RelayEndpoint;
 
 pub(crate) type Failure = (Candidate, ConnectError);
 
@@ -19,6 +20,7 @@ pub(crate) struct Racer<'a> {
     pub prober: &'a dyn Prober,
     pub timeout: Duration,
     pub expected_ezid: Option<String>,
+    pub relay: Option<&'a RelayEndpoint>,
 }
 
 impl Racer<'_> {
@@ -45,7 +47,7 @@ impl Racer<'_> {
     }
 
     async fn probe(&self, candidate: &Candidate) -> Result<(), ConnectError> {
-        let pong = tokio::time::timeout(self.timeout, self.prober.pingpong(candidate))
+        let pong = tokio::time::timeout(self.timeout, self.prober.pingpong(candidate, self.relay))
             .await
             .map_err(|_| ConnectError::Network("pingpong timed out".into()))??;
         if !pong.success {

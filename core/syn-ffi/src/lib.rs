@@ -12,7 +12,7 @@ mod types;
 #[cfg(test)]
 mod tests;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sync_core::StoreConfig;
@@ -24,7 +24,7 @@ pub use mapping::root_item;
 pub use transport::{ConnectorTransport, SessionLogin};
 pub use types::{
     ConnectTarget, CoreConfig, Fetched, FpCapabilities, FpChanges, FpItem, FpModify, FpPage, PollSummary, RelayChoice,
-    Secrets, SignInResult,
+    RelayTarget, Secrets, SignInResult,
 };
 
 use crate::core::{Core, CoreParts};
@@ -34,6 +34,7 @@ uniffi::setup_scaffolding!();
 #[derive(uniffi::Object)]
 pub struct SynCore {
     core: Core<DriveClient>,
+    transport: Arc<ConnectorTransport>,
 }
 
 #[uniffi::export(async_runtime = "tokio")]
@@ -42,16 +43,17 @@ impl SynCore {
     #[uniffi::constructor]
     pub fn new(config: CoreConfig, secrets: Option<Secrets>) -> Result<Arc<Self>, CoreError> {
         let target = config.target.to_target()?;
-        let transport = Arc::new(ConnectorTransport::new(target, config.relay_policy.into()));
+        let relay_file = config.relay_file.map(PathBuf::from);
+        let transport = Arc::new(ConnectorTransport::new(target, config.relay_policy.into(), relay_file));
         let core = Core::new(CoreParts {
             store_path: config.store_path.into(),
             store_config: StoreConfig::default(),
             page_size: config.page_size,
             credentials: secrets.map(|s| s.credentials(&config.account)),
             login: Arc::new(SessionLogin { transport: transport.clone() }),
-            connection: transport,
+            connection: transport.clone(),
         })?;
-        Ok(Arc::new(SynCore { core }))
+        Ok(Arc::new(SynCore { core, transport }))
     }
 
     pub async fn item(&self, id: String) -> Result<FpItem, CoreError> {
@@ -142,5 +144,16 @@ impl SynCore {
     /// Logs out, waiting at most 2 seconds.
     pub async fn shutdown(&self) {
         self.core.shutdown().await;
+    }
+
+    /// The HostApp's relay allow-list: every address this core may connect to. For a
+    /// QuickConnect target that was never resolved, it waits at most 10 seconds for Serv.php.
+    pub async fn relay_targets(&self) -> Vec<RelayTarget> {
+        self.transport.relay_targets().await.into_iter().map(|(host, port)| RelayTarget { host, port }).collect()
+    }
+
+    /// Whether this core's connections currently go through the HostApp's relay.
+    pub fn uses_relay(&self) -> bool {
+        self.transport.uses_relay()
     }
 }

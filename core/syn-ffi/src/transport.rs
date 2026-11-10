@@ -1,12 +1,13 @@
 //! `syno-drive`'s `Transport` over a `syno-connect` `Connector`, plus the production `Login`.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use async_trait::async_trait;
 use drive_model::DriveError;
 use syno_connect::{
-    ConnectError, Connector, ConnectorConfig, HttpsProber, HttpsServClient, Prober, RelayPolicy, Route, ServClient,
-    Target,
+    ConnectError, Connector, ConnectorConfig, HttpsProber, HttpsServClient, Prober, RelayPolicy, RelaySource, Route,
+    ServClient, Target,
 };
 use syno_drive::{Channels, Credentials, DeviceToken, DriveClient, DriveConfig, Session, SystemClock, Transport};
 
@@ -25,6 +26,7 @@ struct Seen {
 pub struct ConnectorTransport {
     target: Target,
     relay_policy: Mutex<RelayPolicy>,
+    relay: Option<Arc<RelaySource>>,
     serv: Arc<dyn ServClient>,
     prober: Arc<dyn Prober>,
     connector: OnceLock<Connector>,
@@ -32,10 +34,13 @@ pub struct ConnectorTransport {
 }
 
 impl ConnectorTransport {
-    pub fn new(target: Target, relay_policy: RelayPolicy) -> Self {
+    /// With `relay_file`, connections go through the relay that file names (spec 2611.0008).
+    /// The file is not read here.
+    pub fn new(target: Target, relay_policy: RelayPolicy, relay_file: Option<PathBuf>) -> Self {
         Self::with_clients(
             target,
             relay_policy,
+            relay_file,
             Arc::new(HttpsServClient::new(Vec::new())),
             Arc::new(HttpsProber::new(Vec::new())),
         )
@@ -44,12 +49,14 @@ impl ConnectorTransport {
     pub(crate) fn with_clients(
         target: Target,
         relay_policy: RelayPolicy,
+        relay_file: Option<PathBuf>,
         serv: Arc<dyn ServClient>,
         prober: Arc<dyn Prober>,
     ) -> Self {
         Self {
             target,
             relay_policy: Mutex::new(relay_policy),
+            relay: relay_file.map(|path| Arc::new(RelaySource::new(path))),
             serv,
             prober,
             connector: OnceLock::new(),
@@ -59,7 +66,11 @@ impl ConnectorTransport {
 
     fn connector(&self) -> &Connector {
         self.connector.get_or_init(|| {
-            let cfg = ConnectorConfig { relay_policy: *self.policy(), ..ConnectorConfig::default() };
+            let cfg = ConnectorConfig {
+                relay_policy: *self.policy(),
+                relay: self.relay.clone(),
+                ..ConnectorConfig::default()
+            };
             Connector::new(self.target.clone(), cfg, self.serv.clone(), self.prober.clone())
         })
     }
@@ -70,6 +81,17 @@ impl ConnectorTransport {
 
     fn seen(&self) -> std::sync::MutexGuard<'_, Seen> {
         self.seen.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Every address the HostApp's relay may connect to for this target. Must run inside a
+    /// tokio runtime.
+    pub(crate) async fn relay_targets(&self) -> Vec<(String, u16)> {
+        self.connector().relay_targets().await
+    }
+
+    /// Whether connections currently go through the relay; answers before the `Connector` exists.
+    pub(crate) fn uses_relay(&self) -> bool {
+        self.relay.as_ref().and_then(|source| source.current()).is_some()
     }
 }
 

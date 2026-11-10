@@ -10,6 +10,26 @@ protocol CoreFacade: AnyObject, Sendable {
     func setRelayPolicy(_ choice: RelayChoice)
     func networkChanged()
     func shutdown() async
+    /// Every address this core may connect to: the relay's allow-list.
+    func relayTargets() async -> [RelayTarget]
+}
+
+/// Where the relay reads its allow-list, again for each connection.
+protocol RelayTargetSource: AnyObject, Sendable {
+    func relayTargets() async -> [RelayTarget]
+}
+
+/// The loopback CONNECT relay for the extension (spec 2611.0008).
+protocol RelayHosting: AnyObject, Sendable {
+    /// Returns the port once the listener is ready and `relay.json` is written.
+    func start(targets: RelayTargetSource) async throws -> UInt16
+    /// Closes the listener and every session; deletes `relay.json` only while it holds this
+    /// relay's token.
+    func stop()
+}
+
+protocol RandomSource: Sendable {
+    func bytes(_ count: Int) -> [UInt8]
 }
 
 protocol DomainManaging: Sendable {
@@ -113,6 +133,9 @@ func variantName(_ error: CoreError) -> String {
 func reasonName(_ error: Error) -> String {
     if let core = error as? CoreError {
         return core.variantName
+    }
+    if let relay = error as? RelayFailure {
+        return relay.rawValue
     }
     return "NSError\((error as NSError).code)"
 }

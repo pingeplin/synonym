@@ -28,5 +28,16 @@ struct GroupFiles {
         try? FileManager.default.removeItem(at: url)
         return String(decoding: data, as: UTF8.self)
     }
+
+    static let serveLogName = "serve-log.txt"
+
+    /// The relay log of `--serve`, read by scripts/e2e.sh.
+    var serveLog: URL {
+        container.appendingPathComponent(Self.serveLogName)
+    }
+
+    func deleteServeLog() {
+        try? FileManager.default.removeItem(at: serveLog)
+    }
     #endif
 }

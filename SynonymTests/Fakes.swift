@@ -135,6 +135,8 @@ final class FakeCore: CoreFacade, @unchecked Sendable {
     var signInResults: [Result<SignInResult, Error>] = []
     var pollResults: [Result<PollSummary, Error>] = []
     var reconcileResults: [Result<UInt32?, Error>] = []
+    /// What `relayTargets` returns.
+    var relayTargetList: [RelayTarget] = []
     /// Fast-forwarded seconds each `pollOnce` takes.
     var pollDuration: Double = 0
 
@@ -198,6 +200,10 @@ final class FakeCore: CoreFacade, @unchecked Sendable {
     func shutdown() async {
         log.record("shutdown")
         shutdowns += 1
+    }
+
+    func relayTargets() async -> [RelayTarget] {
+        relayTargetList
     }
 }
 
@@ -409,6 +415,35 @@ final class FakeHostLog: HostLogging, @unchecked Sendable {
     func warn(_ message: String) { warnings.append(message) }
 }
 
+/// Records `start` and `stop` in the `CallLog`; uses no fast-forwarded time.
+final class FakeRelay: RelayHosting, @unchecked Sendable {
+    private let log: CallLog
+    var startError: Error?
+    /// Runs inside `start`, before it returns or throws.
+    var duringStart: (() -> Void)?
+    private(set) var sources: [RelayTargetSource] = []
+    private(set) var stops = 0
+
+    init(log: CallLog) {
+        self.log = log
+    }
+
+    func start(targets: RelayTargetSource) async throws -> UInt16 {
+        log.record("relay.start")
+        sources.append(targets)
+        duringStart?()
+        if let startError {
+            throw startError
+        }
+        return 40000
+    }
+
+    func stop() {
+        log.record("relay.stop")
+        stops += 1
+    }
+}
+
 final class FakeLocalNetwork: LocalNetworkChecking, @unchecked Sendable {
     var denied = false
     private(set) var checks: [String] = []
@@ -462,6 +497,7 @@ final class Harness {
     let events = FakeEvents()
     let hostLog = FakeHostLog()
     let localNetwork = FakeLocalNetwork()
+    let relay: FakeRelay
     let mode: HostMode
     private(set) var states: [HostState] = []
     private var observation: AnyCancellable?
@@ -474,6 +510,7 @@ final class Harness {
         domains = FakeDomains(log: log)
         accounts = FakeAccounts(log: log)
         probe = FakeProbe(log: log, clock: clock)
+        relay = FakeRelay(log: log)
     }
 
     var deps: HostDependencies {
@@ -489,7 +526,8 @@ final class Harness {
             log: hostLog,
             loginItems: FakeLoginItems(log: log),
             storePath: "/tmp/synonym-tests/sync.sqlite",
-            localNetwork: localNetwork
+            localNetwork: localNetwork,
+            relay: relay
         )
     }
 

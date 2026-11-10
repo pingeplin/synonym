@@ -21,6 +21,7 @@ final class SynCoreFacade: CoreFacade, @unchecked Sendable {
     func setRelayPolicy(_ choice: RelayChoice) { core.setRelayPolicy(choice: choice) }
     func networkChanged() { core.networkChanged() }
     func shutdown() async { await core.shutdown() }
+    func relayTargets() async -> [RelayTarget] { await core.relayTargets() }
 }
 
 struct SynCoreFactory: CoreFactory {
@@ -138,7 +139,11 @@ final class WorkspaceEvents: SystemEvents, @unchecked Sendable {
 }
 
 struct OSHostLogger: HostLogging {
-    private let logger = Logger(subsystem: Identifiers.logSubsystem, category: "host")
+    private let logger: Logger
+
+    init(category: String = "host") {
+        logger = Logger(subsystem: Identifiers.logSubsystem, category: category)
+    }
 
     /// Messages carry only counts, ids of our own domains and error variant names.
     func info(_ message: String) {
@@ -193,7 +198,8 @@ struct UnavailableAccounts: AccountStoring {
 }
 
 extension HostDependencies {
-    static func system() -> HostDependencies {
+    /// `relayLog` receives the relay's lines; default: os_log category `relay`.
+    static func system(relayLog: HostLogging = OSHostLogger(category: "relay")) -> HostDependencies {
         let container = Identifiers.groupContainer() ?? FileManager.default.temporaryDirectory
         let store = Identifiers.storeURL(in: container)
         return HostDependencies(
@@ -208,7 +214,8 @@ extension HostDependencies {
             log: OSHostLogger(),
             loginItems: AppLoginItem(),
             storePath: store.path,
-            localNetwork: LocalNetworkCheck()
+            localNetwork: LocalNetworkCheck(),
+            relay: RelayServer(file: Identifiers.relayURL(in: container), random: SystemRandom(), log: relayLog)
         )
     }
 }

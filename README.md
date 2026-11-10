@@ -10,7 +10,7 @@ Repository / Homebrew cask slug: `synonym-drive`.
 
 ## Status
 
-Early development. Done: the core Rust crates (`syno-connect`, `syno-drive`, `drive-model`, `sync-core`), the Rust interface `core/syn-ffi` (`SynCore`), the File Provider extension (`Extension/`) and the menu-bar app (`App/`: sign-in, domain registration, polling, relay consent, certificate trust).
+Early development. Done: the core Rust crates (`syno-connect`, `syno-drive`, `drive-model`, `sync-core`), the Rust interface `core/syn-ffi` (`SynCore`), the File Provider extension (`Extension/`) and the menu-bar app (`App/`: sign-in, domain registration, polling, relay consent, certificate trust, and the loopback relay that carries the extension's connections, because macOS denies the extension the local network; see [the relay design](docs/designs/2611.0008_extension_network_relay.md)).
 
 ## Build prerequisites
 
@@ -35,7 +35,7 @@ shellcheck scripts/*.sh
 scripts/check-release-no-dev-credentials.sh
 ```
 
-`scripts/e2e.sh` is the end-to-end test against a NAS and Finder (spec 2611.0006, L1–L6). It changes the real environment: it installs `~/Applications/Synonym.app`, registers the File Provider domain `synonym` with the test account from `HM_TEST_ENV_FILE` (default `.env`), and writes one `/mydrive/hm-test-<16 hex>/` folder, which it deletes before it signs out.
+`scripts/e2e.sh` is the end-to-end test against a NAS and Finder (spec 2611.0006, L1–L6; spec 2611.0008, E0–E4). It changes the real environment: it installs `~/Applications/Synonym.app`, registers the File Provider domain `synonym` with the test account from `HM_TEST_ENV_FILE` (default `.env`), runs a Debug-only `--serve` instance of the app for the extension's relay, and writes one `/mydrive/hm-test-<16 hex>/` folder, which it deletes before it signs out. E3 moves 200 MiB several times to compare the relay with a direct connection.
 
 ## License
 

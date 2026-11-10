@@ -53,3 +53,16 @@ public struct LocalNetworkCheck: Sendable {
         }
     }
 }
+
+/// What the extension records about an unreachable server (spec 2611.0008). Through the
+/// HostApp's relay, a direct check would only show the denial that the relay works around.
+public enum UnreachableDiagnosis: Equatable {
+    case viaRelay, checkLocalNetwork(host: String, port: UInt16), none
+
+    public static func plan(for error: Error, target: ConnectTarget?, usesRelay: Bool) -> UnreachableDiagnosis {
+        guard case .ServerUnreachable = error as? CoreError, case .direct(let host, let port, _) = target else {
+            return .none
+        }
+        return usesRelay ? .viaRelay : .checkLocalNetwork(host: host, port: port)
+    }
+}

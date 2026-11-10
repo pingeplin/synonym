@@ -88,7 +88,7 @@ async fn s21_posts_json_as_text_plain_and_returns_errno_replies() {
     let client = HttpsServClient::new(vec![ca.der()]);
     let body = json!({"version": 1, "command": "get_server_info", "serverID": "mynas"});
 
-    let reply = client.post(&format!("localhost:{}", server.port), body.clone()).await.unwrap();
+    let reply = client.post(&format!("localhost:{}", server.port), body.clone(), None).await.unwrap();
 
     assert_eq!(reply, json!({"errno": 4, "suberrno": 1}));
     let request = &server.requests()[0];
@@ -102,7 +102,7 @@ async fn s21_http_error_is_a_network_error() {
     let (server, ca) = serv_server(|| Reply::status(500, r#"{"errno":0}"#)).await;
     let client = HttpsServClient::new(vec![ca.der()]);
 
-    let result = client.post(&format!("localhost:{}", server.port), json!({})).await;
+    let result = client.post(&format!("localhost:{}", server.port), json!({}), None).await;
 
     assert!(matches!(result, Err(ConnectError::Network(_))), "{result:?}");
 }
@@ -112,7 +112,7 @@ async fn s21_non_json_body_is_a_network_error() {
     let (server, ca) = serv_server(|| Reply::json("<html>portal</html>")).await;
     let client = HttpsServClient::new(vec![ca.der()]);
 
-    let result = client.post(&format!("localhost:{}", server.port), json!({})).await;
+    let result = client.post(&format!("localhost:{}", server.port), json!({}), None).await;
 
     assert!(matches!(result, Err(ConnectError::Network(_))), "{result:?}");
 }
@@ -123,7 +123,7 @@ async fn s21_untrusted_certificate_is_a_network_error() {
     let server = TestServer::with_cert(vec![leaf.cert.clone()], leaf.clone_key(), |_| Reply::json(r#"{"errno":0}"#)).await;
     let client = HttpsServClient::new(vec![TestCa::new().der()]);
 
-    let result = client.post(&format!("localhost:{}", server.port), json!({})).await;
+    let result = client.post(&format!("localhost:{}", server.port), json!({}), None).await;
 
     assert!(matches!(result, Err(ConnectError::Network(_))), "{result:?}");
     assert!(server.requests().is_empty());
@@ -136,7 +136,7 @@ async fn s21_slow_reply_fails_at_the_total_timeout() {
     let client = HttpsServClient::with_timeout(vec![ca.der()], short);
 
     let started = std::time::Instant::now();
-    let result = client.post(&format!("localhost:{}", server.port), json!({})).await;
+    let result = client.post(&format!("localhost:{}", server.port), json!({}), None).await;
     let elapsed = started.elapsed();
 
     assert!(matches!(result, Err(ConnectError::Network(_))), "{result:?}");
@@ -151,8 +151,8 @@ async fn s15_certificate_errors_are_reported_only_for_direct_targets() {
     let lan = Candidate { route: Route::LanIp, base_url: server.url("127.0.0.1"), tls: TlsPolicy::Pinned(vec![[7; 32]]) };
     let direct = Candidate { route: Route::Direct, ..lan.clone() };
 
-    let lan_result = prober.pingpong(&lan).await;
-    let direct_result = prober.pingpong(&direct).await;
+    let lan_result = prober.pingpong(&lan, None).await;
+    let direct_result = prober.pingpong(&direct, None).await;
 
     assert!(matches!(lan_result, Err(ConnectError::Network(_))), "{lan_result:?}");
     assert_eq!(direct_result, Err(ConnectError::CertificateChanged { expected: [7; 32], actual: leaf.sha256() }));
@@ -169,7 +169,7 @@ async fn hardening_serv_php_redirect_is_not_followed() {
     .await;
     let client = HttpsServClient::new(vec![ca.der()]);
 
-    let result = client.post(&format!("localhost:{}", server.port), json!({})).await;
+    let result = client.post(&format!("localhost:{}", server.port), json!({}), None).await;
 
     assert!(matches!(result, Err(ConnectError::Network(_))), "{result:?}");
     assert_eq!(server.requests().len(), 1);
@@ -185,7 +185,7 @@ async fn hardening_pingpong_redirect_is_not_followed() {
     .await;
     let candidate = Candidate { route: Route::LanIp, base_url: server.url("127.0.0.1"), tls: TlsPolicy::Pinned(vec![leaf.sha256()]) };
 
-    let result = HttpsProber::new(Vec::new()).pingpong(&candidate).await;
+    let result = HttpsProber::new(Vec::new()).pingpong(&candidate, None).await;
 
     assert!(matches!(result, Err(ConnectError::Network(_))), "{result:?}");
     assert_eq!(server.requests().len(), 1);
@@ -205,7 +205,7 @@ async fn hardening_plain_http_candidate_is_never_contacted() {
     let base_url = url::Url::parse(&format!("http://127.0.0.1:{port}")).unwrap();
     let candidate = Candidate { route: Route::LanIp, base_url, tls: TlsPolicy::SystemRoots };
 
-    let result = HttpsProber::new(Vec::new()).pingpong(&candidate).await;
+    let result = HttpsProber::new(Vec::new()).pingpong(&candidate, None).await;
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
 
     assert!(result.is_err());

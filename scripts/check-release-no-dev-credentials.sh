@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds the Release configuration and fails when any file in Synonym.app contains the string
-# "dev-credentials": `--dev-sign-in` and its credentials file exist only in Debug builds
-# (spec 2611.0007, Security Considerations).
+# Builds the Release configuration and fails when any file in Synonym.app contains a string of a
+# Debug-only action: "dev-credentials" (`--dev-sign-in`, spec 2611.0007), "--serve" and
+# "serve-log" (the relay-only action of spec 2611.0008).
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,8 +16,14 @@ xcodebuild -project "$repo/Synonym.xcodeproj" -scheme Synonym -configuration Rel
 
 app="$derived/Build/Products/Release/Synonym.app"
 [[ -d $app ]] || { echo "check-release: no Release build at $app" >&2; exit 1; }
-if grep -rla "dev-credentials" "$app"; then
-  echo "check-release: the Release build contains dev-credentials" >&2
-  exit 1
+status=0
+for debug_only in "dev-credentials" "--serve" "serve-log"; do
+  if grep -rla -e "$debug_only" "$app"; then
+    echo "check-release: the Release build contains $debug_only" >&2
+    status=1
+  fi
+done
+if ((status == 0)); then
+  echo "check-release: Release build has no dev-credentials, --serve or serve-log"
 fi
-echo "check-release: Release build has no dev-credentials"
+exit "$status"

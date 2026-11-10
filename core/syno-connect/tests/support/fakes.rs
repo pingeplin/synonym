@@ -4,7 +4,9 @@ use std::time::Duration;
 use async_trait::async_trait;
 use md5::{Digest, Md5};
 use serde_json::Value;
-use syno_connect::{Candidate, ConnectError, Connector, ConnectorConfig, PingPong, Prober, RelayPolicy, ServClient, Target};
+use syno_connect::{
+    Candidate, ConnectError, Connector, ConnectorConfig, PingPong, Prober, RelayEndpoint, RelayPolicy, ServClient, Target,
+};
 use tokio::time::Instant;
 
 pub fn fixture(name: &str) -> Value {
@@ -36,6 +38,7 @@ pub struct ServCall {
     pub host: String,
     pub body: Value,
     pub at: Instant,
+    pub relay: Option<RelayEndpoint>,
 }
 
 impl ServCall {
@@ -74,10 +77,10 @@ impl FakeServ {
 
 #[async_trait]
 impl ServClient for FakeServ {
-    async fn post(&self, host: &str, body: Value) -> Result<Value, ConnectError> {
+    async fn post(&self, host: &str, body: Value, relay: Option<&RelayEndpoint>) -> Result<Value, ConnectError> {
         let index = {
             let mut calls = self.calls.lock().unwrap();
-            calls.push(ServCall { host: host.to_owned(), body: body.clone(), at: Instant::now() });
+            calls.push(ServCall { host: host.to_owned(), body: body.clone(), at: Instant::now(), relay: relay.cloned() });
             calls.len() - 1
         };
         (self.handler)(index, host, &body)
@@ -99,6 +102,7 @@ impl Probe {
 pub struct ProbeCall {
     pub candidate: Candidate,
     pub at: Instant,
+    pub relay: Option<RelayEndpoint>,
 }
 
 type ProbeHandler = Box<dyn Fn(&Candidate) -> Probe + Send + Sync>;
@@ -121,8 +125,8 @@ impl FakeProber {
 
 #[async_trait]
 impl Prober for FakeProber {
-    async fn pingpong(&self, c: &Candidate) -> Result<PingPong, ConnectError> {
-        self.calls.lock().unwrap().push(ProbeCall { candidate: c.clone(), at: Instant::now() });
+    async fn pingpong(&self, c: &Candidate, relay: Option<&RelayEndpoint>) -> Result<PingPong, ConnectError> {
+        self.calls.lock().unwrap().push(ProbeCall { candidate: c.clone(), at: Instant::now(), relay: relay.cloned() });
         match (self.handler)(c) {
             Probe::After(delay, result) => {
                 tokio::time::sleep(delay).await;

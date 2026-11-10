@@ -1,3 +1,4 @@
+use std::sync::Mutex;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -7,6 +8,7 @@ use serde_json::{Value, json};
 use crate::error::ConnectError;
 use crate::http::read_json;
 use crate::model::TlsPolicy;
+use crate::relay::RelayEndpoint;
 use crate::tls::{ClientOptions, http_client};
 
 pub(crate) const GLOBAL_HOST: &str = "global.quickconnect.to";
@@ -17,13 +19,16 @@ const SERV_TIMEOUT: Duration = Duration::from_secs(10);
 pub trait ServClient: Send + Sync {
     /// POST https://{host}/Serv.php. Returns `Ok(json)` for HTTP 200 with a JSON body,
     /// including replies with `errno != 0`. Network, TLS, non-200 and non-JSON replies
-    /// return `Err(ConnectError::Network)`.
-    async fn post(&self, host: &str, body: Value) -> Result<Value, ConnectError>;
+    /// return `Err(ConnectError::Network)`. Goes through `relay` when it is given.
+    async fn post(&self, host: &str, body: Value, relay: Option<&RelayEndpoint>) -> Result<Value, ConnectError>;
 }
 
-/// Default `ServClient`. TLS is always `SystemRoots` plus `extra_roots`.
+/// Default `ServClient`. TLS is always `SystemRoots` plus `extra_roots`. The client is built
+/// for the relay of each call; the client of the latest relay value is reused.
 pub struct HttpsServClient {
-    client: reqwest::Client,
+    extra_roots: Vec<Vec<u8>>,
+    total: Duration,
+    client: Mutex<Option<(Option<RelayEndpoint>, reqwest::Client)>>,
 }
 
 impl HttpsServClient {
@@ -34,17 +39,28 @@ impl HttpsServClient {
 
     /// Like `new`, with another total timeout per request.
     pub fn with_timeout(extra_roots: Vec<Vec<u8>>, total: Duration) -> Self {
-        let options = ClientOptions { total: Some(total), ..ClientOptions::default() };
-        let (client, _) = http_client(&TlsPolicy::SystemRoots, &extra_roots, options);
-        Self { client }
+        Self { extra_roots, total, client: Mutex::new(None) }
+    }
+
+    fn client(&self, relay: Option<&RelayEndpoint>) -> reqwest::Client {
+        let mut slot = self.client.lock().unwrap_or_else(|p| p.into_inner());
+        match slot.as_ref() {
+            Some((cached, client)) if cached.as_ref() == relay => client.clone(),
+            _ => {
+                let options = ClientOptions { total: Some(self.total), ..ClientOptions::default() };
+                let (client, _) = http_client(&TlsPolicy::SystemRoots, &self.extra_roots, options, relay);
+                *slot = Some((relay.cloned(), client.clone()));
+                client
+            }
+        }
     }
 }
 
 #[async_trait]
 impl ServClient for HttpsServClient {
-    async fn post(&self, host: &str, body: Value) -> Result<Value, ConnectError> {
+    async fn post(&self, host: &str, body: Value, relay: Option<&RelayEndpoint>) -> Result<Value, ConnectError> {
         let response = self
-            .client
+            .client(relay)
             .post(format!("https://{host}/Serv.php"))
             .header(reqwest::header::CONTENT_TYPE, "text/plain")
             .body(body.to_string())

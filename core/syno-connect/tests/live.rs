@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use syno_connect::diagnostics::pingpong_with_chain;
 use syno_connect::{
-    Candidate, ConnectError, Connector, ConnectorConfig, Endpoint, HttpsProber, HttpsServClient, RelayPolicy, Route, ServClient, Target,
+    Candidate, ConnectError, Connector, ConnectorConfig, Endpoint, HttpsProber, HttpsServClient, RelayEndpoint, RelayPolicy, Route, ServClient, Target,
     TlsPolicy,
 };
 use url::Url;
@@ -28,7 +28,7 @@ async fn server_info(id: &str) -> Value {
     let body = json!({"version": 1, "command": "get_server_info", "serverID": id, "id": "dsm_https", "get_ca_fingerprints": true});
     let mut host = "global.quickconnect.to".to_owned();
     for _ in 0..3 {
-        let reply = serv.post(&host, body.clone()).await.unwrap();
+        let reply = serv.post(&host, body.clone(), None).await.unwrap();
         match reply["sites"].as_array().and_then(|s| s.first()).and_then(Value::as_str) {
             Some(site) if reply["errno"] == 4 => host = site.to_owned(),
             _ => return reply,
@@ -199,8 +199,8 @@ struct RelayOnly {
 
 #[async_trait]
 impl ServClient for RelayOnly {
-    async fn post(&self, host: &str, body: Value) -> Result<Value, ConnectError> {
-        let mut reply = self.inner.post(host, body.clone()).await;
+    async fn post(&self, host: &str, body: Value, relay: Option<&RelayEndpoint>) -> Result<Value, ConnectError> {
+        let mut reply = self.inner.post(host, body.clone(), relay).await;
         match body["command"].as_str() {
             Some("get_server_info") => {
                 if let Ok(info) = reply.as_mut() {

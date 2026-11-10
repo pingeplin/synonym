@@ -4,14 +4,16 @@ use serde::Deserialize;
 use crate::error::ConnectError;
 use crate::http::read_json;
 use crate::model::{Candidate, PingPong, Route};
+use crate::relay::RelayEndpoint;
 use crate::tls::{CertObserver, ClientOptions, http_client};
 
 pub(crate) const PINGPONG_PATH: &str = "/webman/pingpong.cgi?action=cors&quickconnect=true";
 
 #[async_trait]
 pub trait Prober: Send + Sync {
-    /// GET {base_url}/webman/pingpong.cgi?action=cors&quickconnect=true
-    async fn pingpong(&self, c: &Candidate) -> Result<PingPong, ConnectError>;
+    /// GET {base_url}/webman/pingpong.cgi?action=cors&quickconnect=true, through `relay`
+    /// when it is given.
+    async fn pingpong(&self, c: &Candidate, relay: Option<&RelayEndpoint>) -> Result<PingPong, ConnectError>;
 }
 
 /// Default `Prober`. Verifies the server with `c.tls` plus `extra_roots`.
@@ -37,8 +39,8 @@ struct PingPongReply {
 
 #[async_trait]
 impl Prober for HttpsProber {
-    async fn pingpong(&self, c: &Candidate) -> Result<PingPong, ConnectError> {
-        let (client, observer) = http_client(&c.tls, &self.extra_roots, ClientOptions::default());
+    async fn pingpong(&self, c: &Candidate, relay: Option<&RelayEndpoint>) -> Result<PingPong, ConnectError> {
+        let (client, observer) = http_client(&c.tls, &self.extra_roots, ClientOptions::default(), relay);
         let url = c
             .base_url
             .join(PINGPONG_PATH)

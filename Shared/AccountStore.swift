@@ -17,8 +17,16 @@ public struct AccountConfig: Codable, Equatable, Sendable {
         self.pollIntervalSeconds = pollIntervalSeconds
     }
 
-    public func coreConfig(storePath: String) -> CoreConfig {
-        CoreConfig(target: target, account: account, storePath: storePath, relayPolicy: relayChoice, pageSize: Identifiers.defaultPageSize)
+    /// `relayFile` only for the extension: the HostApp's own connections never use the relay.
+    public func coreConfig(storePath: String, relayFile: String? = nil) -> CoreConfig {
+        CoreConfig(
+            target: target,
+            account: account,
+            storePath: storePath,
+            relayPolicy: relayChoice,
+            pageSize: Identifiers.defaultPageSize,
+            relayFile: relayFile
+        )
     }
 }
 

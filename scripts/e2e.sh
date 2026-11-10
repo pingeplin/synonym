@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# End-to-end test of spec 2611.0006 (L1–L6) through the command-line actions of spec 2611.0007.
+# End-to-end test of spec 2611.0006 (L1–L6) and spec 2611.0008 (E0–E4) through the
+# command-line actions of spec 2611.0007.
 #
 # It changes the real environment: it installs ~/Applications/Synonym.app, registers the File
 # Provider domain "synonym" with the test account, and writes one folder /mydrive/hm-test-<16 hex>/
-# on the NAS. Before it exits it deletes that folder (NAS recycle bin) and signs out, which removes
+# on the NAS. From E1b to E4 a `--serve` instance of the app runs the extension's relay. Before it
+# exits it stops that instance, deletes the folder (NAS recycle bin) and signs out, which removes
 # the domain, the keychain item and the store. Other File Provider domains are only compared.
 #
 # Credentials: HM_TEST_ENV_FILE (default: .env in the repository root), a mode-600 file with
-# HM_TEST_ACCOUNT, HM_TEST_PASSWORD, HM_TEST_BASE_URL and HM_TEST_CERT_SHA256. They are never printed.
+# HM_TEST_ACCOUNT, HM_TEST_PASSWORD, HM_TEST_BASE_URL and HM_TEST_CERT_SHA256. They are never
+# printed, and neither are the relay token or any address.
 set -uo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,22 +22,30 @@ app_group="$team.$host_id"
 group="$HOME/Library/Group Containers/$app_group"
 result_file="$group/cli-result.txt"
 dev_credentials="$group/dev-credentials.env"
+relay_file="$group/relay.json"
+serve_log="$group/serve-log.txt"
 cloud="$HOME/Library/CloudStorage"
 derived="$repo/build/DerivedData"
 built_app="$derived/Build/Products/Debug/Synonym.app"
 app="$HOME/Applications/Synonym.app"
+serve_pattern="Synonym.app/Contents/MacOS/Synonym --serve"
 helper="$repo/core/target/release/e2e-drive"
 lsregister=/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister
 work="$repo/build/e2e"
+extension_log="$work/extension.log"
+bench="$work/bench.bin"
 hostapp_seconds=420
 appear_seconds=60
 listable_seconds=30
 refresh_seconds=15
+serve_seconds=30
+stop_seconds=10
 mib=1048576
 
 account=""
 password=""
 base_url=""
+nas_host=""
 cert_sha256=""
 domain=""
 folder=""
@@ -44,6 +55,11 @@ blocked=false
 finishing=false
 other_before=""
 teardown_done=false
+serve_pid=""
+log_pid=""
+relay_token=""
+probe=""
+denied=unknown
 
 fail() {
   echo "FAIL $1: $2"
@@ -89,6 +105,9 @@ load_credentials() {
   done < "$env_file"
   [[ -n $account && -n $password && -n $base_url && -n $cert_sha256 ]] ||
     fail setup "the credentials file lacks one of the four HM_TEST_* keys"
+  nas_host=${base_url#*://}
+  nas_host=${nas_host%%/*}
+  nas_host=${nas_host%:*}
 }
 
 # The Drive API side; the credentials reach only this process.
@@ -97,13 +116,18 @@ drive() {
     HM_TEST_CERT_SHA256="$cert_sha256" with_timeout 300 "$helper" "$@"
 }
 
-# Runs one command-line action of the HostApp and prints its result line.
-# A running instance would not receive the arguments, so each action waits for the app to exit.
+# Like `drive`, with every connection through the relay of the `--serve` instance.
+drive_via_relay() {
+  HM_E2E_RELAY_FILE="$relay_file" drive "$@"
+}
+
+# Runs one command-line action of the HostApp and prints its result line. `open -n` starts a new
+# instance even while `--serve` runs; the result file, not `open`, tells when the action is done.
 hostapp() {
   local action=$1 waited=0
   rm -f "$result_file"
   wait_for_app_exit
-  with_timeout "$hostapp_seconds" open -W -a "$app" --args "--$action" > /dev/null 2>&1
+  with_timeout 30 open -n -a "$app" --args "--$action" > /dev/null 2>&1
   while [[ ! -f $result_file ]] && ((waited < hostapp_seconds * 10)); do
     sleep 0.1
     ((waited++))
@@ -112,9 +136,14 @@ hostapp() {
   cat "$result_file" 2>/dev/null
 }
 
+# Pids of Synonym processes other than the `--serve` instance.
+other_app_pids() {
+  pgrep -x Synonym | grep -vx "${serve_pid:-none}"
+}
+
 wait_for_app_exit() {
   local ticks=0
-  while pgrep -x Synonym > /dev/null && ((ticks < 300)); do
+  while other_app_pids > /dev/null && ((ticks < 300)); do
     sleep 0.1
     ((ticks++))
   done
@@ -144,6 +173,58 @@ sha256_of() {
   shasum -a 256 "$1" | cut -d' ' -f1
 }
 
+# Sends SIGTERM to every `--serve` instance of the installed app and waits for them to end.
+# $1 says why, for the NOTE line.
+stop_any_serve() {
+  local pids ticks=0
+  pids=$(pgrep -f "$serve_pattern")
+  [[ -n $pids ]] || return 0
+  echo "NOTE stopping a --serve instance $1"
+  # shellcheck disable=SC2086
+  kill -TERM $pids 2>/dev/null
+  while pgrep -f "$serve_pattern" > /dev/null && ((ticks < stop_seconds * 10)); do
+    sleep 0.1
+    ((ticks++))
+  done
+}
+
+# SIGTERM to the `--serve` instance; true when it ended within stop_seconds.
+stop_serve() {
+  local ticks=0
+  [[ -n $serve_pid ]] || return 0
+  kill -TERM "$serve_pid" 2>/dev/null
+  while kill -0 "$serve_pid" 2>/dev/null && ((ticks < stop_seconds * 10)); do
+    sleep 0.1
+    ((ticks++))
+  done
+  if kill -0 "$serve_pid" 2>/dev/null; then
+    return 1
+  fi
+  serve_pid=""
+}
+
+# The number of lines in a file that match a pattern; 0 when the file does not exist.
+count_lines() {
+  local n
+  n=$(grep -c -e "$1" "$2" 2>/dev/null)
+  echo "${n:-0}"
+}
+
+relay_sessions() {
+  count_lines 'allowed kind=' "$serve_log"
+}
+
+# The relay carried bytes both ways for a listed target: an `allowed kind=listed` line and a
+# closed session with up > 0 and down > 0.
+relay_carried_data() {
+  grep -q 'allowed kind=listed' "$serve_log" 2>/dev/null || return 1
+  awk '/ closed up=[0-9]+ down=[0-9]+$/ {
+         split($0, parts, "up="); split(parts[2], counts, " down=")
+         if (counts[1] + 0 > 0 && counts[2] + 0 > 0) found = 1
+       }
+       END { exit !found }' "$serve_log" 2>/dev/null
+}
+
 finish() {
   local status=$? line other_after
   trap - EXIT
@@ -156,6 +237,18 @@ finish() {
     line=$(hostapp sign-out)
     [[ $line == "OK sign-out keychain=absent" ]] || { echo "FAIL L6: sign-out answered <$line>"; status=1; }
   fi
+  stop_serve || { echo "FAIL cleanup: the --serve instance did not end"; status=1; }
+  stop_any_serve "without a known pid"
+  if pgrep -f "$serve_pattern" > /dev/null; then
+    echo "FAIL cleanup: a --serve instance is still running"
+    status=1
+  fi
+  if [[ -e $relay_file ]]; then
+    echo "FAIL cleanup: relay.json still exists"
+    status=1
+  fi
+  rm -f "$serve_log" "$bench" "$work/bench.read"
+  [[ -z $log_pid ]] || kill "$log_pid" 2>/dev/null
   if [[ -n $other_before ]]; then
     other_after=$(other_domains)
     if [[ $other_before != "$other_after" ]]; then
@@ -183,9 +276,21 @@ build() {
   fi
 }
 
+# E0: only the app may listen; the extension keeps network.client alone.
+scenario_e0() {
+  local app_entitlements extension_entitlements
+  app_entitlements=$(codesign -d --entitlements - --xml "$built_app" 2>/dev/null)
+  extension_entitlements=$(codesign -d --entitlements - --xml "$built_app/Contents/PlugIns/FileProviderExtension.appex" 2>/dev/null)
+  [[ -n $extension_entitlements ]] || fail E0 "cannot read the extension's entitlements"
+  [[ $app_entitlements == *com.apple.security.network.server* ]] || fail E0 "Synonym.app lacks com.apple.security.network.server"
+  [[ $extension_entitlements != *com.apple.security.network.server* ]] || fail E0 "the extension has com.apple.security.network.server"
+  pass E0
+}
+
 # The app must not be in a hidden folder, or System Settings does not list its extension.
 install_app() {
   local installed_id
+  stop_any_serve "left by an earlier run"
   if pgrep -x Synonym > /dev/null; then
     osascript -e 'quit app "Synonym"' > /dev/null 2>&1
     wait_for_app_exit
@@ -199,6 +304,8 @@ install_app() {
   ditto "$built_app" "$app" || fail install "cannot copy Synonym.app to $app"
   "$lsregister" -u "$built_app"
   "$lsregister" -f "$app" || fail install "lsregister -f $app failed"
+  pgrep -x Synonym > /dev/null && fail install "a Synonym process is still running"
+  rm -f "$relay_file" "$serve_log"
 }
 
 # A previous run may have left an account or a domain behind.
@@ -234,7 +341,7 @@ that the switch is visible. To continue:
   1. Turn on "Synonym" in System Settings > General > Login Items & Extensions > File Providers.
   2. Check that "fileproviderctl dump $extension_id/synonym" no longer shows user-disabled.
   3. Run this script again (it signs out the leftover first).
-To undo instead: open -W -a "$app" --args --sign-out
+To undo instead: open -n -a "$app" --args --sign-out
 EOF
       exit 2
       ;;
@@ -265,6 +372,87 @@ scenario_l1() {
   pass L1
 }
 
+# The extension's log lines, for E1. Without access to them E1 reports "unknown".
+start_extension_log() {
+  : > "$extension_log"
+  log stream --style compact --level info \
+    --predicate 'subsystem == "tech.radiw.synonym" AND category == "extension"' > "$extension_log" 2>&1 &
+  log_pid=$!
+  sleep 2
+}
+
+# E1a: before the relay runs, the first listing that needs the NAS shows whether macOS denies
+# the extension the local network. Never fails.
+scenario_e1a() {
+  local listed=false
+  probe=$(grep -vx 'My Drive' "$work/views" | head -1)
+  [[ -n $probe ]] || probe="My Drive"
+  if [[ -e $relay_file ]]; then
+    echo "NOTE E1 relay.json existed before --serve; removed"
+    rm -f "$relay_file"
+  fi
+  start_extension_log
+  with_timeout 30 ls "$domain/$probe" > /dev/null 2>&1 && listed=true
+  local deadline=$((SECONDS + 20))
+  while ((SECONDS < deadline)) && ! grep -q 'localNetworkDenied=true' "$extension_log"; do
+    sleep 1
+  done
+  if grep -q 'localNetworkDenied=true' "$extension_log"; then
+    denied=true
+  elif $listed; then
+    denied=false
+  else
+    denied=unknown
+  fi
+  case "$denied" in
+    unknown) echo "NOTE E1 denial state unknown" ;;
+    *) echo "NOTE E1 extension denied=$denied" ;;
+  esac
+}
+
+start_serve() {
+  local line waited=0
+  rm -f "$result_file"
+  with_timeout 30 open -n -a "$app" --args --serve > /dev/null 2>&1
+  while ((waited < serve_seconds * 10)); do
+    line=$(cat "$result_file" 2>/dev/null)
+    [[ $line == "OK serve pid="* && -e $relay_file ]] && break
+    sleep 0.1
+    ((waited++))
+  done
+  [[ $line == "OK serve pid="* && -e $relay_file ]] || fail E1 "serve answered <${line:-nothing}>"
+  serve_pid=${line#OK serve pid=}
+  if ! [[ $serve_pid =~ ^[0-9]+$ ]] || ! kill -0 "$serve_pid" 2>/dev/null; then
+    fail E1 "the --serve instance is not running"
+  fi
+  relay_token=$(sed -nE 's/.*"token": *"([0-9a-fA-F]{64})".*/\1/p' "$relay_file")
+  [[ -n $relay_token ]] || fail E1 "relay.json has no token"
+}
+
+# E1b: through the relay, the extension reaches the NAS.
+scenario_e1b() {
+  local denial_lines_before late listed=false deadline
+  denial_lines_before=$(count_lines 'localNetworkDenied=true' "$extension_log")
+  start_serve
+  if [[ $denied == false ]]; then
+    echo "NOTE E1 the relay is checked after L2"
+    return
+  fi
+  deadline=$((SECONDS + 60))
+  while ((SECONDS < deadline)); do
+    listed=false
+    with_timeout 30 ls "$domain/$probe" > /dev/null 2>&1 && listed=true
+    $listed && relay_carried_data && break
+    sleep 2
+  done
+  late=$(($(count_lines 'localNetworkDenied=true' "$extension_log") - denial_lines_before))
+  ((late > 0)) && echo "NOTE E1 late denial lines=$late"
+  $listed || fail E1 "the probe folder was not listable through the relay within 60s"
+  relay_carried_data || fail E1 "serve-log.txt shows no relayed session with data both ways"
+  echo "NOTE E1 sessions=$(relay_sessions)"
+  pass E1
+}
+
 wait_for_file() {
   local path=$1 deadline=$((SECONDS + appear_seconds))
   while ((SECONDS < deadline)); do
@@ -291,6 +479,11 @@ scenario_l2() {
   with_timeout 60 cat "$placeholder" > "$work/l2.read" || fail L2 "cannot read l2.bin"
   [[ $(sha256_of "$work/l2.read") == $(sha256_of "$work/l2.bin") ]] || fail L2 "l2.bin content differs"
   pass L2
+  if [[ $denied == false ]]; then
+    relay_carried_data || fail E1 "serve-log.txt shows no relayed session with data both ways after L2"
+    echo "NOTE E1 sessions=$(relay_sessions)"
+    pass E1
+  fi
 }
 
 # Prints "<file_id> <size>" of a name in the test folder, or nothing.
@@ -364,6 +557,112 @@ scenario_l5() {
   fail L5 "Finder did not show the new content within ${refresh_seconds}s"
 }
 
+last_ms=0
+direct_sessions=0
+round_a=0
+round_b=0
+uploads=0
+
+# One timed transfer: $1 is A (direct) or B (through the relay), the rest are e2e-drive
+# arguments. Sets last_ms. A B run must add relay sessions.
+timed_transfer() {
+  local mode=$1 out before after
+  shift
+  before=$(relay_sessions)
+  if [[ $mode == B ]]; then
+    out=$(drive_via_relay "$@") || return 1
+  else
+    out=$(drive "$@") || return 1
+  fi
+  after=$(relay_sessions)
+  if [[ $mode == B ]] && ((after <= before)); then
+    fail E3 "relay not used"
+  fi
+  if [[ $mode == A ]]; then
+    direct_sessions=$((direct_sessions + after - before))
+  fi
+  last_ms=$(sed -n 's/^elapsed_ms=//p' <<< "$out")
+  [[ $last_ms =~ ^[0-9]+$ ]]
+}
+
+# One A B B A round of $1 (upload or download). Sets round_a and round_b, the sums in ms.
+e3_round() {
+  local direction=$1 mode
+  round_a=0
+  round_b=0
+  for mode in A B B A; do
+    if [[ $direction == upload ]]; then
+      uploads=$((uploads + 1))
+      timed_transfer "$mode" time-upload "$folder" "$bench" "bench-u$uploads.bin" ||
+        fail E3 "upload $mode failed"
+    else
+      timed_transfer "$mode" time-cat "$folder" bench-u1.bin "$work/bench.read" ||
+        fail E3 "download $mode failed"
+      [[ $(sha256_of "$work/bench.read") == "$bench_sha" ]] || fail E3 "downloaded content differs"
+      rm -f "$work/bench.read"
+    fi
+    if [[ $mode == A ]]; then
+      round_a=$((round_a + last_ms))
+    else
+      round_b=$((round_b + last_ms))
+    fi
+  done
+}
+
+# A / B with two decimals.
+ratio() {
+  awk -v a="$1" -v b="$2" 'BEGIN { printf "%.2f", (b > 0 ? a / b : 0) }'
+}
+
+# Whether A / B >= 0.90, without rounding.
+ratio_ok() {
+  awk -v a="$1" -v b="$2" 'BEGIN { exit !(b > 0 && a / b >= 0.90) }'
+}
+
+bench_sha=""
+
+# One untimed transfer in the direction of $1, so the first timed run does not start cold.
+e3_warm_up() {
+  if [[ $1 == upload ]]; then
+    drive upload "$folder" "$bench" bench-warm.bin > /dev/null || fail E3 "warm-up upload failed"
+  else
+    drive cat "$folder" bench-u1.bin "$work/bench.read" || fail E3 "warm-up download failed"
+    rm -f "$work/bench.read"
+  fi
+}
+
+# E3: through the relay, 200 MiB moves at least 90% as fast as directly. Each direction starts
+# with one untimed warm-up transfer. A run that misses the bar gets one more A B B A round, and
+# both rounds count together.
+scenario_e3() {
+  local direction a b final_upload final_download
+  head -c $((200 * mib)) /dev/urandom > "$bench"
+  bench_sha=$(sha256_of "$bench")
+  for direction in upload download; do
+    e3_warm_up "$direction"
+    e3_round "$direction"
+    a=$round_a
+    b=$round_b
+    if ! ratio_ok "$a" "$b"; then
+      echo "NOTE E3 $direction round=1 ratio=$(ratio "$a" "$b")"
+      e3_round "$direction"
+      echo "NOTE E3 $direction round=2 ratio=$(ratio "$round_a" "$round_b")"
+      a=$((a + round_a))
+      b=$((b + round_b))
+      ratio_ok "$a" "$b" || fail E3 "$direction ratio=$(ratio "$a" "$b")"
+    fi
+    if [[ $direction == upload ]]; then
+      final_upload=$(ratio "$a" "$b")
+    else
+      final_download=$(ratio "$a" "$b")
+    fi
+  done
+  rm -f "$bench"
+  ((direct_sessions > 0)) && echo "NOTE E3 relay sessions during a direct run=$direct_sessions"
+  echo "NOTE E3 upload ratio=$final_upload download ratio=$final_download"
+  pass E3
+}
+
 scenario_l6() {
   local line
   drive rmdir "$folder" || fail L6 "cannot delete the test folder"
@@ -377,6 +676,17 @@ scenario_l6() {
   pass L6
 }
 
+# E4: the relay stops on SIGTERM, deletes relay.json, and no log holds the NAS host or the token.
+scenario_e4() {
+  stop_serve || fail E4 "the --serve instance did not end within ${stop_seconds}s"
+  [[ ! -e $relay_file ]] || fail E4 "relay.json still exists"
+  [[ -f $serve_log ]] || fail E4 "serve-log.txt does not exist"
+  ! grep -qF -e "$nas_host" "$serve_log" || fail E4 "serve-log.txt contains the NAS host"
+  ! grep -qF -e "$relay_token" "$serve_log" || fail E4 "serve-log.txt contains the relay token"
+  ! grep -qF -e "$nas_host" "$extension_log" || fail E4 "extension.log contains the NAS host"
+  pass E4
+}
+
 main() {
   load_credentials
   [[ $(stat -f %Lp "$env_file") == 600 ]] || fail setup "the credentials file must be mode 600"
@@ -387,15 +697,21 @@ main() {
   other_before=$(other_domains)
   trap finish EXIT
   build
+  scenario_e0
   install_app
   clean_start
   sign_in
   scenario_l1
+  scenario_e1a
+  scenario_e1b
   scenario_l2
   scenario_l3
   scenario_l4
   scenario_l5
+  scenario_e3
   scenario_l6
+  scenario_e4
+  pass E2
 }
 
 main

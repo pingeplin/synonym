@@ -8,6 +8,7 @@ use rustls::crypto::CryptoProvider;
 use rustls::pki_types::CertificateDer;
 
 use crate::model::TlsPolicy;
+use crate::relay::RelayEndpoint;
 pub(crate) use verifier::CertObserver;
 use verifier::PolicyVerifier;
 
@@ -52,9 +53,22 @@ pub(crate) struct ClientOptions {
     pub follow_redirects: bool,
 }
 
-pub(crate) fn http_client(policy: &TlsPolicy, extra_roots: &[Vec<u8>], options: ClientOptions) -> (reqwest::Client, CertObserver) {
+/// With `relay`, every connection is a CONNECT tunnel through the HostApp's loopback relay;
+/// TLS still runs here, inside the tunnel, with the URL host as server name.
+pub(crate) fn http_client(
+    policy: &TlsPolicy,
+    extra_roots: &[Vec<u8>],
+    options: ClientOptions,
+    relay: Option<&RelayEndpoint>,
+) -> (reqwest::Client, CertObserver) {
     let TlsSetup { config, observer } = client_config(policy, extra_roots);
     let mut builder = reqwest::Client::builder().tls_backend_preconfigured(config).https_only(true);
+    if let Some(relay) = relay {
+        let proxy = reqwest::Proxy::all(relay.proxy_url())
+            .expect("a loopback URL is a valid proxy")
+            .custom_http_auth(relay.authorization());
+        builder = builder.proxy(proxy);
+    }
     if let Some(total) = options.total {
         builder = builder.timeout(total);
     }

@@ -14,6 +14,8 @@ public enum Identifiers {
     /// `sync-core`'s `ROOT_CONTAINER`.
     public static let rootContainer = "__root__"
     public static let defaultPageSize: UInt32 = 500
+    /// The HostApp's loopback relay: `{"port": <u16>, "token": "<64 hex>"}` (spec 2611.0008).
+    public static let relayFileName = "relay.json"
 
     public static func groupContainer() -> URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
@@ -22,5 +24,10 @@ public enum Identifiers {
     /// `<group container>/Library/Application Support/Synonym/sync.sqlite`.
     public static func storeURL(in container: URL) -> URL {
         container.appendingPathComponent("Library/Application Support/Synonym/sync.sqlite")
+    }
+
+    /// `<group container>/relay.json`, next to `cli-result.txt`.
+    public static func relayURL(in container: URL) -> URL {
+        container.appendingPathComponent(relayFileName)
     }
 }

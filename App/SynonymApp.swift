@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct SynonymApp: App {
@@ -6,6 +7,9 @@ struct SynonymApp: App {
     init() {
         let controller = HostController(deps: .system())
         controller.start()
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { controller.willTerminate() }
+        }
         _controller = StateObject(wrappedValue: controller)
     }
 

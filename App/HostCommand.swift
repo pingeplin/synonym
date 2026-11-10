@@ -2,10 +2,11 @@ import Foundation
 import Shared
 
 /// Command-line actions for `scripts/e2e.sh` (spec 2611.0007). Each writes one result line to
-/// `cli-result.txt`; none runs the start-up steps.
+/// `cli-result.txt`; none runs the start-up steps. Only `serve` keeps running (spec 2611.0008).
 enum HostCommand: Equatable {
     #if DEBUG
     case devSignIn
+    case serve
     #endif
     case poll
     case domainPath
@@ -22,6 +23,7 @@ enum HostCommand: Equatable {
         switch argument {
         #if DEBUG
         case "--dev-sign-in": self = .devSignIn
+        case "--serve": self = .serve
         #endif
         case "--poll": self = .poll
         case "--domain-path": self = .domainPath
@@ -36,6 +38,7 @@ enum HostCommand: Equatable {
         switch self {
         #if DEBUG
         case .devSignIn: "dev-sign-in"
+        case .serve: "serve"
         #endif
         case .poll: "poll"
         case .domainPath: "domain-path"
@@ -45,17 +48,37 @@ enum HostCommand: Equatable {
         case .unrecognized(let action): action
         }
     }
+
+    /// `serve` writes its result when the relay is ready, and nothing when it stops.
+    var writesResultAtEnd: Bool {
+        #if DEBUG
+        if self == .serve {
+            return false
+        }
+        #endif
+        return true
+    }
 }
 
 @MainActor
 struct HostCommandRunner {
     let deps: HostDependencies
     let files: GroupFiles
+    /// `--serve` runs until this returns. Production: until SIGTERM.
+    let waitForStop: @Sendable () async -> Void
 
     /// Runs the action and writes its result line; returns the line.
     @discardableResult
     func run(_ command: HostCommand) async -> String {
         let line = await execute(command)
+        if command.writesResultAtEnd {
+            write(line)
+        }
+        return line
+    }
+
+    @discardableResult
+    private func write(_ line: String) -> String {
         do {
             try files.writeResult(line)
         } catch {
@@ -69,6 +92,7 @@ struct HostCommandRunner {
         switch command {
         #if DEBUG
         case .devSignIn: return await devSignIn()
+        case .serve: return await serve()
         #endif
         case .poll: return await poll()
         case .domainPath: return await domainPath()
@@ -88,6 +112,9 @@ struct HostCommandRunner {
         }
         guard let credentials = DevCredentials(parsing: text) else {
             return "ERROR dev-sign-in invalidCredentials"
+        }
+        guard !credentials.isIPv6 else {
+            return "ERROR dev-sign-in ipv6Unsupported"
         }
         let controller = HostController(deps: deps, mode: .commandLine)
         await controller.signIn(draft: SignInDraft(
@@ -114,6 +141,35 @@ struct HostCommandRunner {
             }
         }
         await controller.shutdownCore()
+        return line
+    }
+
+    /// Only the relay, with the stored account's core as its allow-list, until `waitForStop`
+    /// returns. No domain, polling or login item. The result is written once the relay is ready;
+    /// at the end nothing is written, because scripts/e2e.sh may be running another action then.
+    private func serve() async -> String {
+        guard let config = deps.accounts.loadConfig(),
+              let secrets = (try? deps.accounts.loadSecrets(account: config.account)) ?? nil
+        else {
+            return write("ERROR serve NotAuthenticated")
+        }
+        let core: CoreFacade
+        do {
+            core = try deps.factory.make(config: config.coreConfig(storePath: deps.storePath), secrets: secrets)
+        } catch {
+            return write("ERROR serve \(reasonName(error))")
+        }
+        files.deleteServeLog()
+        do {
+            _ = try await deps.relay.start(targets: CoreRelayTargets(core: core))
+        } catch {
+            await core.shutdown()
+            return write("ERROR serve relayFailed")
+        }
+        let line = write("OK serve pid=\(getpid())")
+        await waitForStop()
+        deps.relay.stop()
+        await core.shutdown()
         return line
     }
     #endif
@@ -203,6 +259,19 @@ struct HostCommandRunner {
 }
 
 #if DEBUG
+/// `--serve`: the allow-list of the core built from the stored account.
+final class CoreRelayTargets: RelayTargetSource, @unchecked Sendable {
+    private let core: CoreFacade
+
+    init(core: CoreFacade) {
+        self.core = core
+    }
+
+    func relayTargets() async -> [RelayTarget] {
+        await core.relayTargets()
+    }
+}
+
 /// `KEY=value` lines: HM_TEST_ACCOUNT, HM_TEST_PASSWORD, HM_TEST_BASE_URL, HM_TEST_CERT_SHA256.
 struct DevCredentials {
     let account: String
@@ -237,6 +306,12 @@ struct DevCredentials {
         self.host = host
         self.port = port
         sha256 = hex
+    }
+
+    /// The relay cannot carry an IPv6 literal (spec 2611.0008). Foundation may return the host
+    /// with or without brackets.
+    var isIPv6: Bool {
+        host.contains(":")
     }
 
     private static func defaultPort(scheme: String?) -> Int? {

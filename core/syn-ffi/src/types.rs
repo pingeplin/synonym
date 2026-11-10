@@ -16,6 +16,9 @@ pub struct CoreConfig {
     pub store_path: String,
     pub relay_policy: RelayChoice,
     pub page_size: u32,
+    /// The HostApp's `relay.json`. The extension passes it; the HostApp passes `None`, so its
+    /// own connections never use the relay.
+    pub relay_file: Option<String>,
 }
 
 #[derive(uniffi::Enum, Clone, PartialEq, Eq)]
@@ -74,6 +77,19 @@ impl From<RelayChoice> for RelayPolicy {
             RelayChoice::Allow => RelayPolicy::Allow,
             RelayChoice::Deny => RelayPolicy::Deny,
         }
+    }
+}
+
+/// One address the HostApp's relay may connect to.
+#[derive(uniffi::Record, Clone, PartialEq, Eq)]
+pub struct RelayTarget {
+    pub host: String,
+    pub port: u16,
+}
+
+impl fmt::Debug for RelayTarget {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RelayTarget").field("port", &self.port).finish_non_exhaustive()
     }
 }
 

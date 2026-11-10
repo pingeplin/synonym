@@ -23,8 +23,10 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
             return nil
         }
         let secrets = try? accounts.loadSecrets(account: config.account)
+        let storePath = Identifiers.storeURL(in: container).path
+        let relayFile = Identifiers.relayURL(in: container).path
         do {
-            return try SynCore(config: config.coreConfig(storePath: Identifiers.storeURL(in: container).path), secrets: secrets)
+            return try SynCore(config: config.coreConfig(storePath: storePath, relayFile: relayFile), secrets: secrets)
         } catch {
             log.error("cannot open SynCore: \(Self.variant(error), privacy: .public) \(String(describing: error), privacy: .private)")
             return nil
@@ -37,20 +39,28 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
     }
 
     private func report(_ error: Error) -> NSError {
-        Self.report(error, accounts: accounts)
+        Self.report(error, accounts: accounts, core: core)
     }
 
-    /// Logs the variant, and for an unreachable direct target whether macOS denies this process
-    /// the local network; then maps the error. Details stay private.
-    private static func report(_ error: Error, accounts: AccountStoring?) -> NSError {
+    /// Logs the variant, and for an unreachable direct target either that it went through the
+    /// HostApp's relay or whether macOS denies this process the local network; then maps the
+    /// error. Details stay private.
+    private static func report(_ error: Error, accounts: AccountStoring?, core: SynCore?) -> NSError {
         log.info("operation failed: \(variant(error), privacy: .public) \(String(describing: error), privacy: .private)")
-        if case .ServerUnreachable(let detail) = error as? CoreError,
-           case .direct(let host, let port, _) = accounts?.loadConfig()?.target {
+        let target = accounts?.loadConfig()?.target
+        if case .ServerUnreachable(let detail) = error as? CoreError, case .direct = target {
             log.info("unreachable direct target: kind=\(kind(of: detail), privacy: .public)")
+        }
+        switch UnreachableDiagnosis.plan(for: error, target: target, usesRelay: core?.usesRelay() ?? false) {
+        case .viaRelay:
+            log.info("unreachable direct target: via relay")
+        case .checkLocalNetwork(let host, let port):
             Task {
                 let denied = await LocalNetworkCheck().isDenied(host: host, port: port)
                 log.info("unreachable direct target: localNetworkDenied=\(denied, privacy: .public)")
             }
+        case .none:
+            break
         }
         return ErrorMapping.report(error, to: accounts)
     }
@@ -187,7 +197,7 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
     func enumerator(for containerItemIdentifier: NSFileProviderItemIdentifier, request: NSFileProviderRequest) throws -> NSFileProviderEnumerator {
         let core = try requireCore()
         let accounts = accounts
-        let report: @Sendable (Error) -> Error = { Self.report($0, accounts: accounts) }
+        let report: @Sendable (Error) -> Error = { Self.report($0, accounts: accounts, core: core) }
         if containerItemIdentifier == .workingSet {
             return WorkingSetEnumerator(core: core, report: report)
         }

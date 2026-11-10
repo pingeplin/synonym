@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use drive_model::DriveError;
 use md5::{Digest, Md5};
 use serde_json::{Value, json};
-use syno_connect::{Candidate, ConnectError, PingPong, Prober, RelayPolicy, Route, ServClient, Target};
+use syno_connect::{Candidate, ConnectError, PingPong, Prober, RelayEndpoint, RelayPolicy, Route, ServClient, Target};
 use syno_drive::Transport;
 
 use crate::ConnectorTransport;
@@ -17,7 +17,7 @@ struct ScriptedProber(Mutex<VecDeque<Result<PingPong, ConnectError>>>);
 
 #[async_trait]
 impl Prober for ScriptedProber {
-    async fn pingpong(&self, _: &Candidate) -> Result<PingPong, ConnectError> {
+    async fn pingpong(&self, _: &Candidate, _: Option<&RelayEndpoint>) -> Result<PingPong, ConnectError> {
         self.0.lock().unwrap().pop_front().expect("a scripted reply")
     }
 }
@@ -26,7 +26,7 @@ struct NoServ;
 
 #[async_trait]
 impl ServClient for NoServ {
-    async fn post(&self, _: &str, _: Value) -> Result<Value, ConnectError> {
+    async fn post(&self, _: &str, _: Value, _: Option<&RelayEndpoint>) -> Result<Value, ConnectError> {
         Err(ConnectError::Network("no QuickConnect in this test".into()))
     }
 }
@@ -39,7 +39,8 @@ async fn endpoint_failure_is_recorded_and_cleared_by_the_next_success() {
         Ok(PingPong { success: true, ezid: String::new() }),
     ])));
     let target = Target::Direct { host: "nas.example".into(), port: 5001, trusted_sha256: None };
-    let transport = ConnectorTransport::with_clients(target, RelayPolicy::Ask, Arc::new(NoServ), Arc::new(prober));
+    let transport =
+        ConnectorTransport::with_clients(target, RelayPolicy::Ask, None, Arc::new(NoServ), Arc::new(prober));
     let before = transport.last_error();
 
     let failed = transport.current().await;
@@ -61,7 +62,7 @@ struct RelayOnly {
 
 #[async_trait]
 impl Prober for RelayOnly {
-    async fn pingpong(&self, c: &Candidate) -> Result<PingPong, ConnectError> {
+    async fn pingpong(&self, c: &Candidate, _: Option<&RelayEndpoint>) -> Result<PingPong, ConnectError> {
         match c.route {
             Route::Relay => Ok(PingPong { success: true, ezid: self.ezid.clone() }),
             _ => Err(ConnectError::Network("refused".into())),
@@ -75,7 +76,7 @@ struct RelayServ {
 
 #[async_trait]
 impl ServClient for RelayServ {
-    async fn post(&self, _: &str, body: Value) -> Result<Value, ConnectError> {
+    async fn post(&self, _: &str, body: Value, _: Option<&RelayEndpoint>) -> Result<Value, ConnectError> {
         match body["command"].as_str() {
             Some("get_server_info") => Ok(self.info.clone()),
             _ => Err(ConnectError::Network("unexpected command".into())),
@@ -94,7 +95,8 @@ async fn relay_route_is_reported_until_cleared() {
     let ezid = hex::encode(Md5::digest(server_id.as_bytes()));
     let target = Target::QuickConnect { id: "qc".into() };
     let serv = Arc::new(RelayServ { info });
-    let transport = ConnectorTransport::with_clients(target, RelayPolicy::Allow, serv, Arc::new(RelayOnly { ezid }));
+    let transport =
+        ConnectorTransport::with_clients(target, RelayPolicy::Allow, None, serv, Arc::new(RelayOnly { ezid }));
 
     let channels = transport.current().await;
     let relayed = transport.via_relay();

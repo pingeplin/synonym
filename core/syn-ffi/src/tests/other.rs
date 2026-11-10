@@ -160,6 +160,7 @@ fn config(dir: &tempfile::TempDir, trusted_sha256: Option<String>) -> CoreConfig
         store_path: dir.path().join("store/sync.sqlite").to_string_lossy().into_owned(),
         relay_policy: RelayChoice::Ask,
         page_size: 500,
+        relay_file: None,
     }
 }
 

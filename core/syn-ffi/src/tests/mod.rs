@@ -6,6 +6,7 @@ mod errors;
 mod fake;
 mod happy;
 mod other;
+mod relay;
 mod transport;
 
 use std::path::PathBuf;

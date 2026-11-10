@@ -33,7 +33,7 @@ final class CommandTests: XCTestCase {
             XCTFail("no command for \(arguments)")
             return ""
         }
-        await HostCommandRunner(deps: h.deps, files: GroupFiles(container: container)).run(command)
+        await HostCommandRunner(deps: h.deps, files: GroupFiles(container: container), waitForStop: { XCTFail("only --serve waits") }).run(command)
         return (try? String(contentsOf: container.appendingPathComponent("cli-result.txt"), encoding: .utf8)) ?? ""
     }
 

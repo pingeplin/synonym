@@ -16,7 +16,7 @@ pub struct ChainObservation {
 
 /// Sends one pingpong with `candidate.tls` and reports the certificates the server presented.
 pub async fn pingpong_with_chain(candidate: &Candidate) -> ChainObservation {
-    let (client, observer) = http_client(&candidate.tls, &[], ClientOptions { total: Some(std::time::Duration::from_secs(10)), ..ClientOptions::default() });
+    let (client, observer) = http_client(&candidate.tls, &[], ClientOptions { total: Some(std::time::Duration::from_secs(10)), ..ClientOptions::default() }, None);
     let result = match candidate.base_url.join(PINGPONG_PATH) {
         Ok(url) => match client.get(url).send().await {
             Ok(response) => response.text().await.map_err(ConnectError::from),

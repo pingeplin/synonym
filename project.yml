@@ -38,6 +38,8 @@ targets:
         com.apple.security.app-sandbox: true
         com.apple.security.application-groups: [5Q458ND242.tech.radiw.synonym]
         com.apple.security.network.client: true
+        # The extension's relay listens on 127.0.0.1 (spec 2611.0008).
+        com.apple.security.network.server: true
         keychain-access-groups: [5Q458ND242.tech.radiw.synonym.shared]
     settings:
       base:

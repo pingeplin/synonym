@@ -2,12 +2,16 @@
 //! `/mydrive/hm-test-<16 hex>/`, deletes with `permanent=false`, and logs out on every exit.
 //!
 //! Reads HM_TEST_ACCOUNT, HM_TEST_PASSWORD, HM_TEST_BASE_URL, HM_TEST_CERT_SHA256 from the environment.
+//! With HM_E2E_RELAY_FILE, every connection goes through the HostApp relay that file names (spec 2611.0008).
 //! Usage: e2e-drive views | mkdir <dir> | upload <dir> <local> <name> | ls <dir> | cat <dir> <name> <dest> | rmdir <dir>
+//!        | time-upload <dir> <local> <name> | time-cat <dir> <name> <dest>
+//! The time-* commands also print `elapsed_ms=<n>` for the upload or download call alone.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use drive_model::{
     DriveError, DriveRead, DriveWrite, FileId, Item, Progress, TaskOutcome, UploadJournal, UploadKey, UploadRequest,
@@ -70,7 +74,8 @@ async fn connect() -> Result<DriveClient, String> {
     let sha: [u8; 32] =
         hex::decode(digits).ok().and_then(|b| b.try_into().ok()).ok_or("HM_TEST_CERT_SHA256 is not 32 hex bytes")?;
     let target = Target::Direct { host, port, trusted_sha256: Some(sha) };
-    let transport: Arc<dyn Transport> = Arc::new(ConnectorTransport::new(target, RelayPolicy::Deny));
+    let relay_file = std::env::var_os("HM_E2E_RELAY_FILE").map(PathBuf::from);
+    let transport: Arc<dyn Transport> = Arc::new(ConnectorTransport::new(target, RelayPolicy::Deny, relay_file));
     let credentials = Credentials {
         account: var("HM_TEST_ACCOUNT")?,
         password: SecretString::from(var("HM_TEST_PASSWORD")?),
@@ -95,6 +100,23 @@ async fn test_dir(client: &DriveClient, name: &str) -> Result<FileId, String> {
     Ok(child(client, &root, test_folder(name)?).await?.file_id)
 }
 
+/// `<dir> <local> <name>`; finds the folder.
+async fn upload_request(client: &DriveClient, args: &[String]) -> Result<UploadRequest, String> {
+    Ok(UploadRequest {
+        local_path: PathBuf::from(arg(args, 2)?),
+        parent: test_dir(client, arg(args, 1)?).await?,
+        name: arg(args, 3)?.to_owned(),
+        modified_time: 1_700_000_000,
+    })
+}
+
+/// `<dir> <name> <dest>`; finds the file.
+async fn download_target(client: &DriveClient, args: &[String]) -> Result<(Item, PathBuf), String> {
+    let dir = test_dir(client, arg(args, 1)?).await?;
+    let item = child(client, &dir, arg(args, 2)?).await?;
+    Ok((item, PathBuf::from(arg(args, 3)?)))
+}
+
 async fn command(client: &DriveClient, args: &[String]) -> Result<(), String> {
     match arg(args, 0)? {
         "views" => {
@@ -108,15 +130,16 @@ async fn command(client: &DriveClient, args: &[String]) -> Result<(), String> {
             client.create_folder(&root, name).await.map_err(|e| e.to_string())?;
         }
         "upload" => {
-            let dir = test_dir(client, arg(args, 1)?).await?;
-            let request = UploadRequest {
-                local_path: PathBuf::from(arg(args, 2)?),
-                parent: dir,
-                name: arg(args, 3)?.to_owned(),
-                modified_time: 1_700_000_000,
-            };
+            let request = upload_request(client, args).await?;
             let item = client.upload(request, &MemJournal::default(), &Silent).await.map_err(|e| e.to_string())?;
             println!("{}", item.file_id);
+        }
+        "time-upload" => {
+            let request = upload_request(client, args).await?;
+            let started = Instant::now();
+            let result = client.upload(request, &MemJournal::default(), &Silent).await;
+            println!("elapsed_ms={}", started.elapsed().as_millis());
+            println!("{}", result.map_err(|e| e.to_string())?.file_id);
         }
         "ls" => {
             let dir = test_dir(client, arg(args, 1)?).await?;
@@ -125,10 +148,15 @@ async fn command(client: &DriveClient, args: &[String]) -> Result<(), String> {
             }
         }
         "cat" => {
-            let dir = test_dir(client, arg(args, 1)?).await?;
-            let item = child(client, &dir, arg(args, 2)?).await?;
-            let dest = PathBuf::from(arg(args, 3)?);
+            let (item, dest) = download_target(client, args).await?;
             client.download(&item.file_id, &dest, &Silent).await.map_err(|e| e.to_string())?;
+        }
+        "time-cat" => {
+            let (item, dest) = download_target(client, args).await?;
+            let started = Instant::now();
+            let result = client.download(&item.file_id, &dest, &Silent).await;
+            println!("elapsed_ms={}", started.elapsed().as_millis());
+            result.map_err(|e| e.to_string())?;
         }
         "rmdir" => {
             let dir = test_dir(client, arg(args, 1)?).await?;

@@ -22,6 +22,7 @@ struct HostDependencies {
     let loginItems: LoginItemManaging
     let storePath: String
     let localNetwork: LocalNetworkChecking
+    let relay: RelayHosting
 }
 
 struct SignInForm: Equatable {
@@ -122,8 +123,8 @@ final class HostController: ObservableObject {
 
     // MARK: Start-up
 
-    /// Launch without a command-line action: clean up the spike, resume the stored account,
-    /// register the domain, then remove the old `spike` domain.
+    /// Launch without a command-line action: clean up the spike, start the extension's relay,
+    /// resume the stored account, register the domain, then remove the old `spike` domain.
     @discardableResult
     func start() -> Task<Void, Never> {
         do {
@@ -132,9 +133,26 @@ final class HostController: ObservableObject {
             deps.log.info("spike keychain item: \(reasonName(error))")
         }
         return Task {
+            await startRelay()
             await resumeStoredAccount()
             await removeSpikeDomain()
         }
+    }
+
+    /// Before the domain is registered, so the extension finds the relay at its first request.
+    /// A failure is only logged: without the relay the extension connects directly.
+    private func startRelay() async {
+        guard mode == .interactive else { return }
+        do {
+            _ = try await deps.relay.start(targets: self)
+        } catch {
+            deps.log.warn("relay unavailable: \(reasonName(error))")
+        }
+    }
+
+    /// The app is quitting: the relay stops and deletes `relay.json`.
+    func willTerminate() {
+        deps.relay.stop()
     }
 
     private func resumeStoredAccount() async {
@@ -257,9 +275,13 @@ final class HostController: ObservableObject {
                 target = .quickConnect(id: id)
             }
         case .address(let address):
-            target = parseAddress(address)
-            if target == nil {
-                errors[.target] = "位址的格式是 host 或 host:port（port 1–65535）"
+            if isIPv6Literal(address) {
+                errors[.target] = "不支援 IPv6 位址，請改用主機名稱或 IPv4 位址"
+            } else {
+                target = parseAddress(address)
+                if target == nil {
+                    errors[.target] = "位址的格式是 host 或 host:port（port 1–65535）"
+                }
             }
         }
         let account = form.account.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -273,6 +295,13 @@ final class HostController: ObservableObject {
             return .failure(FieldErrors(errors: errors))
         }
         return .success(SignInDraft(target: target, account: account, password: form.password, relayChoice: relayChoice))
+    }
+
+    /// `[…]` or two or more colons. TLS through the relay cannot use an IPv6 literal as the
+    /// server name (spec 2611.0008).
+    static func isIPv6Literal(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.hasPrefix("[") || trimmed.filter { $0 == ":" }.count >= 2
     }
 
     /// `host` (port 5001) or `host:port` with a port in 1–65535.
@@ -851,5 +880,13 @@ final class HostController: ObservableObject {
         } else {
             scheduler.deactivate()
         }
+    }
+}
+
+/// The relay's allow-list is what the current core may connect to; none without a core.
+extension HostController: RelayTargetSource {
+    func relayTargets() async -> [RelayTarget] {
+        guard let core else { return [] }
+        return await core.relayTargets()
     }
 }
