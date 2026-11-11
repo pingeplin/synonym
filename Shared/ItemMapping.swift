@@ -1,7 +1,8 @@
 import FileProvider
 import UniformTypeIdentifiers
 
-/// Type conversions between `SynCore` values and File Provider values. No business rules.
+/// Type conversions between `SynCore` values and File Provider values, and the epoch of that
+/// conversion. No sync rules: those are in `SynCore`.
 public enum ItemMapping {
     public static func identifier(forCoreID id: String) -> NSFileProviderItemIdentifier {
         id == Identifiers.rootContainer ? .rootContainer : NSFileProviderItemIdentifier(id)
@@ -38,11 +39,33 @@ public enum ItemMapping {
         NSFileProviderItemVersion(contentVersion: item.contentVersion, metadataVersion: item.metadataVersion)
     }
 
+    /// Bump when the way an `FpItem` becomes an `NSFileProviderItem` changes (for example its
+    /// capabilities). The system keeps the items it already knows; an anchor from another epoch
+    /// is refused, so the system lists every item again and picks up the new mapping.
+    public static let mappingEpoch: UInt8 = 1
+
+    public static func syncAnchor(forCoreAnchor anchor: Data) -> NSFileProviderSyncAnchor {
+        NSFileProviderSyncAnchor(anchor + [mappingEpoch])
+    }
+
+    /// The `SynCore` anchor inside a system anchor, or nil when it is from another epoch.
+    public static func coreAnchor(from anchor: NSFileProviderSyncAnchor) -> Data? {
+        let raw = anchor.rawValue
+        guard raw.count == coreAnchorLength + 1, raw.last == mappingEpoch else { return nil }
+        return raw.dropLast()
+    }
+
+    /// The size of `sync_core::Anchor`. If it ever differs, every anchor is refused and the
+    /// system lists everything again each time, which the extension logs.
+    private static let coreAnchorLength = 16
+
     public static func capabilities(for item: FpItem) -> NSFileProviderItemCapabilities {
         let c = item.capabilities
         var result: NSFileProviderItemCapabilities = []
         if c.read {
             result.insert(.allowsReading)
+            // Deprecated since macOS 13, but Finder offers "Remove Download" only with it.
+            result.insert(.allowsEvicting)
             if item.isFolder {
                 result.insert(.allowsContentEnumerating)
             }

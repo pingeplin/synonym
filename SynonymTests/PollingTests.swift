@@ -16,14 +16,16 @@ final class PollingTests: XCTestCase {
     func testH4NewJournalRowsSignalTheWorkingSet() async {
         let h = Harness()
         await h.signedIn()
+        let signalsAtSignIn = h.log.count("signalWorkingSet(synonym)")
         h.core.pollResults = [.success(summary(journalAdded: 2)), .success(summary(journalAdded: 0))]
 
         await h.clock.advance(to: 30)
-        let afterChanges = h.log.count("signalWorkingSet(synonym)")
+        let afterChanges = h.log.count("signalWorkingSet(synonym)") - signalsAtSignIn
         await h.clock.advance(to: 60)
 
+        XCTAssertEqual(signalsAtSignIn, 1)
         XCTAssertEqual(afterChanges, 1)
-        XCTAssertEqual(h.log.count("signalWorkingSet(synonym)"), 1)
+        XCTAssertEqual(h.log.count("signalWorkingSet(synonym)") - signalsAtSignIn, 1)
     }
 
     func testH4FailedSignalKeepsPolling() async {
@@ -67,6 +69,7 @@ final class PollingTests: XCTestCase {
     func testH6DiscrepanciesAreLoggedAndSignalled() async {
         let h = Harness()
         await h.signedIn()
+        let signalsAtSignIn = h.log.count("signalWorkingSet(synonym)")
         let warnings = h.hostLog.warnings.count
         h.core.reconcileResults = [.success(3)]
 
@@ -74,19 +77,20 @@ final class PollingTests: XCTestCase {
 
         XCTAssertEqual(h.hostLog.warnings.count, warnings + 1)
         XCTAssertTrue(h.hostLog.warnings.last?.contains("3") ?? false)
-        XCTAssertEqual(h.log.count("signalWorkingSet(synonym)"), 1)
+        XCTAssertEqual(h.log.count("signalWorkingSet(synonym)") - signalsAtSignIn, 1)
     }
 
     func testH6NoDiscrepanciesNoWarningNoSignal() async {
         let h = Harness()
         await h.signedIn()
+        let signalsAtSignIn = h.log.count("signalWorkingSet(synonym)")
         let warnings = h.hostLog.warnings.count
         h.core.reconcileResults = [.success(nil), .success(0)]
 
         await h.clock.advance(to: 60)
 
         XCTAssertEqual(h.hostLog.warnings.count, warnings)
-        XCTAssertEqual(h.log.count("signalWorkingSet(synonym)"), 0)
+        XCTAssertEqual(h.log.count("signalWorkingSet(synonym)") - signalsAtSignIn, 0)
     }
 
     func testH6ReconcileErrorKeepsRunning() async {

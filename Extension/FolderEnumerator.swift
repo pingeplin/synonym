@@ -1,9 +1,12 @@
 import FileProvider
 import Shared
+import os
 
 /// The part both enumerators share: changes come from the store journal. Each subclass adds
 /// `enumerateItems` and the `NSFileProviderEnumerator` conformance.
 class CoreEnumerator: NSObject {
+    private static let log = Logger(subsystem: Identifiers.logSubsystem, category: "extension")
+
     let core: SynCore
     let report: @Sendable (Error) -> Error
 
@@ -16,17 +19,20 @@ class CoreEnumerator: NSObject {
 
     @objc(enumerateChangesForObserver:fromSyncAnchor:) func enumerateChanges(for observer: NSFileProviderChangeObserver, from anchor: NSFileProviderSyncAnchor) {
         do {
-            let changes = try core.changesSince(anchor: anchor.rawValue)
-            observer.didUpdate(changes.updated.map(FileProviderItem.init))
-            observer.didDeleteItems(withIdentifiers: changes.deleted.map(ItemMapping.identifier(forCoreID:)))
-            observer.finishEnumeratingChanges(upTo: NSFileProviderSyncAnchor(changes.nextAnchor), moreComing: false)
+            let batch = try ChangeFeed.changes(in: core, since: anchor)
+            observer.didUpdate(batch.changes.updated.map(FileProviderItem.init))
+            observer.didDeleteItems(withIdentifiers: batch.changes.deleted.map(ItemMapping.identifier(forCoreID:)))
+            observer.finishEnumeratingChanges(upTo: batch.next, moreComing: false)
+        } catch let error as NSFileProviderError where error.code == .syncAnchorExpired {
+            Self.log.notice("sync anchor refused (mapping epoch or length): the system lists every item again")
+            observer.finishEnumeratingWithError(error)
         } catch {
             observer.finishEnumeratingWithError(report(error))
         }
     }
 
     @objc(currentSyncAnchorWithCompletionHandler:) func currentSyncAnchor(completionHandler: @escaping (NSFileProviderSyncAnchor?) -> Void) {
-        completionHandler((try? core.currentAnchor()).map { NSFileProviderSyncAnchor($0) })
+        completionHandler(ChangeFeed.currentAnchor(of: core))
     }
 
     func finish(_ observer: NSFileProviderEnumerationObserver, with page: FpPage) {

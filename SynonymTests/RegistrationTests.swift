@@ -64,15 +64,18 @@ final class RegistrationTests: XCTestCase {
         h.controller.start()
         await h.clock.advance(to: 7)
         let waiting = h.controller.state
+        let signalsWhileWaiting = h.log.count("signalWorkingSet(synonym)")
         h.domains.enabled = true
         await h.clock.advance(to: 9)
         let beforeCheck = h.controller.state
         await h.clock.advance(to: 10)
 
         XCTAssertEqual(waiting, .needsEnable)
+        XCTAssertEqual(signalsWhileWaiting, 0)
         XCTAssertEqual(beforeCheck, .needsEnable)
         XCTAssertEqual(h.controller.state, .running(lastSync: nil))
         XCTAssertEqual(h.log.count(add), 1)
+        XCTAssertEqual(h.log.count("signalWorkingSet(synonym)"), 1)
     }
 
     func testH11BecomingActiveChecksAtOnce() async {
@@ -142,6 +145,16 @@ final class RegistrationTests: XCTestCase {
         XCTAssertFalse(afterStart.contains(.signedOut))
     }
 
+    func testH42RegisteredDomainIsAskedToListItsChangesOnce() async {
+        let h = Harness()
+        h.storeAccount()
+
+        await h.controller.start().value
+
+        XCTAssertEqual(h.log.count("signalWorkingSet(synonym)"), 1)
+        XCTAssertTrue(h.log.contains(inOrder: [add, "signalWorkingSet(synonym)"]))
+    }
+
     func testH20MissingPasswordAsksToSignIn() async {
         let h = Harness()
         h.storeAccount()
@@ -172,6 +185,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertEqual(h.log.count(add), 1)
         XCTAssertEqual(h.clock.seconds, 0)
         XCTAssertEqual(h.controller.state, .error(.registerFailed(retries: 0, waited: 0)))
+        XCTAssertEqual(h.log.count("signalWorkingSet(synonym)"), 0)
     }
 
     func testH38MissingDomainPollsBeforeAdding() async {

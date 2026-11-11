@@ -21,6 +21,7 @@ final class PromptTests: XCTestCase {
     func testH21AllowingTheRelaySignalsAndPollsAtOnce() async {
         let h = Harness()
         await h.signedIn()
+        let signalsAtSignIn = h.log.count("signalWorkingSet(synonym)")
         h.core.pollResults = [.failure(CoreError.RelayConsentRequired)]
         await h.clock.advance(to: 30)
         await h.clock.advance(to: 40)
@@ -31,7 +32,7 @@ final class PromptTests: XCTestCase {
         XCTAssertEqual(h.accounts.config?.relayChoice, .allow)
         XCTAssertEqual(h.core.relayPolicies, [.allow])
         XCTAssertEqual(h.log.count("clearPendingAttention"), clears + 1)
-        XCTAssertEqual(h.log.count("signalWorkingSet(synonym)"), 1)
+        XCTAssertEqual(h.log.count("signalWorkingSet(synonym)") - signalsAtSignIn, 1)
         XCTAssertEqual(h.core.pollStarts, [0, 30, 40])
         XCTAssertEqual(h.controller.state, .running(lastSync: h.clock.date(40)))
     }
@@ -39,6 +40,7 @@ final class PromptTests: XCTestCase {
     func testH21DenyingTheRelayPollsWithoutSignalling() async {
         let h = Harness()
         await h.signedIn()
+        let signalsAtSignIn = h.log.count("signalWorkingSet(synonym)")
         h.core.pollResults = [.failure(CoreError.RelayConsentRequired), .failure(CoreError.ServerUnreachable(detail: "relay only"))]
         await h.clock.advance(to: 40)
         let clears = h.log.count("clearPendingAttention")
@@ -50,7 +52,7 @@ final class PromptTests: XCTestCase {
         XCTAssertEqual(h.accounts.config?.relayChoice, .deny)
         XCTAssertEqual(h.core.relayPolicies, [.deny])
         XCTAssertEqual(h.log.count("clearPendingAttention"), clears + 1)
-        XCTAssertEqual(h.log.count("signalWorkingSet(synonym)"), 0)
+        XCTAssertEqual(h.log.count("signalWorkingSet(synonym)") - signalsAtSignIn, 0)
         XCTAssertEqual(state, .error(.unreachable))
         XCTAssertEqual(h.core.pollStarts, [0, 30, 40, 70])
     }

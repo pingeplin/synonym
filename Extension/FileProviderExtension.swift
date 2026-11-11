@@ -80,6 +80,12 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
         return "\(ns.domain) \(ns.code)"
     }
 
+    /// Whether Finder or the system asked for a download. The requesting program's name is not
+    /// available: `requestingExecutable` is nil unless the app is installed by an MDM profile.
+    private static func requester(of request: NSFileProviderRequest) -> String {
+        "fileViewer=\(request.isFileViewerRequest) system=\(request.isSystemRequest)"
+    }
+
     private func requireCore() throws -> SynCore {
         guard let core else { throw NSFileProviderError(.notAuthenticated) }
         return core
@@ -123,6 +129,7 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
         completionHandler: @escaping (URL?, NSFileProviderItem?, Error?) -> Void
     ) -> Progress {
         let domain = domain
+        Self.log.notice("download requested: \(Self.requester(of: request), privacy: .public)")
         return perform({ core, token, progress in
             guard let manager = NSFileProviderManager(for: domain) else {
                 throw NSFileProviderError(.providerNotFound)

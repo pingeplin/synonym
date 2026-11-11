@@ -80,7 +80,7 @@ final class ItemMappingTests: XCTestCase {
     func testX5EachFlagAddsOnlyItsCapability() {
         let none = FpCapabilities(read: false, write: false, rename: false, reparent: false, delete: false, addSubItems: false)
         let cases: [(FpCapabilities, NSFileProviderItemCapabilities)] = [
-            (FpCapabilities(read: true, write: false, rename: false, reparent: false, delete: false, addSubItems: false), .allowsReading),
+            (FpCapabilities(read: true, write: false, rename: false, reparent: false, delete: false, addSubItems: false), [.allowsReading, .allowsEvicting]),
             (FpCapabilities(read: false, write: true, rename: false, reparent: false, delete: false, addSubItems: false), .allowsWriting),
             (FpCapabilities(read: false, write: false, rename: true, reparent: false, delete: false, addSubItems: false), .allowsRenaming),
             (FpCapabilities(read: false, write: false, rename: false, reparent: true, delete: false, addSubItems: false), .allowsReparenting),
@@ -107,6 +107,38 @@ final class ItemMappingTests: XCTestCase {
         XCTAssertFalse(unreadable.contains(.allowsContentEnumerating))
         XCTAssertFalse(folder.contains(.allowsTrashing))
         XCTAssertFalse(file.contains(.allowsTrashing))
+    }
+
+    func testX5ReadableItemsCanBeEvicted() {
+        let readOnly = FpCapabilities(read: true, write: false, rename: false, reparent: false, delete: false, addSubItems: false)
+        let writeOnly = FpCapabilities(read: false, write: true, rename: true, reparent: true, delete: true, addSubItems: true)
+
+        XCTAssertTrue(FileProviderItem(makeItem(isFolder: false, capabilities: readOnly)).capabilities.contains(.allowsEvicting))
+        XCTAssertTrue(FileProviderItem(makeItem(isFolder: true, capabilities: readOnly)).capabilities.contains(.allowsEvicting))
+        XCTAssertFalse(FileProviderItem(makeItem(isFolder: false, capabilities: writeOnly)).capabilities.contains(.allowsEvicting))
+    }
+
+    func testX9SyncAnchorCarriesTheCoreAnchorAndTheMappingEpoch() {
+        let core = Data((0..<16).map { UInt8($0) })
+
+        let anchor = ItemMapping.syncAnchor(forCoreAnchor: core)
+
+        XCTAssertEqual(anchor.rawValue, core + [ItemMapping.mappingEpoch])
+        XCTAssertEqual(ItemMapping.coreAnchor(from: anchor), core)
+    }
+
+    func testX9AnchorFromAnotherEpochIsRefused() {
+        let core = Data(repeating: 7, count: 16)
+        let withoutEpoch = NSFileProviderSyncAnchor(core)
+        let otherEpoch = NSFileProviderSyncAnchor(core + [ItemMapping.mappingEpoch &+ 1])
+        let tooLong = NSFileProviderSyncAnchor(core + [ItemMapping.mappingEpoch, ItemMapping.mappingEpoch])
+
+        XCTAssertNil(ItemMapping.coreAnchor(from: withoutEpoch))
+        XCTAssertNil(ItemMapping.coreAnchor(from: otherEpoch))
+        XCTAssertNil(ItemMapping.coreAnchor(from: tooLong))
+
+        let legacyEndingInEpoch = NSFileProviderSyncAnchor(Data(repeating: 7, count: 15) + [ItemMapping.mappingEpoch])
+        XCTAssertNil(ItemMapping.coreAnchor(from: legacyEndingInEpoch))
     }
 
     func testContentTypeComesFromKindAndExtension() {

@@ -587,6 +587,7 @@ final class HostController: ObservableObject {
         case .ready(let report):
             lastRegisterReport = report
             setState(.running(lastSync: lastSync))
+            await signalWorkingSet()
         case .needsEnable(let report):
             lastRegisterReport = report
             setState(.needsEnable)
