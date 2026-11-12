@@ -1,9 +1,11 @@
 //! `CoreError` and the one mapping from every lower-layer error (spec 2611.0006, Interface Contract).
 //! The matches have no wildcard arm, so a new upstream variant fails to compile here.
 
-use drive_model::DriveError;
+use drive_model::{DriveError, TaskError};
 use sync_core::SyncError;
 use syno_connect::ConnectError;
+
+const FILES_API: &str = "SYNO.SynologyDrive.Files";
 
 #[derive(uniffi::Error, thiserror::Error, Debug, Clone, PartialEq, Eq)]
 pub enum CoreError {
@@ -120,6 +122,14 @@ pub(crate) fn from_sync(e: &SyncError, cause: Option<&ConnectError>) -> CoreErro
             CoreError::internal(e)
         }
     }
+}
+
+pub(crate) fn from_store(e: SyncError) -> CoreError {
+    from_sync(&e, None)
+}
+
+pub(crate) fn from_task_errors(errors: &[TaskError]) -> CoreError {
+    CoreError::Api { code: errors.first().map_or(0, |e| e.code), api: FILES_API.into() }
 }
 
 /// An operation's error before it becomes a `CoreError`; keeps `SessionExpired` visible to the

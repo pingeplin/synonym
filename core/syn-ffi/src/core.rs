@@ -8,21 +8,18 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
-use drive_model::{
-    DriveError, DriveRead, DriveWrite, FileId, Item, ItemKind, TaskError, TaskOutcome, UploadRequest, View,
-};
+use drive_model::{DriveError, DriveRead, DriveWrite, FileId, Item, ItemKind, TaskOutcome, UploadRequest, View};
 use secrecy::ExposeSecret;
 use sync_core::{Anchor, LocalMutation, Poller, ROOT_CONTAINER, StoreConfig, SyncError, SyncStore};
 use syno_drive::Credentials;
 
 use crate::backend::{ConnectionState, Login};
 use crate::cancel::{CancelToken, ProgressSink, Transfer};
-use crate::error::{Failure, from_sync};
+use crate::error::{Failure, from_store, from_task_errors};
 use crate::mapping::{fp_item, fp_item_versioned, is_view_root, page, page_offset};
 use crate::prefetch::{PrefetchConfig, Prefetcher, Sessions};
 use crate::{ConnectionRoute, CoreError, FpChanges, FpItem, FpModify, FpPage, PollSummary, RelayChoice, SignInResult};
 
-const FILES_API: &str = "SYNO.SynologyDrive.Files";
 const LOGOUT_LIMIT: Duration = Duration::from_secs(2);
 
 /// The current `DriveClient`, shared with the `Poller`.
@@ -91,14 +88,6 @@ pub(crate) struct Core<D> {
     page_size: usize,
 }
 
-fn store_error(e: SyncError) -> CoreError {
-    from_sync(&e, None)
-}
-
-fn api_error(errors: &[TaskError]) -> CoreError {
-    CoreError::Api { code: errors.first().map_or(0, |e| e.code), api: FILES_API.into() }
-}
-
 fn unique_path(dir: &Path) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
@@ -111,9 +100,9 @@ impl<D: DriveWrite + 'static> Core<D> {
         if let Some(dir) = parts.store_path.parent() {
             std::fs::create_dir_all(dir).map_err(CoreError::internal)?;
         }
-        let store = SyncStore::open(&parts.store_path, parts.store_config.clone()).map_err(store_error)?;
+        let store = SyncStore::open(&parts.store_path, parts.store_config.clone()).map_err(from_store)?;
         let slot = Arc::new(ClientSlot(RwLock::new(None)));
-        let poller_store = SyncStore::open(&parts.store_path, parts.store_config).map_err(store_error)?;
+        let poller_store = SyncStore::open(&parts.store_path, parts.store_config).map_err(from_store)?;
         Ok(Core {
             store,
             poller: Poller::new(poller_store, CurrentClient(slot.clone())),
@@ -132,7 +121,7 @@ impl<D: DriveWrite + 'static> Core<D> {
             return Ok(crate::root_item());
         }
         let id = &FileId::new(id);
-        if let Some((item, version)) = self.store.item(id).map_err(store_error)? {
+        if let Some((item, version)) = self.store.item(id).map_err(from_store)? {
             return Ok(fp_item_versioned(&item, version));
         }
         let item = self.with_client(|c| async move { Ok(c.get(id).await?) }).await?;
@@ -143,7 +132,7 @@ impl<D: DriveWrite + 'static> Core<D> {
         let offset = page_offset(page_token)?;
         let first_page = page_token.is_none();
         let folder = FileId::new(folder);
-        if let Some(children) = self.store.children(&folder).map_err(store_error)? {
+        if let Some(children) = self.store.children(&folder).map_err(from_store)? {
             self.prefetch_below(&children, first_page);
             return Ok(page(&children, offset, self.page_size));
         }
@@ -154,7 +143,7 @@ impl<D: DriveWrite + 'static> Core<D> {
         };
         match self.store.record_enumeration(&folder, &listed) {
             Ok(()) => {
-                let children = self.store.children(&folder).map_err(store_error)?.unwrap_or_default();
+                let children = self.store.children(&folder).map_err(from_store)?.unwrap_or_default();
                 self.prefetch_below(&children, first_page);
                 Ok(page(&children, offset, self.page_size))
             }
@@ -162,13 +151,13 @@ impl<D: DriveWrite + 'static> Core<D> {
                 listed.sort_by(|a, b| a.file_id.cmp(&b.file_id));
                 Ok(page(&listed, offset, usize::MAX))
             }
-            Err(e) => Err(store_error(e)),
+            Err(e) => Err(from_store(e)),
         }
     }
 
     /// What a background `list` of `folder` kept, when the store still has the `change_id` it had then.
     fn prefetched(&self, folder: &FileId) -> Result<Option<Vec<Item>>, CoreError> {
-        let stored = self.store.item(folder).map_err(store_error)?;
+        let stored = self.store.item(folder).map_err(from_store)?;
         Ok(self.prefetcher.take(folder, stored.map(|(item, _)| item.change_id)))
     }
 
@@ -186,7 +175,7 @@ impl<D: DriveWrite + 'static> Core<D> {
         let mut items = Vec::new();
         let mut folders = VecDeque::from([FileId::new(ROOT_CONTAINER)]);
         while let Some(folder) = folders.pop_front() {
-            for child in self.store.children(&folder).map_err(store_error)?.unwrap_or_default() {
+            for child in self.store.children(&folder).map_err(from_store)?.unwrap_or_default() {
                 if child.kind == ItemKind::Folder {
                     folders.push_back(child.file_id.clone());
                 }
@@ -197,12 +186,12 @@ impl<D: DriveWrite + 'static> Core<D> {
     }
 
     pub(crate) fn current_anchor(&self) -> Result<Vec<u8>, CoreError> {
-        Ok(self.store.current_anchor().map_err(store_error)?.to_bytes().to_vec())
+        Ok(self.store.current_anchor().map_err(from_store)?.to_bytes().to_vec())
     }
 
     pub(crate) fn changes_since(&self, anchor: &[u8]) -> Result<FpChanges, CoreError> {
-        let anchor = Anchor::from_bytes(anchor).map_err(store_error)?;
-        let changes = self.store.changes_since(anchor).map_err(store_error)?;
+        let anchor = Anchor::from_bytes(anchor).map_err(from_store)?;
+        let changes = self.store.changes_since(anchor).map_err(from_store)?;
         Ok(FpChanges {
             updated: changes.updated.iter().map(fp_item).collect(),
             deleted: changes.deleted.iter().map(FileId::to_string).collect(),
@@ -225,7 +214,7 @@ impl<D: DriveWrite + 'static> Core<D> {
         let transfer = Transfer { sink: progress, cancel };
         let result = cancel.run(self.download(&id, &dest, &transfer)).await;
         let result = result.and_then(|item| {
-            self.store.apply_local_mutation(LocalMutation::Upserted(item.clone())).map_err(store_error)?;
+            self.store.apply_local_mutation(LocalMutation::Upserted(item.clone())).map_err(from_store)?;
             Ok(item)
         });
         match result {
@@ -251,7 +240,7 @@ impl<D: DriveWrite + 'static> Core<D> {
         if id.as_str() == ROOT_CONTAINER {
             return Ok(true);
         }
-        let stored = self.store.item(id).map_err(store_error)?;
+        let stored = self.store.item(id).map_err(from_store)?;
         Ok(stored.is_some_and(|(item, _)| item.kind == ItemKind::Folder || is_view_root(&item)))
     }
 
@@ -289,9 +278,9 @@ impl<D: DriveWrite + 'static> Core<D> {
             })
             .await?;
         self.prefetcher.clear();
-        self.store.apply_local_mutation(LocalMutation::Upserted(created.clone())).map_err(store_error)?;
-        if is_folder && self.store.item(&created.file_id).map_err(store_error)?.is_some() {
-            self.store.record_enumeration(&created.file_id, &[]).map_err(store_error)?;
+        self.store.apply_local_mutation(LocalMutation::Upserted(created.clone())).map_err(from_store)?;
+        if is_folder && self.store.item(&created.file_id).map_err(from_store)?.is_some() {
+            self.store.record_enumeration(&created.file_id, &[]).map_err(from_store)?;
         }
         Ok(fp_item(&created))
     }
@@ -327,7 +316,7 @@ impl<D: DriveWrite + 'static> Core<D> {
                     let new_parent = &FileId::new(new_parent);
                     let outcome = self.with_client(|c| async move { Ok(c.move_to(id_ref, new_parent).await?) }).await?;
                     if let TaskOutcome::Failed { errors } = outcome {
-                        return Err(api_error(&errors));
+                        return Err(from_task_errors(&errors));
                     }
                 }
                 if let Some(new_name) = &changes.new_name {
@@ -348,7 +337,7 @@ impl<D: DriveWrite + 'static> Core<D> {
             })
             .await?;
         self.prefetcher.clear();
-        self.store.apply_local_mutation(LocalMutation::Upserted(item.clone())).map_err(store_error)?;
+        self.store.apply_local_mutation(LocalMutation::Upserted(item.clone())).map_err(from_store)?;
         Ok(fp_item(&item))
     }
 
@@ -367,10 +356,10 @@ impl<D: DriveWrite + 'static> Core<D> {
             }))
             .await?;
         if let Some(TaskOutcome::Failed { errors }) = outcome {
-            return Err(api_error(&errors));
+            return Err(from_task_errors(&errors));
         }
         self.prefetcher.clear();
-        self.store.apply_local_mutation(LocalMutation::Deleted(id)).map_err(store_error)
+        self.store.apply_local_mutation(LocalMutation::Deleted(id)).map_err(from_store)
     }
 
     /// The domain root holds only the views, and a view root cannot be renamed, moved or deleted.
@@ -378,7 +367,7 @@ impl<D: DriveWrite + 'static> Core<D> {
         if id.as_str() == ROOT_CONTAINER {
             return Err(CoreError::NotPermitted);
         }
-        match self.store.item(id).map_err(store_error)? {
+        match self.store.item(id).map_err(from_store)? {
             Some((item, _)) if is_view_root(&item) => Err(CoreError::NotPermitted),
             _ => Ok(()),
         }
@@ -416,7 +405,7 @@ impl<D: DriveWrite + 'static> Core<D> {
     /// `None` when the reconcile interval has not passed; otherwise the number of discrepancies.
     pub(crate) async fn reconcile_if_due(&self) -> Result<Option<u32>, CoreError> {
         let now = SystemTime::now();
-        if !self.store.reconcile_due(now).map_err(store_error)? {
+        if !self.store.reconcile_due(now).map_err(from_store)? {
             return Ok(None);
         }
         let poller = &self.poller;
