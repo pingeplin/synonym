@@ -125,10 +125,6 @@ impl Inner {
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().expect("connector state lock")
     }
-
-    fn finish(&self, id: u64, generation: u64, result: &Result<Endpoint, ConnectError>) {
-        self.state().finish(id, generation, result);
-    }
 }
 
 /// Finds, caches and re-finds a verified DSM HTTPS endpoint.
@@ -307,7 +303,7 @@ impl Connector {
                 targets.send_replace(Some(known));
             };
             let result = inner.resolver.resolve(relay_policy, task_relay.as_ref(), &record).await;
-            inner.finish(id, generation, &result);
+            inner.state().finish(id, generation, &result);
             result
         });
         let result = async move {
