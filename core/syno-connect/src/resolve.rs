@@ -9,7 +9,8 @@ use crate::model::{Candidate, Endpoint, RelayPolicy, Route, Sha256, Target};
 use crate::prober::Prober;
 use crate::race::{Failure, Racer, ezid};
 use crate::relay::RelayEndpoint;
-use crate::serv::{GLOBAL_HOST, Reply, ServClient, ServerInfo, get_server_info_body, present, request_tunnel_body};
+use crate::serv::ServClient;
+use crate::serv::protocol::{GLOBAL_HOST, Reply, ServerInfo, get_server_info_body, present, request_tunnel_body};
 
 type Attempt = (Route, Url, String);
 

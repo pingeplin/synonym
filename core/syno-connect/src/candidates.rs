@@ -3,7 +3,7 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 use url::Url;
 
 use crate::model::{Candidate, Route, Sha256, TlsPolicy};
-use crate::serv::{ServerInfo, Service, is_present, present};
+use crate::serv::protocol::{ServerInfo, Service, is_present, present};
 
 /// Candidate groups 1–4, in the order they are raced.
 pub(crate) fn direct_groups(info: &ServerInfo) -> Vec<Vec<Candidate>> {
