@@ -38,7 +38,7 @@ enum ErrorMapping {
     }
 
     /// Records a pending attention for the HostApp, then maps the error.
-    static func report(_ error: Error, to accounts: AccountStoring?) -> NSError {
+    static func report(_ error: Error, to accounts: PendingAttentionStoring?) -> NSError {
         if let attention = attention(for: error) {
             accounts?.savePendingAttention(attention)
         }

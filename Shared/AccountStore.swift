@@ -36,18 +36,26 @@ public enum PendingAttention: Codable, Equatable, Sendable {
     case certificateChanged(expected: String, actual: String)
 }
 
-public protocol AccountStoring: Sendable {
+public protocol AccountConfigStoring: Sendable {
     func loadConfig() -> AccountConfig?
     func saveConfig(_ config: AccountConfig) throws
     func clearConfig()
+}
+
+public protocol AccountSecretsStoring: Sendable {
     func loadSecrets(account: String) throws -> Secrets?
     func saveSecrets(_ secrets: Secrets, account: String) throws
     /// Deletes the secrets of every account.
     func deleteSecrets() throws
+}
+
+public protocol PendingAttentionStoring: Sendable {
     func loadPendingAttention() -> PendingAttention?
     func savePendingAttention(_ attention: PendingAttention)
     func clearPendingAttention()
 }
+
+public protocol AccountStoring: AccountConfigStoring, AccountSecretsStoring, PendingAttentionStoring {}
 
 /// App Group `UserDefaults` for the configuration, the keychain for the secrets.
 public final class AccountStore: AccountStoring, @unchecked Sendable {
