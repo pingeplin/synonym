@@ -18,6 +18,22 @@ enum Attempt {
     Interrupted(DriveError),
 }
 
+enum Answer {
+    Fresh,
+    Restart,
+    Continue,
+    Bad(StatusCode),
+}
+
+fn classify(from: Option<u64>, status: StatusCode, range_start: Option<u64>) -> Answer {
+    match (from, status) {
+        (None, StatusCode::OK) => Answer::Fresh,
+        (Some(_), StatusCode::OK) => Answer::Restart,
+        (Some(from), StatusCode::PARTIAL_CONTENT) if range_start == Some(from) => Answer::Continue,
+        (_, status) => Answer::Bad(status),
+    }
+}
+
 impl DriveClient {
     /// Streams into `dest` from byte 0; resumes with `Range` after a broken connection.
     pub(crate) async fn download_impl(
@@ -71,15 +87,14 @@ impl DriveClient {
             Err(error @ DriveError::Network(_)) => return Ok(Attempt::Interrupted(error)),
             Err(error) => return Err(error),
         };
-        match (from, response.status()) {
-            (None, StatusCode::OK) => {}
-            (Some(_), StatusCode::OK) => {
+        match classify(from, response.status(), range_start(&response)) {
+            Answer::Fresh | Answer::Continue => {}
+            Answer::Restart => {
                 file.set_len(0).await.map_err(local_io)?;
                 file.seek(std::io::SeekFrom::Start(0)).await.map_err(local_io)?;
                 *written = 0;
             }
-            (Some(from), StatusCode::PARTIAL_CONTENT) if range_start(&response) == Some(from) => {}
-            (_, status) => {
+            Answer::Bad(status) => {
                 return Ok(Attempt::Interrupted(DriveError::Network(format!(
                     "unexpected download answer: HTTP {status}"
                 ))));
