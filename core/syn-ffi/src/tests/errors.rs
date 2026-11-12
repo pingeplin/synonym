@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use drive_model::{DriveError, FileId};
@@ -5,10 +6,10 @@ use sync_core::{ROOT_CONTAINER, SyncError};
 use syno_connect::{ConnectError, Route};
 use url::Url;
 
-use super::fake::Method;
+use super::fake::{FakeConnection, Method};
 use super::{Env, Options, sink, token};
 use crate::error::{from_connect, from_drive, from_sync};
-use crate::{CoreError, Secrets};
+use crate::{ConnectionRoute, CoreError, Secrets};
 
 fn is_lower_hex_64(s: &str) -> bool {
     s.len() == 64 && s.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
@@ -380,15 +381,51 @@ async fn s39_folders_have_no_contents_to_fetch() {
 }
 
 #[tokio::test]
-async fn s40_poll_summary_reports_the_relay_route() {
+async fn s40_poll_summary_reports_every_route_under_its_own_name() {
+    let routes = [
+        (Route::LanSmartDns, ConnectionRoute::LanSmartDns),
+        (Route::LanIp, ConnectionRoute::LanIp),
+        (Route::Ddns, ConnectionRoute::Ddns),
+        (Route::WanSmartDns, ConnectionRoute::WanSmartDns),
+        (Route::WanIp, ConnectionRoute::WanIp),
+        (Route::Relay, ConnectionRoute::Relay),
+        (Route::Direct, ConnectionRoute::Direct),
+    ];
+    for (route, expected) in routes {
+        let env = Env::new();
+        env.sync().await;
+        env.connection.use_route(route);
+
+        let summary = env.core.poll_once().await.unwrap();
+
+        assert_eq!(summary.route, Some(expected), "{route:?}");
+    }
+}
+
+#[tokio::test]
+async fn s40_each_poll_reports_only_its_own_route() {
     let env = Env::new();
     env.sync().await;
 
     env.connection.use_route(Route::Relay);
-    let relayed = env.core.poll_once().await.unwrap();
+    let first = env.core.poll_once().await.unwrap();
     env.connection.use_route(Route::LanIp);
-    let direct = env.core.poll_once().await.unwrap();
+    let second = env.core.poll_once().await.unwrap();
 
-    assert!(relayed.via_relay);
-    assert!(!direct.via_relay);
+    assert_eq!(first.route, Some(ConnectionRoute::Relay));
+    assert_eq!(second.route, Some(ConnectionRoute::LanIp));
+}
+
+#[tokio::test]
+async fn s40_poll_without_a_successful_endpoint_reports_no_route() {
+    let env = Env::new();
+    env.sync().await;
+    env.connection.use_route(Route::Relay);
+    let relayed = env.core.poll_once().await.unwrap();
+    env.drive.send_requests_through(Arc::new(FakeConnection::default()));
+
+    let unseen = env.core.poll_once().await.unwrap();
+
+    assert_eq!(relayed.route, Some(ConnectionRoute::Relay));
+    assert_eq!(unseen.route, None);
 }

@@ -139,8 +139,8 @@ impl ConnectionState for ConnectorTransport {
         self.seen().route = None;
     }
 
-    fn via_relay(&self) -> bool {
-        self.seen().route == Some(Route::Relay)
+    fn route(&self) -> Option<Route> {
+        self.seen().route
     }
 
     fn set_relay_policy(&self, policy: RelayPolicy) {

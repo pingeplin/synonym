@@ -52,7 +52,49 @@ async fn endpoint_failure_is_recorded_and_cleared_by_the_next_success() {
     assert_eq!(recorded, Some(untrusted));
     assert_eq!(succeeded.unwrap().base_url.port(), Some(5001));
     assert_eq!(transport.last_error(), None);
-    assert!(!transport.via_relay());
+    assert_eq!(transport.route(), Some(Route::Direct));
+}
+
+#[tokio::test]
+async fn s40_real_transport_reports_the_route_of_the_latest_successful_endpoint() {
+    let prober = ScriptedProber(Mutex::new(VecDeque::from([Ok(PingPong { success: true, ezid: String::new() })])));
+    let target = Target::Direct { host: "nas.example".into(), port: 5001, trusted_sha256: None };
+    let transport =
+        ConnectorTransport::with_clients(target, RelayPolicy::Ask, None, Arc::new(NoServ), Arc::new(prober));
+    let before = transport.route();
+
+    let first = transport.current().await;
+    let after_success = transport.route();
+    transport.clear_route();
+    let after_clear = transport.route();
+    let second = transport.current().await;
+
+    assert_eq!(before, None);
+    assert!(first.is_ok(), "{:?}", first.err());
+    assert_eq!(after_success, Some(Route::Direct));
+    assert_eq!(after_clear, None);
+    assert!(second.is_ok(), "{:?}", second.err());
+    assert_eq!(transport.route(), Some(Route::Direct));
+}
+
+#[tokio::test]
+async fn s40_real_transport_keeps_no_route_when_the_endpoint_fails_after_a_clear() {
+    let prober = ScriptedProber(Mutex::new(VecDeque::from([
+        Ok(PingPong { success: true, ezid: String::new() }),
+        Err(ConnectError::Network("refused".into())),
+    ])));
+    let target = Target::Direct { host: "nas.example".into(), port: 5001, trusted_sha256: None };
+    let transport =
+        ConnectorTransport::with_clients(target, RelayPolicy::Ask, None, Arc::new(NoServ), Arc::new(prober));
+    let first = transport.current().await;
+    transport.clear_route();
+    transport.set_relay_policy(RelayPolicy::Ask);
+
+    let failed = transport.current().await;
+
+    assert!(first.is_ok(), "{:?}", first.err());
+    assert!(matches!(failed, Err(DriveError::Network(_))));
+    assert_eq!(transport.route(), None);
 }
 
 /// QuickConnect where every candidate but the relay is refused; the relay proves the NAS's identity.
@@ -85,7 +127,7 @@ impl ServClient for RelayServ {
 }
 
 #[tokio::test(start_paused = true)]
-async fn relay_route_is_reported_until_cleared() {
+async fn s40_real_transport_reports_the_relay_route_until_cleared() {
     let mut info: Value =
         serde_json::from_str(include_str!("../../../syno-connect/tests/fixtures/server_info_dev.json")).unwrap();
     info["env"]["control_host"] = json!("ctl.example");
@@ -99,10 +141,10 @@ async fn relay_route_is_reported_until_cleared() {
         ConnectorTransport::with_clients(target, RelayPolicy::Allow, None, serv, Arc::new(RelayOnly { ezid }));
 
     let channels = transport.current().await;
-    let relayed = transport.via_relay();
+    let relayed = transport.route();
     transport.clear_route();
 
     assert!(channels.is_ok(), "{:?}", channels.err());
-    assert!(relayed);
-    assert!(!transport.via_relay());
+    assert_eq!(relayed, Some(Route::Relay));
+    assert_eq!(transport.route(), None);
 }

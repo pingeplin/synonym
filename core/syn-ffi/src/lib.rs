@@ -24,8 +24,8 @@ pub use error::CoreError;
 pub use mapping::root_item;
 pub use transport::{ConnectorTransport, SessionLogin};
 pub use types::{
-    ConnectTarget, CoreConfig, Fetched, FpCapabilities, FpChanges, FpItem, FpModify, FpPage, PollSummary, RelayChoice,
-    RelayTarget, Secrets, SignInResult,
+    ConnectTarget, ConnectionRoute, CoreConfig, Fetched, FpCapabilities, FpChanges, FpItem, FpModify, FpPage,
+    PollSummary, RelayChoice, RelayTarget, Secrets, SignInResult,
 };
 
 use crate::core::{Core, CoreParts};

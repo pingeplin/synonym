@@ -23,6 +23,8 @@ struct MenuContent: View {
         }
         .padding(14)
         .frame(width: 340)
+        .onAppear { controller.menuOpened() }
+        .onDisappear { controller.menuClosed() }
     }
 
     @ViewBuilder

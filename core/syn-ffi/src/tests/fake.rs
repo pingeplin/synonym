@@ -555,8 +555,8 @@ impl ConnectionState for FakeConnection {
         *self.seen.lock().unwrap() = None;
     }
 
-    fn via_relay(&self) -> bool {
-        *self.seen.lock().unwrap() == Some(Route::Relay)
+    fn route(&self) -> Option<Route> {
+        *self.seen.lock().unwrap()
     }
 
     fn set_relay_policy(&self, policy: RelayPolicy) {

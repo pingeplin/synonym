@@ -3,7 +3,7 @@
 use std::fmt;
 
 use secrecy::SecretString;
-use syno_connect::{RelayPolicy, Sha256, Target};
+use syno_connect::{RelayPolicy, Route, Sha256, Target};
 use syno_drive::{Credentials, DEFAULT_DEVICE_NAME, DeviceToken};
 
 use crate::CoreError;
@@ -174,12 +174,39 @@ pub struct Fetched {
     pub path: String,
 }
 
+/// How the connection reaches the NAS; one variant for each `syno_connect::Route`.
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectionRoute {
+    LanSmartDns,
+    LanIp,
+    Ddns,
+    WanSmartDns,
+    WanIp,
+    Relay,
+    Direct,
+}
+
+impl From<Route> for ConnectionRoute {
+    fn from(route: Route) -> Self {
+        match route {
+            Route::LanSmartDns => ConnectionRoute::LanSmartDns,
+            Route::LanIp => ConnectionRoute::LanIp,
+            Route::Ddns => ConnectionRoute::Ddns,
+            Route::WanSmartDns => ConnectionRoute::WanSmartDns,
+            Route::WanIp => ConnectionRoute::WanIp,
+            Route::Relay => ConnectionRoute::Relay,
+            Route::Direct => ConnectionRoute::Direct,
+        }
+    }
+}
+
 #[derive(uniffi::Record, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PollSummary {
     pub journal_added: u32,
     pub requests: u32,
     pub failed_views: u32,
-    pub via_relay: bool,
+    /// The route of the latest successful `endpoint()` in this poll.
+    pub route: Option<ConnectionRoute>,
 }
 
 #[derive(uniffi::Record, Clone, PartialEq, Eq)]

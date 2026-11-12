@@ -2,8 +2,30 @@ import Foundation
 import Network
 import XCTest
 
-/// Real loopback sockets for the `RelayServer` tests (spec 2611.0008): an echo server that
-/// stands in for the NAS, and a plain TCP client that stands in for the extension.
+/// Real loopback sockets for the `RelayServer` tests (spec 2611.0008): an echo server and a
+/// one-way server that stand in for the NAS, and a plain TCP client that stands in for the
+/// extension.
+
+/// A started listener on 127.0.0.1 with a port the system picked. It drops connections until the
+/// caller sets `newConnectionHandler`.
+private func loopbackListener(queue: DispatchQueue) async throws -> (listener: NWListener, port: UInt16) {
+    let parameters = NWParameters.tcp
+    parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+    let listener = try NWListener(using: parameters)
+    let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
+        let once = ResumeOnce(continuation)
+        listener.stateUpdateHandler = { state in
+            switch state {
+            case .ready: once.resume(with: .success(listener.port?.rawValue ?? 0))
+            case .failed(let error), .waiting(let error): once.resume(with: .failure(error))
+            default: break
+            }
+        }
+        listener.newConnectionHandler = { _ in }
+        listener.start(queue: queue)
+    }
+    return (listener, port)
+}
 
 /// Echoes every byte on 127.0.0.1 and records what it accepted and received. Like a server,
 /// it ends its side of a connection when the client ends its side.
@@ -24,22 +46,7 @@ final class EchoServer: @unchecked Sendable {
     }
 
     static func start() async throws -> EchoServer {
-        let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
-        let listener = try NWListener(using: parameters)
-        let queue = DispatchQueue(label: "test.echo.listener")
-        let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
-            let once = ResumeOnce(continuation)
-            listener.stateUpdateHandler = { state in
-                switch state {
-                case .ready: once.resume(with: .success(listener.port?.rawValue ?? 0))
-                case .failed(let error), .waiting(let error): once.resume(with: .failure(error))
-                default: break
-                }
-            }
-            listener.newConnectionHandler = { _ in }
-            listener.start(queue: queue)
-        }
+        let (listener, port) = try await loopbackListener(queue: DispatchQueue(label: "test.echo.listener"))
         let server = EchoServer(listener: listener, port: port)
         listener.newConnectionHandler = { [weak server] connection in server?.accept(connection) }
         return server
@@ -99,6 +106,41 @@ final class EchoServer: @unchecked Sendable {
                 self.echo(connection)
             }
         }
+    }
+}
+
+/// Sends `payload` to every connection it accepts on 127.0.0.1 and never reads.
+final class OneWayServer: @unchecked Sendable {
+    private let listener: NWListener
+    private let payload: Data
+    private let queue = DispatchQueue(label: "test.oneway")
+    private let lock = NSLock()
+    private var connections: [NWConnection] = []
+
+    let port: UInt16
+
+    private init(listener: NWListener, port: UInt16, payload: Data) {
+        self.listener = listener
+        self.port = port
+        self.payload = payload
+    }
+
+    static func start(sending payload: Data) async throws -> OneWayServer {
+        let (listener, port) = try await loopbackListener(queue: DispatchQueue(label: "test.oneway.listener"))
+        let server = OneWayServer(listener: listener, port: port, payload: payload)
+        listener.newConnectionHandler = { [weak server] connection in server?.accept(connection) }
+        return server
+    }
+
+    func stop() {
+        listener.cancel()
+        lock.withLock { connections }.forEach { $0.cancel() }
+    }
+
+    private func accept(_ connection: NWConnection) {
+        lock.withLock { connections.append(connection) }
+        connection.start(queue: queue)
+        connection.send(content: payload, completion: .idempotent)
     }
 }
 

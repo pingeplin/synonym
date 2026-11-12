@@ -20,7 +20,7 @@ use crate::cancel::{CancelToken, ProgressSink, Transfer};
 use crate::error::{Failure, from_sync};
 use crate::mapping::{fp_item, fp_item_versioned, is_view_root, page, page_offset};
 use crate::prefetch::{PrefetchConfig, Prefetcher, Sessions};
-use crate::{CoreError, FpChanges, FpItem, FpModify, FpPage, PollSummary, RelayChoice, SignInResult};
+use crate::{ConnectionRoute, CoreError, FpChanges, FpItem, FpModify, FpPage, PollSummary, RelayChoice, SignInResult};
 
 const FILES_API: &str = "SYNO.SynologyDrive.Files";
 const LOGOUT_LIMIT: Duration = Duration::from_secs(2);
@@ -409,7 +409,7 @@ impl<D: DriveWrite + 'static> Core<D> {
             journal_added: report.journal_added,
             requests: report.requests,
             failed_views: report.failed_views.len() as u32,
-            via_relay: self.connection.via_relay(),
+            route: self.connection.route().map(ConnectionRoute::from),
         })
     }
 

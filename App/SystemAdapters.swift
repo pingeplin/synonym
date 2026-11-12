@@ -202,6 +202,7 @@ extension HostDependencies {
     static func system(relayLog: HostLogging = OSHostLogger(category: "relay")) -> HostDependencies {
         let container = Identifiers.groupContainer() ?? FileManager.default.temporaryDirectory
         let store = Identifiers.storeURL(in: container)
+        let relay = RelayServer(file: Identifiers.relayURL(in: container), random: SystemRandom(), log: relayLog)
         return HostDependencies(
             factory: SynCoreFactory(),
             domains: FileProviderDomains(),
@@ -215,7 +216,8 @@ extension HostDependencies {
             loginItems: AppLoginItem(),
             storePath: store.path,
             localNetwork: LocalNetworkCheck(),
-            relay: RelayServer(file: Identifiers.relayURL(in: container), random: SystemRandom(), log: relayLog)
+            relay: relay,
+            traffic: relay
         )
     }
 }

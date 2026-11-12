@@ -20,7 +20,7 @@ enum RelayFailure: String, Error {
 /// The loopback HTTP CONNECT relay that opens the extension's connections to the NAS (spec
 /// 2611.0008). It never decrypts: after `200` it copies bytes both ways. Decisions are in
 /// `RelayPolicy.swift`; logs carry only session numbers, status codes, kinds and byte counts.
-final class RelayServer: RelayHosting, @unchecked Sendable {
+final class RelayServer: RelayHosting, TrafficCounting, @unchecked Sendable {
     private let file: URL
     private let random: RandomSource
     private let log: HostLogging
@@ -33,12 +33,18 @@ final class RelayServer: RelayHosting, @unchecked Sendable {
     private var targets: RelayTargetSource?
     private var sessions: [Int: RelaySession] = [:]
     private var lastSession = 0
+    private let tally = TrafficTally()
 
     init(file: URL, random: RandomSource, log: HostLogging, limits: RelayLimits = RelayLimits()) {
         self.file = file
         self.random = random
         self.log = log
         self.limits = limits
+    }
+
+    /// Every tunnel since this object was created; `stop()` keeps them.
+    var totals: TrafficTotals {
+        tally.totals
     }
 
     /// TCP on 127.0.0.1 only, any port.
@@ -141,7 +147,7 @@ final class RelayServer: RelayHosting, @unchecked Sendable {
     private func accept(_ client: NWConnection) {
         let session = withLock { () -> RelaySession in
             lastSession += 1
-            let session = RelaySession(id: lastSession, client: client)
+            let session = RelaySession(id: lastSession, client: client, tally: tally)
             sessions[session.id] = session
             return session
         }
@@ -258,6 +264,7 @@ final class RelayServer: RelayHosting, @unchecked Sendable {
         let id: Int
         let client: NWConnection
         let queue = DispatchQueue(label: "tech.radiw.synonym.relay.session")
+        private let tally: TrafficTally
         private var upstream: NWConnection?
         private var cancelled = false
         private var up = 0
@@ -265,9 +272,10 @@ final class RelayServer: RelayHosting, @unchecked Sendable {
         private var directionsDone = 0
         private var finished = false
 
-        init(id: Int, client: NWConnection) {
+        init(id: Int, client: NWConnection, tally: TrafficTally) {
             self.id = id
             self.client = client
+            self.tally = tally
         }
 
         func readHead(limit: Int) async -> Head {
@@ -355,19 +363,29 @@ final class RelayServer: RelayHosting, @unchecked Sendable {
                     closed(up, down)
                 }
                 let both = { [self] in
-                    pump(from: client, to: upstream, count: { [self] in up += $0 }, done: finish)
-                    pump(from: upstream, to: client, count: { [self] in down += $0 }, done: finish)
+                    pump(from: client, to: upstream, count: { [self] in countUp($0) }, done: finish)
+                    pump(from: upstream, to: client, count: { [self] in countDown($0) }, done: finish)
                 }
                 client.send(content: Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8), completion: .contentProcessed { [self] error in
                     guard error == nil else { return finish(true) }
                     guard !first.isEmpty else { return both() }
-                    up += first.count
+                    countUp(first.count)
                     upstream.send(content: first, completion: .contentProcessed { error in
                         guard error == nil else { return finish(true) }
                         both()
                     })
                 })
             }
+        }
+
+        private func countUp(_ bytes: Int) {
+            up += bytes
+            tally.addUp(bytes)
+        }
+
+        private func countDown(_ bytes: Int) {
+            down += bytes
+            tally.addDown(bytes)
         }
 
         /// Receives the next chunk only after the previous one was sent (back-pressure). At the
@@ -396,6 +414,24 @@ final class RelayServer: RelayHosting, @unchecked Sendable {
                 }
             }
         }
+    }
+}
+
+/// The byte totals of every session of one relay. Safe from any thread.
+final class TrafficTally: @unchecked Sendable {
+    private let lock = NSLock()
+    private var counted = TrafficTotals(up: 0, down: 0)
+
+    var totals: TrafficTotals {
+        lock.withLock { counted }
+    }
+
+    func addUp(_ bytes: Int) {
+        lock.withLock { counted.up += UInt64(bytes) }
+    }
+
+    func addDown(_ bytes: Int) {
+        lock.withLock { counted.down += UInt64(bytes) }
     }
 }
 

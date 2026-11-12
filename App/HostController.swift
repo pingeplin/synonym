@@ -23,6 +23,7 @@ struct HostDependencies {
     let storePath: String
     let localNetwork: LocalNetworkChecking
     let relay: RelayHosting
+    let traffic: TrafficCounting
 }
 
 struct SignInForm: Equatable {
@@ -72,7 +73,9 @@ final class HostController: ObservableObject {
     static let enableCheckInterval = 5.0
 
     @Published private(set) var state: HostState = .signedOut
-    @Published private(set) var viaRelay = false
+    @Published private(set) var route: ConnectionRoute?
+    @Published private(set) var menuIsOpen = false
+    @Published private(set) var trafficRate: TrafficRate?
     @Published private(set) var fieldErrors: [SignInField: String] = [:]
     @Published private(set) var signInError: String?
     @Published private(set) var needsOtp = false
@@ -93,6 +96,7 @@ final class HostController: ObservableObject {
     private let mode: HostMode
     private let registrar: DomainRegistrar
     private let scheduler: PollScheduler
+    private let meter: TrafficMeter
     private var core: CoreFacade?
     private var lastSync: Date?
     private var registrationPending = false
@@ -113,11 +117,13 @@ final class HostController: ObservableObject {
         registrar = DomainRegistrar(domains: deps.domains, probe: deps.probe, sleeper: deps.sleeper, log: deps.log)
         let config = deps.accounts.loadConfig()
         scheduler = PollScheduler(sleeper: deps.sleeper, interval: config?.pollIntervalSeconds ?? PollScheduler.defaultInterval)
+        meter = TrafficMeter(traffic: deps.traffic, sleeper: deps.sleeper)
         pollInterval = scheduler.interval
         relayChoice = config?.relayChoice ?? .ask
         launchAtLogin = config != nil
         scheduler.poll = { [weak self] in await self?.performPoll() }
         scheduler.mayRunPending = { [weak self] in self?.state.pollsOnNetworkChange ?? false }
+        meter.rateChanged = { [weak self] in self?.trafficRate = $0 }
         listenToSystem()
     }
 
@@ -675,7 +681,7 @@ final class HostController: ObservableObject {
 
     private func pollSucceeded(_ summary: PollSummary, core: CoreFacade, epoch: Int) async {
         lastSync = deps.sleeper.now
-        viaRelay = summary.viaRelay
+        route = summary.route
         let domainReady = !registrationPending
         if domainReady {
             setState(.running(lastSync: lastSync))
@@ -701,6 +707,7 @@ final class HostController: ObservableObject {
 
     private func pollFailed(_ error: Error) {
         lastFailure = error
+        route = nil
         guard let core = error as? CoreError else {
             deps.log.warn("poll failed: \(reasonName(error))")
             return
@@ -786,7 +793,7 @@ final class HostController: ObservableObject {
         deps.accounts.clearPendingAttention()
         setLaunchAtLogin(false)
         lastSync = nil
-        viaRelay = false
+        route = nil
         registrationPending = false
         otpAttempt = nil
         needsOtp = false
@@ -821,6 +828,22 @@ final class HostController: ObservableObject {
     /// Logs out without changing anything else (command-line actions).
     func shutdownCore() async {
         await core?.shutdown()
+    }
+
+    // MARK: Menu
+
+    /// The menu window appeared: the transfer rates are sampled until `menuClosed`.
+    func menuOpened() {
+        guard !menuIsOpen else { return }
+        menuIsOpen = true
+        meter.start()
+    }
+
+    func menuClosed() {
+        guard menuIsOpen else { return }
+        meter.stop()
+        menuIsOpen = false
+        trafficRate = nil
     }
 
     // MARK: Settings
@@ -865,8 +888,12 @@ final class HostController: ObservableObject {
         case .error(.registerFailed): lines = ["無法在 Finder 裡加入 Synonym"]
         case .error(.removeFailed): lines = ["domain 移除失敗"]
         }
-        if viaRelay, state.polls {
-            lines.append("透過 Synology relay 連線")
+        guard state.polls else { return lines }
+        if let route {
+            lines.append(route.statusLine)
+        }
+        if menuIsOpen {
+            lines.append(TrafficRateText.line(trafficRate))
         }
         return lines
     }

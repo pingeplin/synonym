@@ -249,19 +249,130 @@ final class PollingTests: XCTestCase {
         }
     }
 
-    func testH39RelayRouteIsShownWhilePollingUsesIt() async {
+    private func routeLines(_ h: Harness) -> [String] {
+        h.controller.statusLines.filter { $0.hasPrefix("連線方式：") }
+    }
+
+    func testH39EachRouteHasItsOwnLine() async {
+        let expected: [(ConnectionRoute, String)] = [
+            (.lanSmartDns, "連線方式：區域網路直連"),
+            (.lanIp, "連線方式：區域網路直連"),
+            (.ddns, "連線方式：DDNS 直連"),
+            (.wanSmartDns, "連線方式：網際網路直連"),
+            (.wanIp, "連線方式：網際網路直連"),
+            (.relay, "連線方式：Synology 中繼"),
+            (.direct, "連線方式：直接位址"),
+        ]
+        for (route, line) in expected {
+            let h = Harness()
+            await h.signedIn()
+            let before = routeLines(h)
+            h.core.pollResults = [.success(summary(route: route))]
+
+            await h.clock.advance(to: 30)
+
+            XCTAssertEqual(before, [], "\(route)")
+            XCTAssertEqual(h.controller.route, route)
+            XCTAssertEqual(routeLines(h), [line], "\(route)")
+            XCTAssertFalse(h.controller.statusLines.contains("透過 Synology relay 連線"), "\(route)")
+        }
+    }
+
+    func testH39TheLineFollowsTheLatestPoll() async {
         let h = Harness()
         await h.signedIn()
-        h.core.pollResults = [.success(summary(viaRelay: true)), .success(summary(viaRelay: false))]
+        h.core.pollResults = [.success(summary(route: .relay)), .success(summary(route: .lanIp))]
 
         await h.clock.advance(to: 30)
-        let relayed = (h.controller.viaRelay, h.controller.statusLines)
+        let first = routeLines(h)
         await h.clock.advance(to: 60)
 
-        XCTAssertTrue(relayed.0)
-        XCTAssertTrue(relayed.1.contains("透過 Synology relay 連線"))
-        XCTAssertFalse(h.controller.viaRelay)
-        XCTAssertFalse(h.controller.statusLines.contains("透過 Synology relay 連線"))
+        XCTAssertEqual(first, ["連線方式：Synology 中繼"])
+        XCTAssertEqual(routeLines(h), ["連線方式：區域網路直連"])
+        XCTAssertFalse(h.controller.statusLines.contains { $0.contains("Synology 中繼") })
+    }
+
+    func testH39NoRouteNoLine() async {
+        let h = Harness()
+        await h.signedIn()
+        h.core.pollResults = [.success(summary(route: .relay)), .success(summary(route: nil))]
+
+        await h.clock.advance(to: 30)
+        let shown = routeLines(h)
+        await h.clock.advance(to: 60)
+
+        XCTAssertEqual(shown, ["連線方式：Synology 中繼"])
+        XCTAssertEqual(h.controller.state, .running(lastSync: h.clock.date(60)))
+        XCTAssertEqual(routeLines(h), [])
+    }
+
+    func testH39SignOutRemovesTheLine() async {
+        let h = Harness()
+        await h.signedIn()
+        h.core.pollResults = [.success(summary(route: .ddns))]
+        await h.clock.advance(to: 30)
+        let shown = routeLines(h)
+
+        await h.controller.signOut()
+
+        XCTAssertEqual(shown, ["連線方式：DDNS 直連"])
+        XCTAssertEqual(h.controller.state, .signedOut)
+        XCTAssertEqual(routeLines(h), [])
+        XCTAssertNil(h.controller.route)
+    }
+
+    func testH39AFailedPollRemovesTheLineUntilTheNextSuccess() async {
+        let h = Harness()
+        await h.signedIn()
+        h.core.pollResults = [
+            .success(summary(route: .lanIp)),
+            .failure(CoreError.ServerUnreachable(detail: "x")),
+            .success(summary(route: .relay)),
+        ]
+
+        await h.clock.advance(to: 30)
+        let shown = routeLines(h)
+        await h.clock.advance(to: 60)
+        let failed = (h.controller.state, routeLines(h))
+        await h.clock.advance(to: 90)
+
+        XCTAssertEqual(shown, ["連線方式：區域網路直連"])
+        XCTAssertEqual(failed.0, .error(.unreachable))
+        XCTAssertEqual(failed.1, [])
+        XCTAssertEqual(routeLines(h), ["連線方式：Synology 中繼"])
+    }
+
+    func testH39AFailedPollThatKeepsTheStateRunningAlsoRemovesTheLine() async {
+        for error in [CoreError.Api(code: 1002, api: "SYNO.SynologyDrive.Files"), CoreError.Internal(detail: "db")] {
+            let h = Harness()
+            await h.signedIn()
+            h.core.pollResults = [.success(summary(route: .lanIp)), .failure(error)]
+
+            await h.clock.advance(to: 30)
+            let shown = routeLines(h)
+            await h.clock.advance(to: 60)
+
+            XCTAssertEqual(shown, ["連線方式：區域網路直連"], "\(error)")
+            guard case .running = h.controller.state else {
+                return XCTFail("\(error): \(h.controller.state)")
+            }
+            XCTAssertEqual(routeLines(h), [], "\(error)")
+        }
+    }
+
+    func testH39TheLineIsShownOnlyWhileTheStatePolls() async {
+        let h = Harness()
+        await h.signedIn()
+        h.core.pollResults = [.success(summary(route: .wanIp))]
+        await h.clock.advance(to: 30)
+        let shown = routeLines(h)
+
+        h.network.send(false)
+        await h.clock.settle()
+
+        XCTAssertEqual(shown, ["連線方式：網際網路直連"])
+        XCTAssertEqual(h.controller.state, .offline)
+        XCTAssertEqual(routeLines(h), [])
     }
 
     func testScheduleCountsFromThePollBeforeALongRegistration() async {

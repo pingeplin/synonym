@@ -80,6 +80,26 @@ final class FakeClock: Sleeper, @unchecked Sendable {
     }
 }
 
+/// Sleeps on a `FakeClock`, but its `now` is `skew` seconds away from that clock, as after a
+/// change of the system time.
+final class SkewedSleeper: Sleeper, @unchecked Sendable {
+    private let clock: FakeClock
+    var skew: Double = 0
+
+    init(clock: FakeClock) {
+        self.clock = clock
+    }
+
+    @MainActor
+    func sleep(seconds: Double) async throws {
+        try await clock.sleep(seconds: seconds)
+    }
+
+    var now: Date {
+        clock.now.addingTimeInterval(skew)
+    }
+}
+
 /// Every fake writes here, so tests can check the order of calls across fakes.
 final class CallLog: @unchecked Sendable {
     struct Entry: Equatable {
@@ -124,8 +144,8 @@ final class CallLog: @unchecked Sendable {
     }
 }
 
-func summary(journalAdded: UInt32 = 0, viaRelay: Bool = false) -> PollSummary {
-    PollSummary(journalAdded: journalAdded, requests: 1, failedViews: 0, viaRelay: viaRelay)
+func summary(journalAdded: UInt32 = 0, route: ConnectionRoute? = nil) -> PollSummary {
+    PollSummary(journalAdded: journalAdded, requests: 1, failedViews: 0, route: route)
 }
 
 final class FakeCore: CoreFacade, @unchecked Sendable {
@@ -444,6 +464,17 @@ final class FakeRelay: RelayHosting, @unchecked Sendable {
     }
 }
 
+/// Totals the test sets; counts how often they are read.
+final class FakeTraffic: TrafficCounting, @unchecked Sendable {
+    var current = TrafficTotals(up: 0, down: 0)
+    private(set) var reads = 0
+
+    var totals: TrafficTotals {
+        reads += 1
+        return current
+    }
+}
+
 final class FakeLocalNetwork: LocalNetworkChecking, @unchecked Sendable {
     var denied = false
     private(set) var checks: [String] = []
@@ -498,6 +529,9 @@ final class Harness {
     let hostLog = FakeHostLog()
     let localNetwork = FakeLocalNetwork()
     let relay: FakeRelay
+    let traffic = FakeTraffic()
+    /// Replaces `clock` as the controller's `Sleeper`; set it before the first use of `controller`.
+    var sleeper: Sleeper?
     let mode: HostMode
     private(set) var states: [HostState] = []
     private var observation: AnyCancellable?
@@ -519,7 +553,7 @@ final class Harness {
             domains: domains,
             accounts: accounts,
             cleaner: FakeCleaner(log: log),
-            sleeper: clock,
+            sleeper: sleeper ?? clock,
             network: network,
             events: events,
             probe: probe,
@@ -527,7 +561,8 @@ final class Harness {
             loginItems: FakeLoginItems(log: log),
             storePath: "/tmp/synonym-tests/sync.sqlite",
             localNetwork: localNetwork,
-            relay: relay
+            relay: relay,
+            traffic: traffic
         )
     }
 

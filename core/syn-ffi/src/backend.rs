@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use drive_model::DriveError;
-use syno_connect::{ConnectError, RelayPolicy};
+use syno_connect::{ConnectError, RelayPolicy, Route};
 use syno_drive::{Credentials, DeviceToken};
 
 /// Logs in and out. Production: `Session::connect` + `DriveClient::new`, and `DriveClient::logout`.
@@ -23,10 +23,10 @@ pub(crate) trait Login<D>: Send + Sync {
 pub(crate) trait ConnectionState: Send + Sync {
     /// Why the latest `endpoint()` failed; `None` after a success.
     fn last_error(&self) -> Option<ConnectError>;
-    /// Forgets the route, so `via_relay` describes only the calls after this one.
+    /// Forgets the route, so `route` describes only the calls after this one.
     fn clear_route(&self);
-    /// Whether the latest successful `endpoint()` since `clear_route` used the Synology relay.
-    fn via_relay(&self) -> bool;
+    /// The route of the latest successful `endpoint()` since `clear_route`.
+    fn route(&self) -> Option<Route>;
     fn set_relay_policy(&self, policy: RelayPolicy);
     fn network_changed(&self);
 }

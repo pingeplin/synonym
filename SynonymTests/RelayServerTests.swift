@@ -196,6 +196,102 @@ final class RelayServerTests: XCTestCase {
         }
     }
 
+    // MARK: W18
+
+    /// A new tunnel to the echo server that sends `count` bytes and reads them back.
+    private func exchange(_ count: Int, through port: UInt16) async throws {
+        let client = try await connect(port)
+        let payload = Data((0..<count).map { UInt8(truncatingIfNeeded: $0) })
+        await client.send(connectRequest("127.0.0.1:\(echo.port)"))
+        let reply = await client.readResponse()
+        await client.send(payload)
+        let echoed = await client.read(count: count)
+        client.close()
+        XCTAssertEqual(reply?.status, 200)
+        XCTAssertEqual(echoed, payload)
+    }
+
+    /// The totals once they are `expected`, or what they are after 1 second.
+    private func totals(of relay: RelayServer, waitingFor expected: TrafficTotals) async -> TrafficTotals {
+        _ = await eventually(within: 1) { relay.totals == expected }
+        return relay.totals
+    }
+
+    func testW18TotalsAddUpAcrossTunnels() async throws {
+        let (port, _, _) = try await startRelay(targets: [echoTarget])
+        let relay = try XCTUnwrap(self.relay)
+        let atStart = relay.totals
+
+        try await exchange(1000, through: port)
+        let afterFirst = await totals(of: relay, waitingFor: TrafficTotals(up: 1000, down: 1000))
+        try await exchange(500, through: port)
+        let afterSecond = await totals(of: relay, waitingFor: TrafficTotals(up: 1500, down: 1500))
+
+        XCTAssertEqual(atStart, TrafficTotals(up: 0, down: 0))
+        XCTAssertEqual(afterFirst, TrafficTotals(up: 1000, down: 1000))
+        XCTAssertEqual(afterSecond, TrafficTotals(up: 1500, down: 1500))
+    }
+
+    func testW18RefusedRequestAndStopKeepTheTotals() async throws {
+        let (port, log, _) = try await startRelay(targets: [echoTarget])
+        let relay = try XCTUnwrap(self.relay)
+        try await exchange(1000, through: port)
+        try await exchange(500, through: port)
+        let counted = await totals(of: relay, waitingFor: TrafficTotals(up: 1500, down: 1500))
+        let tunnelsClosed = await eventually { log.lines.filter { $0.contains(" closed up=") }.count == 2 }
+
+        let client = try await connect(port)
+        await client.send(Data(connectRequest("127.0.0.1:\(echo.port)", authorization: "Bearer wrong").utf8) + Data(count: 64))
+        let reply = await client.readResponse()
+        let ended = await client.readsEOF()
+        client.close()
+        let afterRefusal = relay.totals
+        relay.stop()
+
+        XCTAssertEqual(counted, TrafficTotals(up: 1500, down: 1500))
+        XCTAssertTrue(tunnelsClosed)
+        XCTAssertEqual(reply?.status, 407)
+        XCTAssertTrue(ended)
+        XCTAssertEqual(afterRefusal, TrafficTotals(up: 1500, down: 1500))
+        XCTAssertEqual(relay.totals, TrafficTotals(up: 1500, down: 1500))
+        XCTAssertFalse(log.lines.contains { $0.contains("1500") }, "the totals are not logged")
+    }
+
+    func testW18BytesThatArriveWithTheHeadCountAsUpload() async throws {
+        let (port, _, _) = try await startRelay(targets: [echoTarget])
+        let relay = try XCTUnwrap(self.relay)
+        let client = try await connect(port)
+        let early = Data("EARLY-BYTES".utf8)
+
+        await client.send(Data(connectRequest("127.0.0.1:\(echo.port)").utf8) + early)
+        let reply = await client.readResponse()
+        let echoed = await client.read(count: early.count)
+        let counted = await totals(of: relay, waitingFor: TrafficTotals(up: 11, down: 11))
+        client.close()
+
+        XCTAssertEqual(reply?.status, 200)
+        XCTAssertEqual(echoed, early)
+        XCTAssertEqual(counted, TrafficTotals(up: 11, down: 11))
+    }
+
+    func testW18OneWayUpstreamCountsOnlyAsDownload() async throws {
+        let upstream = try await OneWayServer.start(sending: Data(repeating: 0x5a, count: 300))
+        defer { upstream.stop() }
+        let (port, _, _) = try await startRelay(targets: [RelayTarget(host: "127.0.0.1", port: upstream.port)])
+        let relay = try XCTUnwrap(self.relay)
+        let client = try await connect(port)
+
+        await client.send(connectRequest("127.0.0.1:\(upstream.port)"))
+        let reply = await client.readResponse()
+        let received = await client.read(count: 300)
+        let counted = await totals(of: relay, waitingFor: TrafficTotals(up: 0, down: 300))
+        client.close()
+
+        XCTAssertEqual(reply?.status, 200)
+        XCTAssertEqual(received.count, 300)
+        XCTAssertEqual(counted, TrafficTotals(up: 0, down: 300))
+    }
+
     // MARK: W5b
 
     func testW5bMalformedRequestsGet400() async throws {

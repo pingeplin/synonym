@@ -28,6 +28,17 @@ protocol RelayHosting: AnyObject, Sendable {
     func stop()
 }
 
+struct TrafficTotals: Equatable, Sendable {
+    var up: UInt64
+    var down: UInt64
+}
+
+/// The bytes the extension moved through the relay since the counter was created; the totals
+/// only grow. Readable from any thread.
+protocol TrafficCounting: AnyObject, Sendable {
+    var totals: TrafficTotals { get }
+}
+
 protocol RandomSource: Sendable {
     func bytes(_ count: Int) -> [UInt8]
 }
