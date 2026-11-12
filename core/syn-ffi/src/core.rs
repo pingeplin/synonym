@@ -1,70 +1,24 @@
 //! All File Provider decisions, generic over the Drive API so tests run without a NAS.
 
 use std::collections::VecDeque;
-use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime};
 
-use async_trait::async_trait;
-use drive_model::{DriveError, DriveRead, DriveWrite, FileId, Item, ItemKind, TaskOutcome, UploadRequest, View};
-use secrecy::ExposeSecret;
+use drive_model::{DriveError, DriveWrite, FileId, Item, ItemKind, TaskOutcome, UploadRequest};
 use sync_core::{Anchor, LocalMutation, Poller, ROOT_CONTAINER, StoreConfig, SyncError, SyncStore};
 use syno_drive::Credentials;
 
 use crate::backend::{ConnectionState, Login};
 use crate::cancel::{CancelToken, ProgressSink, Transfer};
-use crate::error::{Failure, from_store, from_task_errors};
+use crate::error::{from_store, from_task_errors};
 use crate::mapping::{fp_item, fp_item_versioned, is_view_root, page, page_offset};
-use crate::prefetch::{PrefetchConfig, Prefetcher, Sessions};
+use crate::prefetch::{PrefetchConfig, Prefetcher};
+use crate::session::{ClientSlot, CurrentClient, SessionKeeper};
 use crate::{ConnectionRoute, CoreError, FpChanges, FpItem, FpModify, FpPage, PollSummary, RelayChoice, SignInResult};
 
 const LOGOUT_LIMIT: Duration = Duration::from_secs(2);
-
-/// The current `DriveClient`, shared with the `Poller`.
-struct ClientSlot<D>(RwLock<Option<Arc<D>>>);
-
-impl<D> ClientSlot<D> {
-    fn get(&self) -> Option<Arc<D>> {
-        self.0.read().unwrap_or_else(|p| p.into_inner()).clone()
-    }
-
-    fn replace(&self, client: Option<Arc<D>>) -> Option<Arc<D>> {
-        std::mem::replace(&mut *self.0.write().unwrap_or_else(|p| p.into_inner()), client)
-    }
-}
-
-impl<D: Send + Sync> Sessions<D> for ClientSlot<D> {
-    fn current(&self) -> Option<Arc<D>> {
-        self.get()
-    }
-}
-
-/// Lets the `Poller`, which owns its `DriveRead`, use whatever client `Core` holds now.
-struct CurrentClient<D>(Arc<ClientSlot<D>>);
-
-impl<D> CurrentClient<D> {
-    /// No client means the session was dropped; `Core` answers that with its one re-login.
-    fn client(&self) -> Result<Arc<D>, DriveError> {
-        self.0.get().ok_or(DriveError::SessionExpired)
-    }
-}
-
-#[async_trait]
-impl<D: DriveRead + 'static> DriveRead for CurrentClient<D> {
-    async fn list_views(&self) -> Result<Vec<View>, DriveError> {
-        self.client()?.list_views().await
-    }
-
-    async fn list(&self, folder: &FileId) -> Result<Vec<Item>, DriveError> {
-        self.client()?.list(folder).await
-    }
-
-    async fn get(&self, id: &FileId) -> Result<Item, DriveError> {
-        self.client()?.get(id).await
-    }
-}
 
 pub(crate) struct CoreParts<D> {
     pub store_path: PathBuf,
@@ -79,11 +33,8 @@ pub(crate) struct CoreParts<D> {
 pub(crate) struct Core<D> {
     store: SyncStore,
     poller: Poller<CurrentClient<D>>,
-    slot: Arc<ClientSlot<D>>,
     prefetcher: Prefetcher<D>,
-    credentials: Mutex<Option<Credentials>>,
-    login_lock: tokio::sync::Mutex<()>,
-    login: Arc<dyn Login<D>>,
+    session: SessionKeeper<D>,
     connection: Arc<dyn ConnectionState>,
     page_size: usize,
 }
@@ -107,10 +58,7 @@ impl<D: DriveWrite + 'static> Core<D> {
             store,
             poller: Poller::new(poller_store, CurrentClient(slot.clone())),
             prefetcher: Prefetcher::new(parts.prefetch, slot.clone()),
-            slot,
-            credentials: Mutex::new(parts.credentials),
-            login_lock: tokio::sync::Mutex::new(()),
-            login: parts.login,
+            session: SessionKeeper::new(slot, parts.credentials, parts.login, parts.connection.clone()),
             connection: parts.connection,
             page_size: parts.page_size.max(1) as usize,
         })
@@ -124,7 +72,7 @@ impl<D: DriveWrite + 'static> Core<D> {
         if let Some((item, version)) = self.store.item(id).map_err(from_store)? {
             return Ok(fp_item_versioned(&item, version));
         }
-        let item = self.with_client(|c| async move { Ok(c.get(id).await?) }).await?;
+        let item = self.session.with_client(|c| async move { Ok(c.get(id).await?) }).await?;
         Ok(fp_item(&item))
     }
 
@@ -139,7 +87,7 @@ impl<D: DriveWrite + 'static> Core<D> {
         let folder_ref = &folder;
         let mut listed = match self.prefetched(&folder)? {
             Some(listed) => listed,
-            None => self.with_client(|c| async move { Ok(c.list(folder_ref).await?) }).await?,
+            None => self.session.with_client(|c| async move { Ok(c.list(folder_ref).await?) }).await?,
         };
         match self.store.record_enumeration(&folder, &listed) {
             Ok(()) => {
@@ -227,11 +175,11 @@ impl<D: DriveWrite + 'static> Core<D> {
     }
 
     async fn download(&self, id: &FileId, dest: &Path, transfer: &Transfer<'_>) -> Result<Item, CoreError> {
-        let item = self.with_client(|c| async move { Ok(c.get(id).await?) }).await?;
+        let item = self.session.with_client(|c| async move { Ok(c.get(id).await?) }).await?;
         if item.kind == ItemKind::Folder {
             return Err(CoreError::NotAFile);
         }
-        self.with_client(|c| async move { Ok(c.download(id, dest, transfer).await?) }).await?;
+        self.session.with_client(|c| async move { Ok(c.download(id, dest, transfer).await?) }).await?;
         Ok(item)
     }
 
@@ -264,7 +212,7 @@ impl<D: DriveWrite + 'static> Core<D> {
             .run(async {
                 if is_folder {
                     let parent = &parent;
-                    self.with_client(|c| async move { Ok(c.create_folder(parent, name).await?) }).await
+                    self.session.with_client(|c| async move { Ok(c.create_folder(parent, name).await?) }).await
                 } else {
                     let local_path = content_path.ok_or_else(|| CoreError::internal("a new file needs content"))?;
                     let request = UploadRequest {
@@ -286,7 +234,7 @@ impl<D: DriveWrite + 'static> Core<D> {
 
     async fn upload(&self, request: &UploadRequest, transfer: &Transfer<'_>) -> Result<Item, CoreError> {
         let journal = &self.store;
-        self.with_client(|c| async move { Ok(c.upload(request.clone(), journal, transfer).await?) }).await
+        self.session.with_client(|c| async move { Ok(c.upload(request.clone(), journal, transfer).await?) }).await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -313,17 +261,18 @@ impl<D: DriveWrite + 'static> Core<D> {
             .run(async {
                 if let Some(new_parent) = &changes.new_parent {
                     let new_parent = &FileId::new(new_parent);
-                    let outcome = self.with_client(|c| async move { Ok(c.move_to(id_ref, new_parent).await?) }).await?;
+                    let outcome =
+                        self.session.with_client(|c| async move { Ok(c.move_to(id_ref, new_parent).await?) }).await?;
                     if let TaskOutcome::Failed { errors } = outcome {
                         return Err(from_task_errors(&errors));
                     }
                 }
                 if let Some(new_name) = &changes.new_name {
-                    self.with_client(|c| async move { Ok(c.rename(id_ref, new_name).await?) }).await?;
+                    self.session.with_client(|c| async move { Ok(c.rename(id_ref, new_name).await?) }).await?;
                 }
                 if changes.content {
                     let local_path = content_path.ok_or_else(|| CoreError::internal("new content has no file"))?;
-                    let current = self.with_client(|c| async move { Ok(c.get(id_ref).await?) }).await?;
+                    let current = self.session.with_client(|c| async move { Ok(c.get(id_ref).await?) }).await?;
                     let request = UploadRequest {
                         local_path: local_path.to_owned(),
                         parent: current.parent_id,
@@ -332,7 +281,7 @@ impl<D: DriveWrite + 'static> Core<D> {
                     };
                     self.upload(&request, &transfer).await?;
                 }
-                self.with_client(|c| async move { Ok(c.get(id_ref).await?) }).await
+                self.session.with_client(|c| async move { Ok(c.get(id_ref).await?) }).await
             })
             .await?;
         self.record_local(LocalMutation::Upserted(item.clone()))?;
@@ -345,7 +294,7 @@ impl<D: DriveWrite + 'static> Core<D> {
         self.refuse_roots(&id)?;
         let id_ref = &id;
         let outcome = cancel
-            .run(self.with_client(|c| async move {
+            .run(self.session.with_client(|c| async move {
                 match c.delete(id_ref).await {
                     Ok(outcome) => Ok(Some(outcome)),
                     Err(DriveError::NotFound) => Ok(None),
@@ -377,26 +326,13 @@ impl<D: DriveWrite + 'static> Core<D> {
     }
 
     pub(crate) async fn sign_in(&self, otp: Option<String>) -> Result<SignInResult, CoreError> {
-        let credentials = self.credentials()?;
-        let _guard = self.login_lock.lock().await;
-        self.slot.replace(None);
-        let (client, device) = self.login.login(&credentials, otp).await.map_err(|e| self.core_error(e.into()))?;
-        self.slot.replace(Some(Arc::new(client)));
-        if let Some(device) = &device
-            && let Some(stored) = self.credentials.lock().unwrap_or_else(|p| p.into_inner()).as_mut()
-        {
-            stored.device = Some(device.clone());
-        }
-        Ok(SignInResult {
-            device_name: device.as_ref().map(|d| d.device_name.clone()),
-            did: device.as_ref().map(|d| d.did.expose_secret().to_owned()),
-        })
+        self.session.sign_in(otp).await
     }
 
     pub(crate) async fn poll_once(&self) -> Result<PollSummary, CoreError> {
         let poller = &self.poller;
         self.connection.clear_route();
-        let report = self.with_client(|_| async move { Ok(poller.poll_once().await?) }).await?;
+        let report = self.session.with_client(|_| async move { Ok(poller.poll_once().await?) }).await?;
         Ok(PollSummary {
             journal_added: report.journal_added,
             requests: report.requests,
@@ -412,7 +348,7 @@ impl<D: DriveWrite + 'static> Core<D> {
             return Ok(None);
         }
         let poller = &self.poller;
-        let report = self.with_client(|_| async move { Ok(poller.reconcile(now).await?) }).await?;
+        let report = self.session.with_client(|_| async move { Ok(poller.reconcile(now).await?) }).await?;
         Ok(Some(report.discrepancies.len() as u32))
     }
 
@@ -427,11 +363,11 @@ impl<D: DriveWrite + 'static> Core<D> {
     /// Ends the background lists, then logs out the session; both together wait at most 2 seconds.
     /// A list that still ran after the logout would make `syno-drive` log in again.
     pub(crate) async fn shutdown(&self) {
-        let session = self.slot.replace(None);
+        let session = self.session.take();
         let stop = async {
             self.prefetcher.stop().await;
             if let Some(client) = session {
-                self.login.logout(client).await;
+                self.session.logout(client).await;
             }
         };
         if tokio::time::timeout(LOGOUT_LIMIT, stop).await.is_err() {
@@ -443,63 +379,5 @@ impl<D: DriveWrite + 'static> Core<D> {
     #[cfg(test)]
     pub(crate) async fn prefetch_idle(&self) {
         self.prefetcher.idle().await;
-    }
-
-    fn credentials(&self) -> Result<Credentials, CoreError> {
-        self.credentials.lock().unwrap_or_else(|p| p.into_inner()).clone().ok_or(CoreError::NotAuthenticated)
-    }
-
-    fn core_error(&self, failure: Failure) -> CoreError {
-        failure.into_core(self.connection.last_error().as_ref())
-    }
-
-    async fn client(&self) -> Result<Arc<D>, CoreError> {
-        if let Some(client) = self.slot.get() {
-            return Ok(client);
-        }
-        let _guard = self.login_lock.lock().await;
-        if let Some(client) = self.slot.get() {
-            return Ok(client);
-        }
-        self.connect().await
-    }
-
-    /// Replaces `stale` with a new session, unless another call already did.
-    async fn relogin(&self, stale: &Arc<D>) -> Result<Arc<D>, CoreError> {
-        let _guard = self.login_lock.lock().await;
-        if let Some(client) = self.slot.get().filter(|c| !Arc::ptr_eq(c, stale)) {
-            return Ok(client);
-        }
-        self.slot.replace(None);
-        self.connect().await
-    }
-
-    async fn connect(&self) -> Result<Arc<D>, CoreError> {
-        let credentials = self.credentials()?;
-        let (client, _) = self.login.login(&credentials, None).await.map_err(|e| self.core_error(e.into()))?;
-        let client = Arc::new(client);
-        self.slot.replace(Some(client.clone()));
-        Ok(client)
-    }
-
-    /// Runs `op` with the session, logging in first when there is none. `syno-drive` already
-    /// re-logs in once inside a session; a `SessionExpired` here means that failed too, so the whole
-    /// session is replaced once and `op` runs once more.
-    async fn with_client<'a, T, F, Fut>(&'a self, op: F) -> Result<T, CoreError>
-    where
-        F: Fn(Arc<D>) -> Fut,
-        Fut: Future<Output = Result<T, Failure>> + 'a,
-    {
-        let client = self.client().await?;
-        match op(client.clone()).await {
-            Err(f) if f.is_session_expired() => {
-                let fresh = self.relogin(&client).await?;
-                match op(fresh).await {
-                    Err(f) if f.is_session_expired() => Err(CoreError::NotAuthenticated),
-                    result => result.map_err(|f| self.core_error(f)),
-                }
-            }
-            result => result.map_err(|f| self.core_error(f)),
-        }
     }
 }

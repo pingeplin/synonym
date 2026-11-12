@@ -7,6 +7,7 @@ mod core;
 mod error;
 mod mapping;
 mod prefetch;
+mod session;
 mod transport;
 mod types;
 
