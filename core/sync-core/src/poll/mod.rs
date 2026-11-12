@@ -1,8 +1,9 @@
 mod apply;
 mod counted;
+mod held;
 mod walk;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::time::SystemTime;
 
 use drive_model::{DriveError, DriveRead, FileId};
@@ -98,7 +99,7 @@ impl<D: DriveRead> Poller<D> {
         gone.sort_by(|a, b| a.view_id.cmp(&b.view_id));
         pass.views.extend(gone.into_iter().map(ViewPass::removed));
 
-        let held = pass.held_deletes(&api).await;
+        let held = held::candidates(&pass.views, !pass.failed.is_empty(), &api).await;
         self.run_write_hook();
         let applied = apply::apply(&self.store, &pass.views, &held, Mode::Poll, None)?;
         log_skipped(&applied.skipped_views);
@@ -122,7 +123,7 @@ impl<D: DriveRead> Poller<D> {
             pass.record(&view.view_id, walked)?;
         }
 
-        let held = pass.held_deletes(&api).await;
+        let held = held::candidates(&pass.views, !pass.failed.is_empty(), &api).await;
         self.run_write_hook();
         let reconciled_at = pass.failed.is_empty().then_some(now);
         let applied = apply::apply(&self.store, &pass.views, &held, Mode::Reconcile, reconciled_at)?;
@@ -160,23 +161,6 @@ impl Pass {
             Err(other) => return Err(other),
         }
         Ok(())
-    }
-
-    /// When a view failed, a delete elsewhere may be the other half of a move into that view.
-    /// Such deletes are written only when the item is confirmed gone; the rest wait for the next pass.
-    async fn held_deletes<D: DriveRead>(&self, api: &Counted<'_, D>) -> HashSet<FileId> {
-        let mut held = HashSet::new();
-        if self.failed.is_empty() {
-            return held;
-        }
-        let upserted: HashSet<&FileId> = self.views.iter().flat_map(|p| &p.upserts).map(|u| &u.item.file_id).collect();
-        let candidates = self.views.iter().flat_map(|p| &p.deletes).filter(|d| d.origin.is_some());
-        for delete in candidates.filter(|d| !upserted.contains(&d.id)) {
-            if !matches!(api.get(&delete.id).await, Err(DriveError::NotFound)) {
-                held.insert(delete.id.clone());
-            }
-        }
-        held
     }
 }
 

@@ -6,6 +6,7 @@ use std::time::SystemTime;
 use drive_model::FileId;
 use rusqlite::Transaction;
 
+use super::held;
 use super::walk::{Mode, ViewChange, ViewPass};
 use super::{Discrepancy, DiscrepancyKind};
 use crate::store::db::{self, JournalKind, ViewRow};
@@ -19,10 +20,6 @@ pub(super) struct Applied {
     pub discrepancies: Vec<Discrepancy>,
     pub skipped_views: Vec<FileId>,
 }
-
-/// A delete held because another view failed is held by at most this many consecutive passes;
-/// the next pass writes it (owner decision, spec 2611.0005 step 7).
-const MAX_HELD_PASSES: u32 = 3;
 
 /// What may be written, after the optimistic check and the cross-view merge.
 struct Plan<'p> {
@@ -58,29 +55,6 @@ impl<'p> Plan<'p> {
     }
 }
 
-/// The ids of `held` that may still be held, after counting this pass. Every other count is cleared,
-/// so a count only grows over consecutive passes.
-fn still_held<'p>(
-    tx: &Transaction<'_>,
-    passes: &'p [ViewPass],
-    fresh: &[bool],
-    held: &HashSet<FileId>,
-) -> Result<HashSet<&'p FileId>, SyncError> {
-    let counts = db::held_counts(tx)?;
-    let holding: HashMap<&FileId, u32> = passes
-        .iter()
-        .zip(fresh)
-        .filter(|(_, ok)| **ok)
-        .flat_map(|(p, _)| &p.deletes)
-        .map(|d| &d.id)
-        .filter(|id| held.contains(*id))
-        .map(|id| (id, counts.get(id).copied().unwrap_or(0)))
-        .filter(|(_, n)| *n < MAX_HELD_PASSES)
-        .collect();
-    db::replace_held_counts(tx, holding.iter().map(|(id, n)| (*id, n + 1)))?;
-    Ok(holding.into_keys().collect())
-}
-
 pub(super) fn apply(
     store: &SyncStore,
     passes: &[ViewPass],
@@ -93,7 +67,7 @@ pub(super) fn apply(
             .iter()
             .map(|p| p.guards.iter().try_fold(true, |ok, g| Ok::<_, SyncError>(ok && g.holds(tx)?)))
             .collect::<Result<Vec<bool>, _>>()?;
-        let held = still_held(tx, passes, &fresh, held)?;
+        let held = held::still_held(tx, passes, &fresh, held)?;
         let plan = Plan::new(passes, &fresh, held);
         let mut out = Applied {
             skipped_views: passes.iter().zip(&fresh).filter(|(_, ok)| !**ok).map(|(p, _)| p.view.clone()).collect(),
