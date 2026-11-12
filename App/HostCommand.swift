@@ -148,14 +148,12 @@ struct HostCommandRunner {
     /// returns. No domain, polling or login item. The result is written once the relay is ready;
     /// at the end nothing is written, because scripts/e2e.sh may be running another action then.
     private func serve() async -> String {
-        guard let config = deps.accounts.loadConfig(),
-              let secrets = (try? deps.accounts.loadSecrets(account: config.account)) ?? nil
-        else {
+        guard let stored = AccountRecords.storedCredentials(deps.accounts) else {
             return write("ERROR serve NotAuthenticated")
         }
         let core: CoreFacade
         do {
-            core = try deps.factory.make(config: config.coreConfig(storePath: deps.storePath), secrets: secrets)
+            core = try deps.factory.make(config: stored.config.coreConfig(storePath: deps.storePath), secrets: stored.secrets)
         } catch {
             return write("ERROR serve \(reasonName(error))")
         }
@@ -175,14 +173,12 @@ struct HostCommandRunner {
     #endif
 
     private func poll() async -> String {
-        guard let config = deps.accounts.loadConfig(),
-              let secrets = (try? deps.accounts.loadSecrets(account: config.account)) ?? nil
-        else {
+        guard let stored = AccountRecords.storedCredentials(deps.accounts) else {
             return "ERROR poll NotAuthenticated"
         }
         let core: CoreFacade
         do {
-            core = try deps.factory.make(config: config.coreConfig(storePath: deps.storePath), secrets: secrets)
+            core = try deps.factory.make(config: stored.config.coreConfig(storePath: deps.storePath), secrets: stored.secrets)
         } catch {
             return "ERROR poll \(reasonName(error))"
         }

@@ -48,6 +48,7 @@ final class HostController: ObservableObject {
 
     private let deps: HostDependencies
     private let mode: HostMode
+    private let records: AccountRecords
     private let registrar: DomainRegistrar
     private let scheduler: PollScheduler
     private let meter: TrafficMeter
@@ -68,6 +69,7 @@ final class HostController: ObservableObject {
     init(deps: HostDependencies, mode: HostMode = .interactive) {
         self.deps = deps
         self.mode = mode
+        records = AccountRecords(accounts: deps.accounts, log: deps.log)
         registrar = DomainRegistrar(domains: deps.domains, probe: deps.probe, sleeper: deps.sleeper, log: deps.log)
         let config = deps.accounts.loadConfig()
         scheduler = PollScheduler(sleeper: deps.sleeper, interval: config?.pollIntervalSeconds ?? PollScheduler.defaultInterval)
@@ -136,13 +138,11 @@ final class HostController: ObservableObject {
     /// Builds the core from the stored account; false without a stored password.
     @discardableResult
     func loadStoredCore() -> Bool {
-        guard let config = deps.accounts.loadConfig(),
-              let secrets = (try? deps.accounts.loadSecrets(account: config.account)) ?? nil
-        else {
+        guard let stored = AccountRecords.storedCredentials(deps.accounts) else {
             return false
         }
         do {
-            replaceCore(try deps.factory.make(config: config.coreConfig(storePath: deps.storePath), secrets: secrets))
+            replaceCore(try deps.factory.make(config: stored.config.coreConfig(storePath: deps.storePath), secrets: stored.secrets))
             return true
         } catch {
             lastFailure = error
@@ -265,19 +265,8 @@ final class HostController: ObservableObject {
             did: trustDevice ? result.did : nil
         )
         do {
-            try deps.accounts.saveSecrets(secrets, account: draft.account)
+            try records.save(secrets, config(for: draft), account: draft.account)
         } catch {
-            failSignIn(error)
-            return
-        }
-        do {
-            try deps.accounts.saveConfig(config(for: draft))
-        } catch {
-            do {
-                try deps.accounts.deleteSecrets()
-            } catch {
-                deps.log.warn("cannot delete the keychain item after a failed sign-in: \(reasonName(error))")
-            }
             failSignIn(error)
             return
         }
@@ -332,14 +321,14 @@ final class HostController: ObservableObject {
             draft.target = draft.target.trusting(actual)
             await attempt(draft, otp: nil)
         case .running:
-            guard var config = deps.accounts.loadConfig() else { return }
-            config.target = config.target.trusting(actual)
+            let saved: AccountConfig?
             do {
-                try deps.accounts.saveConfig(config)
+                saved = try records.updateConfig { $0.target = $0.target.trusting(actual) }
             } catch {
                 deps.log.warn("cannot save the trusted certificate: \(reasonName(error))")
                 return
             }
+            guard let config = saved else { return }
             deps.accounts.clearPendingAttention()
             await restartCore(config)
         }
@@ -386,13 +375,10 @@ final class HostController: ObservableObject {
     }
 
     private func saveRelayChoice(_ choice: RelayChoice) {
-        if var config = deps.accounts.loadConfig() {
-            config.relayChoice = choice
-            do {
-                try deps.accounts.saveConfig(config)
-            } catch {
-                deps.log.warn("cannot save the relay choice: \(reasonName(error))")
-            }
+        do {
+            _ = try records.updateConfig { $0.relayChoice = choice }
+        } catch {
+            deps.log.warn("cannot save the relay choice: \(reasonName(error))")
         }
         relayChoice = choice
         core?.setRelayPolicy(choice)
@@ -499,13 +485,10 @@ final class HostController: ObservableObject {
 
     func setPollInterval(_ seconds: Int) {
         let clamped = PollScheduler.clamp(seconds)
-        if var config = deps.accounts.loadConfig() {
-            config.pollIntervalSeconds = clamped
-            do {
-                try deps.accounts.saveConfig(config)
-            } catch {
-                deps.log.warn("cannot save the poll interval: \(reasonName(error))")
-            }
+        do {
+            _ = try records.updateConfig { $0.pollIntervalSeconds = clamped }
+        } catch {
+            deps.log.warn("cannot save the poll interval: \(reasonName(error))")
         }
         scheduler.setInterval(clamped)
         pollInterval = clamped
