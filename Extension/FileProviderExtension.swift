@@ -4,7 +4,7 @@ import os
 
 /// Each method converts types and calls one `SynCore` method; every decision is in Rust.
 final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
-    private static let log = Logger(subsystem: Identifiers.logSubsystem, category: "extension")
+    private static let log = ExtensionDiagnostics.log
 
     private let domain: NSFileProviderDomain
     private let accounts: AccountStoring?

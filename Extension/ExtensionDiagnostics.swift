@@ -3,12 +3,12 @@ import Shared
 import os
 
 enum ExtensionDiagnostics {
-    private static let log = Logger(subsystem: Identifiers.logSubsystem, category: "extension")
+    static let log = Logger(subsystem: Identifiers.logSubsystem, category: "extension")
 
     /// Logs the variant, and for an unreachable direct target either that it went through the
     /// HostApp's relay or whether macOS denies this process the local network; then maps the
     /// error. Details stay private.
-    static func report(_ error: Error, accounts: AccountStoring?, core: SynCore?) -> NSError {
+    static func report(_ error: Error, accounts: (AccountConfigStoring & PendingAttentionStoring)?, core: SynCore?) -> NSError {
         log.info("operation failed: \(variant(error), privacy: .public) \(String(describing: error), privacy: .private)")
         let target = accounts?.loadConfig()?.target
         if case .ServerUnreachable(let detail) = error as? CoreError, case .direct = target {
