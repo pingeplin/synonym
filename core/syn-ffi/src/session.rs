@@ -33,11 +33,11 @@ impl<D: Send + Sync> Sessions<D> for ClientSlot<D> {
     }
 }
 
-/// Lets the `Poller`, which owns its `DriveRead`, use whatever client `Core` holds now.
+/// Lets the `Poller`, which owns its `DriveRead`, use whatever client the `SessionKeeper` holds now.
 pub(crate) struct CurrentClient<D>(pub(crate) Arc<ClientSlot<D>>);
 
 impl<D> CurrentClient<D> {
-    /// No client means the session was dropped; `Core` answers that with its one re-login.
+    /// No client means the session was dropped; `SessionKeeper` answers that with its one re-login.
     fn client(&self) -> Result<Arc<D>, DriveError> {
         self.0.get().ok_or(DriveError::SessionExpired)
     }

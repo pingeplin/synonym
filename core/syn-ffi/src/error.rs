@@ -133,7 +133,7 @@ pub(crate) fn from_task_errors(errors: &[TaskError]) -> CoreError {
 }
 
 /// An operation's error before it becomes a `CoreError`; keeps `SessionExpired` visible to the
-/// one re-login in `Core`.
+/// one re-login in `SessionKeeper`.
 #[derive(Debug)]
 pub(crate) enum Failure {
     Drive(DriveError),
