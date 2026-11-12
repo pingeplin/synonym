@@ -5,7 +5,7 @@ use crate::error::ConnectError;
 use crate::http::read_json;
 use crate::model::{Candidate, PingPong, Route};
 use crate::relay::RelayEndpoint;
-use crate::tls::{CertObserver, ClientOptions, http_client};
+use crate::tls::{CertObserver, ClientOptions, observed_http_client};
 
 pub(crate) const PINGPONG_PATH: &str = "/webman/pingpong.cgi?action=cors&quickconnect=true";
 
@@ -40,7 +40,7 @@ struct PingPongReply {
 #[async_trait]
 impl Prober for HttpsProber {
     async fn pingpong(&self, c: &Candidate, relay: Option<&RelayEndpoint>) -> Result<PingPong, ConnectError> {
-        let (client, observer) = http_client(&c.tls, &self.extra_roots, ClientOptions::default(), relay);
+        let (client, observer) = observed_http_client(&c.tls, &self.extra_roots, ClientOptions::default(), relay);
         let url = c
             .base_url
             .join(PINGPONG_PATH)

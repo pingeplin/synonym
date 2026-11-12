@@ -55,7 +55,7 @@ pub(crate) struct ClientOptions {
 
 /// With `relay`, every connection is a CONNECT tunnel through the HostApp's loopback relay;
 /// TLS still runs here, inside the tunnel, with the URL host as server name.
-pub(crate) fn http_client(
+pub(crate) fn observed_http_client(
     policy: &TlsPolicy,
     extra_roots: &[Vec<u8>],
     options: ClientOptions,
@@ -82,4 +82,13 @@ pub(crate) fn http_client(
         .build()
         .expect("reqwest accepts a ClientConfig from the rustls version it links");
     (client, observer)
+}
+
+pub(crate) fn http_client(
+    policy: &TlsPolicy,
+    extra_roots: &[Vec<u8>],
+    options: ClientOptions,
+    relay: Option<&RelayEndpoint>,
+) -> reqwest::Client {
+    observed_http_client(policy, extra_roots, options, relay).0
 }

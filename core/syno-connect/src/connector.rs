@@ -243,7 +243,7 @@ impl Connector {
     pub fn control_client(&self, ep: &Endpoint) -> reqwest::Client {
         let relay = self.observe_relay();
         let options = ClientOptions { total: Some(self.control_timeout), read_idle: None, follow_redirects: true };
-        self.control.get_or_build(ep, &relay, || http_client(&ep.tls, &self.extra_roots, options, relay.as_ref()).0)
+        self.control.get_or_build(ep, &relay, || http_client(&ep.tls, &self.extra_roots, options, relay.as_ref()))
     }
 
     /// TLS follows `ep.tls`. No total timeout; a request fails when no data is received
@@ -251,7 +251,7 @@ impl Connector {
     pub fn transfer_client(&self, ep: &Endpoint) -> reqwest::Client {
         let relay = self.observe_relay();
         let options = ClientOptions { total: None, read_idle: Some(self.transfer_read_idle_timeout), follow_redirects: true };
-        self.transfer.get_or_build(ep, &relay, || http_client(&ep.tls, &self.extra_roots, options, relay.as_ref()).0)
+        self.transfer.get_or_build(ep, &relay, || http_client(&ep.tls, &self.extra_roots, options, relay.as_ref()))
     }
 
     /// Reads the relay file. A value other than the last one drops the endpoint, the

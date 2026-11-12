@@ -47,7 +47,7 @@ impl HttpsServClient {
             Some((cached, client)) if cached.as_ref() == relay => client.clone(),
             _ => {
                 let options = ClientOptions { total: Some(self.total), ..ClientOptions::default() };
-                let (client, _) = http_client(&TlsPolicy::SystemRoots, &self.extra_roots, options, relay);
+                let client = http_client(&TlsPolicy::SystemRoots, &self.extra_roots, options, relay);
                 *slot = Some((relay.cloned(), client.clone()));
                 client
             }
