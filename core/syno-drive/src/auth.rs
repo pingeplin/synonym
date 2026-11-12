@@ -34,11 +34,14 @@ pub(crate) fn target<'a>(channels: &'a Channels, channel: Channel, path: &'a str
 pub(crate) enum OnExpiry {
     /// Log in again once and resend once.
     Resend,
-    /// Log in again once, then return the original error without resending (upload data requests:
-    /// the NAS appends blindly, so the caller queries again instead).
-    ReloginOnly,
     /// Return the original error; the caller already used its one re-login.
     Fail,
+}
+
+/// A session-expired code, with the token generation that was sent.
+struct Expired {
+    generation: u64,
+    code: i64,
 }
 
 struct Current {
@@ -120,28 +123,63 @@ impl Session {
         F: Fn(Channels, Arc<Tokens>) -> Fut,
         Fut: Future<Output = Result<T, RawError>>,
     {
-        let mut relogged = false;
-        loop {
-            let channels = self.transport.current().await?;
-            let (generation, tokens) = self.tokens();
-            let result = op(channels, tokens).await;
-            let result = match channel {
-                Channel::Control => reported(&*self.transport, result),
-                Channel::Transfer => result,
-            };
-            match result {
-                Err(RawError::Api { code }) if is_session_expired(endpoint, code) => {
-                    if relogged || on_expiry == OnExpiry::Fail {
-                        return Err(still_expired(endpoint, code));
-                    }
-                    self.relogin(generation).await?;
-                    relogged = true;
-                    if on_expiry == OnExpiry::ReloginOnly {
-                        return Err(still_expired(endpoint, code));
-                    }
-                }
-                other => return other.map_err(|e| from_raw(endpoint, e)),
-            }
+        let expired = match self.attempt(endpoint, channel, &op).await? {
+            Ok(value) => return Ok(value),
+            Err(expired) => expired,
+        };
+        if on_expiry == OnExpiry::Fail {
+            return Err(still_expired(endpoint, expired.code));
+        }
+        self.relogin(expired.generation).await?;
+        self.attempt(endpoint, channel, op).await?.map_err(|again| still_expired(endpoint, again.code))
+    }
+
+    /// Runs `op` exactly once, for a request that must never be resent (upload data: the NAS
+    /// appends blindly, so the caller queries again instead). On a session-expired code it logs in
+    /// again once when `relogin` is set, then returns the original error (`still_expired`).
+    pub(crate) async fn send_once<T, F, Fut>(
+        &self,
+        endpoint: Endpoint,
+        channel: Channel,
+        relogin: bool,
+        op: F,
+    ) -> Result<T, DriveError>
+    where
+        F: FnOnce(Channels, Arc<Tokens>) -> Fut,
+        Fut: Future<Output = Result<T, RawError>>,
+    {
+        let expired = match self.attempt(endpoint, channel, op).await? {
+            Ok(value) => return Ok(value),
+            Err(expired) => expired,
+        };
+        if relogin {
+            self.relogin(expired.generation).await?;
+        }
+        Err(still_expired(endpoint, expired.code))
+    }
+
+    /// One run of `op`. A session-expired code is returned as `Expired` for the caller to handle;
+    /// every other answer is final.
+    async fn attempt<T, F, Fut>(
+        &self,
+        endpoint: Endpoint,
+        channel: Channel,
+        op: F,
+    ) -> Result<Result<T, Expired>, DriveError>
+    where
+        F: FnOnce(Channels, Arc<Tokens>) -> Fut,
+        Fut: Future<Output = Result<T, RawError>>,
+    {
+        let channels = self.transport.current().await?;
+        let (generation, tokens) = self.tokens();
+        let result = op(channels, tokens).await;
+        let result = match channel {
+            Channel::Control => reported(&*self.transport, result),
+            Channel::Transfer => result,
+        };
+        match result {
+            Err(RawError::Api { code }) if is_session_expired(endpoint, code) => Ok(Err(Expired { generation, code })),
+            other => other.map(Ok).map_err(|e| from_raw(endpoint, e)),
         }
     }
 

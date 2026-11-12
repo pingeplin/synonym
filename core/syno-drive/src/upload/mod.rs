@@ -209,24 +209,28 @@ impl DriveClient {
         data: Option<(reqwest::Body, u64)>,
     ) -> Result<Value, DriveError> {
         let path = self.session.paths().path(FILES_UPLOAD);
-        let on_expiry = match (&data, a.reauthenticated) {
-            (_, true) => OnExpiry::Fail,
-            (Some(_), false) => OnExpiry::ReloginOnly,
-            (None, false) => OnExpiry::Resend,
-        };
-        let data = std::sync::Mutex::new(data);
         let request =
             SliceRequest { target_path: &a.target, tmp_id: &a.tmp_id, modified_time: a.req.modified_time, chunk_end };
         let request = &request;
-        self.session
-            .send(FILES_UPLOAD, Channel::Transfer, on_expiry, |channels, tokens| {
-                let (body, length) = data.lock().expect("body lock").take().unwrap_or_else(|| (Bytes::new().into(), 0));
-                async move {
-                    let target = target(&channels, Channel::Transfer, path, &tokens);
-                    raw::slice_upload(target, FILES_UPLOAD.version, request, body, length).await
-                }
-            })
-            .await
+        match data {
+            Some((body, length)) => {
+                self.session
+                    .send_once(FILES_UPLOAD, Channel::Transfer, !a.reauthenticated, |channels, tokens| async move {
+                        let target = target(&channels, Channel::Transfer, path, &tokens);
+                        raw::slice_upload(target, FILES_UPLOAD.version, request, body, length).await
+                    })
+                    .await
+            }
+            None => {
+                let on_expiry = if a.reauthenticated { OnExpiry::Fail } else { OnExpiry::Resend };
+                self.session
+                    .send(FILES_UPLOAD, Channel::Transfer, on_expiry, |channels, tokens| async move {
+                        let target = target(&channels, Channel::Transfer, path, &tokens);
+                        raw::slice_upload(target, FILES_UPLOAD.version, request, Bytes::new().into(), 0).await
+                    })
+                    .await
+            }
+        }
     }
 
     /// 1054: wait with `lock_backoff`, or start over when re-sending is faster than waiting.
