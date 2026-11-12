@@ -8,14 +8,16 @@ mod config;
 mod download;
 mod error;
 mod files;
+mod login;
 pub mod raw;
 mod tasks;
 mod transport;
 mod upload;
 
-pub use auth::{Credentials, DEFAULT_DEVICE_NAME, DeviceToken, Session};
+pub use auth::Session;
 pub use client::DriveClient;
 pub use clock::{Clock, SystemClock};
 pub use config::DriveConfig;
 pub use files::MY_DRIVE_NAME;
+pub use login::{Credentials, DEFAULT_DEVICE_NAME, DeviceToken};
 pub use transport::{Channels, Transport};
