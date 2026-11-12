@@ -1,6 +1,5 @@
 import Foundation
 import Network
-import Security
 import Shared
 
 /// Time and size limits of the relay. Tests make them small.

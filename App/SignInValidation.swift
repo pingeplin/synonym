@@ -42,7 +42,7 @@ struct SignInFieldErrors: Error {
 }
 
 enum SignInValidator {
-    static let defaultPort: UInt16 = 5001
+    private static let defaultPort: UInt16 = 5001
 
     static func validate(_ form: SignInForm, relayChoice: RelayChoice) -> Result<SignInDraft, SignInFieldErrors> {
         var errors: [SignInField: String] = [:]
@@ -80,13 +80,13 @@ enum SignInValidator {
 
     /// `[…]` or two or more colons. TLS through the relay cannot use an IPv6 literal as the
     /// server name (spec 2611.0008).
-    static func isIPv6Literal(_ text: String) -> Bool {
+    private static func isIPv6Literal(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.hasPrefix("[") || trimmed.filter { $0 == ":" }.count >= 2
     }
 
     /// `host` (port 5001) or `host:port` with a port in 1–65535.
-    static func parseAddress(_ text: String) -> ConnectTarget? {
+    private static func parseAddress(_ text: String) -> ConnectTarget? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
         guard let host = parts.first, !host.isEmpty, parts.count <= 2 else {
