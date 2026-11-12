@@ -2,7 +2,7 @@ use drive_model::DriveError;
 use secrecy::{ExposeSecret, SecretString};
 use serde_json::Value;
 
-use crate::api_info::{ApiPaths, AUTH_LOGIN};
+use crate::api_info::{AUTH_LOGIN, ApiPaths};
 use crate::error::{from_raw, login_error, unexpected};
 use crate::raw::{self, RawError, Tokens};
 use crate::transport::{Transport, reported};
