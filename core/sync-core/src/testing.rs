@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use async_trait::async_trait;
 use drive_model::{Capabilities, DriveError, DriveRead, FileId, Item, ItemKind, View, ViewKind};
 
-pub use crate::visible::capabilities_from_bytes;
+pub fn capabilities_from_bytes(bytes: [u8; 2]) -> Capabilities {
+    Capabilities::from_bytes(bytes)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Call {

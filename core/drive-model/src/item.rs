@@ -46,6 +46,27 @@ impl Capabilities {
         let bits = flags.iter().enumerate().fold(0u16, |acc, (i, &on)| acc | (u16::from(on) << (15 - i)));
         bits.to_be_bytes()
     }
+
+    /// Inverse of `Capabilities::to_bytes` (one bit per flag, declaration order, most significant bit first).
+    pub fn from_bytes(bytes: [u8; 2]) -> Capabilities {
+        let bits = u16::from_be_bytes(bytes);
+        let flag = |i: u32| bits & (1 << (15 - i)) != 0;
+        Capabilities {
+            can_auto_lock: flag(0),
+            can_comment: flag(1),
+            can_delete: flag(2),
+            can_download: flag(3),
+            can_encrypt: flag(4),
+            can_lock: flag(5),
+            can_organize: flag(6),
+            can_preview: flag(7),
+            can_read: flag(8),
+            can_rename: flag(9),
+            can_share: flag(10),
+            can_sync: flag(11),
+            can_write: flag(12),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,5 +137,55 @@ mod tests {
     fn encoding_is_fixed_across_versions() {
         let c = Capabilities { can_auto_lock: true, can_write: true, ..Capabilities::default() };
         assert_eq!(c.to_bytes(), [0b1000_0000, 0b0000_1000]);
+    }
+
+    fn single_flags() -> Vec<Capabilities> {
+        (0..13)
+            .map(|i| {
+                let mut c = Capabilities::default();
+                let flags = [
+                    &mut c.can_auto_lock,
+                    &mut c.can_comment,
+                    &mut c.can_delete,
+                    &mut c.can_download,
+                    &mut c.can_encrypt,
+                    &mut c.can_lock,
+                    &mut c.can_organize,
+                    &mut c.can_preview,
+                    &mut c.can_read,
+                    &mut c.can_rename,
+                    &mut c.can_share,
+                    &mut c.can_sync,
+                    &mut c.can_write,
+                ];
+                *flags.into_iter().nth(i).unwrap() = true;
+                c
+            })
+            .collect()
+    }
+
+    #[test]
+    fn capabilities_round_trip_through_drive_model_encoding() {
+        let all = Capabilities {
+            can_auto_lock: true,
+            can_comment: true,
+            can_delete: true,
+            can_download: true,
+            can_encrypt: true,
+            can_lock: true,
+            can_organize: true,
+            can_preview: true,
+            can_read: true,
+            can_rename: true,
+            can_share: true,
+            can_sync: true,
+            can_write: true,
+        };
+        let mut cases = single_flags();
+        cases.push(Capabilities::default());
+        cases.push(all);
+        for c in cases {
+            assert_eq!(Capabilities::from_bytes(c.to_bytes()), c);
+        }
     }
 }

@@ -2,12 +2,12 @@
 
 use std::collections::HashMap;
 
-use drive_model::{FileId, Item};
+use drive_model::{Capabilities, FileId, Item};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::SyncError;
-use crate::visible::{capabilities_from_bytes, kind_from_tag, kind_tag};
+use crate::visible::{kind_from_tag, kind_tag};
 
 pub(crate) type DbResult<T> = Result<T, SyncError>;
 
@@ -50,7 +50,7 @@ fn read_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
         hash: r.get(6)?,
         modified_time: r.get(7)?,
         change_id: r.get::<_, i64>(8)? as u64,
-        capabilities: capabilities_from_bytes((capabilities as u16).to_be_bytes()),
+        capabilities: Capabilities::from_bytes((capabilities as u16).to_be_bytes()),
     };
     Ok(Row { item, view_id: FileId::new(r.get::<_, String>(2)?), enumerated: r.get(10)?, needs_relist: r.get(11)? })
 }
