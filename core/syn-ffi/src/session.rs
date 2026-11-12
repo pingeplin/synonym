@@ -15,7 +15,7 @@ use crate::prefetch::Sessions;
 use crate::{CoreError, SignInResult};
 
 /// The current `DriveClient`, shared with the `Poller`.
-pub(crate) struct ClientSlot<D>(pub(crate) RwLock<Option<Arc<D>>>);
+struct ClientSlot<D>(RwLock<Option<Arc<D>>>);
 
 impl<D> ClientSlot<D> {
     fn get(&self) -> Option<Arc<D>> {
@@ -34,7 +34,7 @@ impl<D: Send + Sync> Sessions<D> for ClientSlot<D> {
 }
 
 /// Lets the `Poller`, which owns its `DriveRead`, use whatever client the `SessionKeeper` holds now.
-pub(crate) struct CurrentClient<D>(pub(crate) Arc<ClientSlot<D>>);
+pub(crate) struct CurrentClient<D>(Arc<ClientSlot<D>>);
 
 impl<D> CurrentClient<D> {
     /// No client means the session was dropped; `SessionKeeper` answers that with its one re-login.
@@ -68,18 +68,26 @@ pub(crate) struct SessionKeeper<D> {
 
 impl<D: DriveWrite + 'static> SessionKeeper<D> {
     pub(crate) fn new(
-        slot: Arc<ClientSlot<D>>,
         credentials: Option<Credentials>,
         login: Arc<dyn Login<D>>,
         connection: Arc<dyn ConnectionState>,
     ) -> Self {
         SessionKeeper {
-            slot,
+            slot: Arc::new(ClientSlot(RwLock::new(None))),
             credentials: Mutex::new(credentials),
             login_lock: tokio::sync::Mutex::new(()),
             login,
             connection,
         }
+    }
+
+    /// The `DriveRead` for the `Poller`: always the session this keeper holds now.
+    pub(crate) fn current_client(&self) -> CurrentClient<D> {
+        CurrentClient(self.slot.clone())
+    }
+
+    pub(crate) fn sessions(&self) -> Arc<dyn Sessions<D>> {
+        self.slot.clone()
     }
 
     pub(crate) async fn sign_in(&self, otp: Option<String>) -> Result<SignInResult, CoreError> {

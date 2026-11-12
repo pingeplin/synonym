@@ -2,8 +2,8 @@
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime};
 
 use drive_model::{DriveError, DriveWrite, FileId, Item, ItemKind, TaskOutcome, UploadRequest};
@@ -15,7 +15,7 @@ use crate::cancel::{CancelToken, ProgressSink, Transfer};
 use crate::error::{from_store, from_task_errors};
 use crate::mapping::{fp_item, fp_item_versioned, is_view_root, page, page_offset};
 use crate::prefetch::{PrefetchConfig, Prefetcher};
-use crate::session::{ClientSlot, CurrentClient, SessionKeeper};
+use crate::session::{CurrentClient, SessionKeeper};
 use crate::{ConnectionRoute, CoreError, FpChanges, FpItem, FpModify, FpPage, PollSummary, RelayChoice, SignInResult};
 
 const LOGOUT_LIMIT: Duration = Duration::from_secs(2);
@@ -52,13 +52,13 @@ impl<D: DriveWrite + 'static> Core<D> {
             std::fs::create_dir_all(dir).map_err(CoreError::internal)?;
         }
         let store = SyncStore::open(&parts.store_path, parts.store_config.clone()).map_err(from_store)?;
-        let slot = Arc::new(ClientSlot(RwLock::new(None)));
         let poller_store = SyncStore::open(&parts.store_path, parts.store_config).map_err(from_store)?;
+        let session = SessionKeeper::new(parts.credentials, parts.login, parts.connection.clone());
         Ok(Core {
             store,
-            poller: Poller::new(poller_store, CurrentClient(slot.clone())),
-            prefetcher: Prefetcher::new(parts.prefetch, slot.clone()),
-            session: SessionKeeper::new(slot, parts.credentials, parts.login, parts.connection.clone()),
+            poller: Poller::new(poller_store, session.current_client()),
+            prefetcher: Prefetcher::new(parts.prefetch, session.sessions()),
+            session,
             connection: parts.connection,
             page_size: parts.page_size.max(1) as usize,
         })
