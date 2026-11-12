@@ -2,6 +2,7 @@
 //! for a QuickConnect ID or a direct `host:port`.
 
 mod candidates;
+mod channels;
 mod connector;
 #[cfg(feature = "live")]
 pub mod diagnostics;

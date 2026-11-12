@@ -5,13 +5,13 @@ use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 use tokio::sync::watch;
 
+use crate::channels::ChannelClients;
 use crate::error::ConnectError;
 use crate::model::{Endpoint, RelayPolicy, Target};
 use crate::prober::Prober;
 use crate::relay::{RelayEndpoint, RelaySource};
 use crate::resolve::Resolver;
 use crate::serv::ServClient;
-use crate::tls::{ClientOptions, http_client};
 
 /// How long `relay_targets()` waits for an unresolved QuickConnect target.
 const RELAY_TARGETS_WAIT: Duration = Duration::from_secs(10);
@@ -117,11 +117,7 @@ pub struct Connector {
     inner: Arc<Inner>,
     runtime: tokio::runtime::Handle,
     relay: Option<Arc<RelaySource>>,
-    extra_roots: Vec<Vec<u8>>,
-    control_timeout: Duration,
-    transfer_read_idle_timeout: Duration,
-    control: ClientSlot,
-    transfer: ClientSlot,
+    clients: ChannelClients,
 }
 
 impl Connector {
@@ -143,11 +139,7 @@ impl Connector {
             }),
             runtime: tokio::runtime::Handle::current(),
             relay: cfg.relay,
-            extra_roots: cfg.extra_roots,
-            control_timeout: cfg.control_timeout,
-            transfer_read_idle_timeout: cfg.transfer_read_idle_timeout,
-            control: ClientSlot::default(),
-            transfer: ClientSlot::default(),
+            clients: ChannelClients::new(cfg.extra_roots, cfg.control_timeout, cfg.transfer_read_idle_timeout),
         }
     }
 
@@ -242,16 +234,14 @@ impl Connector {
     /// Calls with the same endpoint and relay share one connection pool.
     pub fn control_client(&self, ep: &Endpoint) -> reqwest::Client {
         let relay = self.observe_relay();
-        let options = ClientOptions { total: Some(self.control_timeout), read_idle: None, follow_redirects: true };
-        self.control.get_or_build(ep, &relay, || http_client(&ep.tls, &self.extra_roots, options, relay.as_ref()))
+        self.clients.control(ep, &relay)
     }
 
     /// TLS follows `ep.tls`. No total timeout; a request fails when no data is received
     /// for `transfer_read_idle_timeout`. Never shares a connection with `control_client`.
     pub fn transfer_client(&self, ep: &Endpoint) -> reqwest::Client {
         let relay = self.observe_relay();
-        let options = ClientOptions { total: None, read_idle: Some(self.transfer_read_idle_timeout), follow_redirects: true };
-        self.transfer.get_or_build(ep, &relay, || http_client(&ep.tls, &self.extra_roots, options, relay.as_ref()))
+        self.clients.transfer(ep, &relay)
     }
 
     /// Reads the relay file. A value other than the last one drops the endpoint, the
@@ -286,8 +276,7 @@ impl Connector {
     fn forget(&self, state: &mut State) {
         state.next_generation();
         state.in_flight = None;
-        self.control.clear();
-        self.transfer.clear();
+        self.clients.clear();
     }
 
     fn start(&self, state: &mut State) -> Resolution {
@@ -315,38 +304,5 @@ impl Connector {
         .shared();
         state.in_flight = Some(InFlight { id, result: result.clone(), relay });
         result
-    }
-}
-
-type Slot = Option<(Endpoint, Option<RelayEndpoint>, reqwest::Client)>;
-
-/// The client for the most recent endpoint and relay of one channel.
-#[derive(Default)]
-struct ClientSlot(Mutex<Slot>);
-
-impl ClientSlot {
-    fn get_or_build(
-        &self,
-        ep: &Endpoint,
-        relay: &Option<RelayEndpoint>,
-        build: impl FnOnce() -> reqwest::Client,
-    ) -> reqwest::Client {
-        let mut slot = self.lock();
-        match slot.as_ref() {
-            Some((cached, cached_relay, client)) if cached == ep && cached_relay == relay => client.clone(),
-            _ => {
-                let client = build();
-                *slot = Some((ep.clone(), relay.clone(), client.clone()));
-                client
-            }
-        }
-    }
-
-    fn clear(&self) {
-        *self.lock() = None;
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, Slot> {
-        self.0.lock().expect("client slot lock")
     }
 }
