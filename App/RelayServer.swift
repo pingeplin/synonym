@@ -169,36 +169,22 @@ final class RelayServer: RelayHosting, TrafficCounting, @unchecked Sendable {
         case .tooLarge:
             refuse(session, status: 400)
         case .head(let head, let rest):
-            guard let request = ConnectRequest.parse(head: head) else {
-                return refuse(session, status: 400)
-            }
-            guard request.method == "CONNECT" else {
-                return refuse(session, status: 405)
-            }
-            guard let token, token.matches(proxyAuthorization: request.proxyAuthorization) else {
-                return refuse(session, status: 407)
-            }
-            guard let port = request.port, !request.host.isEmpty else {
-                return refuse(session, status: 400)
-            }
-            let allowList = RelayAllowList.isQuickConnectService(host: request.host, port: port)
-                ? []
-                : await targets?.relayTargets() ?? []
-            let decision = RelayAllowList.evaluate(host: request.host, port: port, targets: allowList)
-            guard decision.kind.isAllowed, let upstreamHost = decision.upstreamHost else {
-                return refuse(session, status: 403, kind: decision.kind)
-            }
-            guard isActive(session) else { return }
-            let host = RelayAllowList.endpointHost(upstreamHost)
-            guard await session.connectUpstream(host: host, port: port, within: limits.upstreamSeconds) else {
+            switch await RelayAdmission.evaluate(head: head, token: token, targets: targets) {
+            case .refused(let status, let kind):
+                refuse(session, status: status, kind: kind)
+            case .allowed(let upstreamHost, let port, let kind):
                 guard isActive(session) else { return }
-                log.info("relay session=\(id) upstream failed status=502")
-                return reply(session, status: 502)
-            }
-            log.info("relay session=\(id) allowed kind=\(decision.kind.rawValue)")
-            session.relay(first: rest) { [weak self] up, down in
-                self?.log.info("relay session=\(id) closed up=\(up) down=\(down)")
-                self?.end(session)
+                let host = RelayAllowList.endpointHost(upstreamHost)
+                guard await session.connectUpstream(host: host, port: port, within: limits.upstreamSeconds) else {
+                    guard isActive(session) else { return }
+                    log.info("relay session=\(id) upstream failed status=502")
+                    return reply(session, status: 502)
+                }
+                log.info("relay session=\(id) allowed kind=\(kind.rawValue)")
+                session.relay(first: rest) { [weak self] up, down in
+                    self?.log.info("relay session=\(id) closed up=\(up) down=\(down)")
+                    self?.end(session)
+                }
             }
         }
     }

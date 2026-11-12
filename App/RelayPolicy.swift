@@ -86,6 +86,37 @@ enum RelayAllowList {
     }
 }
 
+/// The answer to a request head: the status and kind to refuse with, or where to connect.
+enum RelayAdmission: Equatable {
+    case refused(status: Int, kind: RelayTargetKind?)
+    case allowed(upstreamHost: String, port: UInt16, kind: RelayTargetKind)
+
+    /// Checks in order: request line 400, method 405, token 407, target 400, allow-list 403.
+    /// `targets` is asked only after the token passes and never for a QuickConnect service.
+    static func evaluate(head: Data, token: RelayToken?, targets: RelayTargetSource?) async -> RelayAdmission {
+        guard let request = ConnectRequest.parse(head: head) else {
+            return .refused(status: 400, kind: nil)
+        }
+        guard request.method == "CONNECT" else {
+            return .refused(status: 405, kind: nil)
+        }
+        guard let token, token.matches(proxyAuthorization: request.proxyAuthorization) else {
+            return .refused(status: 407, kind: nil)
+        }
+        guard let port = request.port, !request.host.isEmpty else {
+            return .refused(status: 400, kind: nil)
+        }
+        let allowList = RelayAllowList.isQuickConnectService(host: request.host, port: port)
+            ? []
+            : await targets?.relayTargets() ?? []
+        let decision = RelayAllowList.evaluate(host: request.host, port: port, targets: allowList)
+        guard decision.kind.isAllowed, let upstreamHost = decision.upstreamHost else {
+            return .refused(status: 403, kind: decision.kind)
+        }
+        return .allowed(upstreamHost: upstreamHost, port: port, kind: decision.kind)
+    }
+}
+
 /// The relay's secret. Its description never shows the bytes.
 struct RelayToken: Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     static let byteCount = 32
