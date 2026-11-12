@@ -7,11 +7,11 @@ use tokio::fs::File;
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 
 use crate::api_info::FILES_DOWNLOAD;
-use crate::auth::{Channel, OnExpiry};
+use crate::auth::{Channel, OnExpiry, target};
 use crate::client::DriveClient;
 use crate::error::local_io;
 use crate::files::id_path;
-use crate::raw::{self, Target};
+use crate::raw;
 
 enum Attempt {
     Done,
@@ -62,7 +62,7 @@ impl DriveClient {
         let sent = self
             .session
             .send(FILES_DOWNLOAD, Channel::Transfer, OnExpiry::Resend, |channels, tokens| async move {
-                let target = Target { client: &channels.transfer, base_url: &channels.base_url, path, tokens: &tokens };
+                let target = target(&channels, Channel::Transfer, path, &tokens);
                 raw::download(target, item, FILES_DOWNLOAD.version, from).await
             })
             .await;

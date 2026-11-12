@@ -13,11 +13,11 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
 
 use crate::api_info::FILES_UPLOAD;
-use crate::auth::{Channel, OnExpiry};
+use crate::auth::{Channel, OnExpiry, target};
 use crate::client::DriveClient;
 use crate::error::{UPLOAD_LOCKED, is_session_expired, local_io, unexpected};
 use crate::files::{self, child_path};
-use crate::raw::{self, SliceRequest, Target};
+use crate::raw::{self, SliceRequest};
 
 mod stats;
 pub(crate) use stats::UploadStatsBook;
@@ -222,8 +222,7 @@ impl DriveClient {
             .send(FILES_UPLOAD, Channel::Transfer, on_expiry, |channels, tokens| {
                 let (body, length) = data.lock().expect("body lock").take().unwrap_or_else(|| (Bytes::new().into(), 0));
                 async move {
-                    let target =
-                        Target { client: &channels.transfer, base_url: &channels.base_url, path, tokens: &tokens };
+                    let target = target(&channels, Channel::Transfer, path, &tokens);
                     raw::slice_upload(target, FILES_UPLOAD.version, request, body, length).await
                 }
             })

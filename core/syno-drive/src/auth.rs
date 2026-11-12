@@ -32,6 +32,19 @@ pub(crate) enum Channel {
     Transfer,
 }
 
+impl Channel {
+    fn client(self, channels: &Channels) -> &reqwest::Client {
+        match self {
+            Channel::Control => &channels.control,
+            Channel::Transfer => &channels.transfer,
+        }
+    }
+}
+
+pub(crate) fn target<'a>(channels: &'a Channels, channel: Channel, path: &'a str, tokens: &'a Tokens) -> Target<'a> {
+    Target { client: channel.client(channels), base_url: &channels.base_url, path, tokens }
+}
+
 /// What to do when a session-expired code is answered.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OnExpiry {
@@ -103,7 +116,7 @@ impl Session {
     pub(crate) async fn control(&self, endpoint: Endpoint, params: &[(&str, String)]) -> Result<Value, DriveError> {
         let path = self.paths.path(endpoint);
         self.send(endpoint, Channel::Control, OnExpiry::Resend, |channels, tokens| async move {
-            let target = Target { client: &channels.control, base_url: &channels.base_url, path, tokens: &tokens };
+            let target = target(&channels, Channel::Control, path, &tokens);
             raw::call(target, endpoint.api, endpoint.method, endpoint.version, params).await
         })
         .await
