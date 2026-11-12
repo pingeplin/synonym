@@ -20,11 +20,11 @@ pub(crate) type TargetSink<'a> = &'a (dyn Fn(Vec<(String, u16)>) + Send + Sync);
 
 /// Turns a `Target` into a verified `Endpoint`. Holds no cache and no state.
 pub(crate) struct Resolver {
-    pub target: Target,
-    pub serv: Arc<dyn ServClient>,
-    pub prober: Arc<dyn Prober>,
-    pub probe_timeout: Duration,
-    pub max_region_redirects: u32,
+    target: Target,
+    serv: Arc<dyn ServClient>,
+    prober: Arc<dyn Prober>,
+    probe_timeout: Duration,
+    max_region_redirects: u32,
 }
 
 struct ResolvedInfo {
@@ -33,6 +33,24 @@ struct ResolvedInfo {
 }
 
 impl Resolver {
+    pub(crate) fn new(
+        target: Target,
+        serv: Arc<dyn ServClient>,
+        prober: Arc<dyn Prober>,
+        probe_timeout: Duration,
+        max_region_redirects: u32,
+    ) -> Self {
+        Self { target, serv, prober, probe_timeout, max_region_redirects }
+    }
+
+    /// The `host:port` of the target when it is known without a network call.
+    pub(crate) fn fixed_targets(&self) -> Option<Vec<(String, u16)>> {
+        match &self.target {
+            Target::Direct { host, port, .. } => Some(vec![(host.clone(), *port)]),
+            Target::QuickConnect { .. } => None,
+        }
+    }
+
     /// Every pingpong and Serv.php request goes through `relay` when it is given.
     pub(crate) async fn resolve(
         &self,

@@ -123,13 +123,7 @@ pub struct Connector {
 impl Connector {
     /// Must be called inside a tokio runtime: `network_changed()` spawns on it.
     pub fn new(target: Target, cfg: ConnectorConfig, serv: Arc<dyn ServClient>, prober: Arc<dyn Prober>) -> Self {
-        let resolver = Resolver {
-            target,
-            serv,
-            prober,
-            probe_timeout: cfg.probe_timeout,
-            max_region_redirects: cfg.max_region_redirects,
-        };
+        let resolver = Resolver::new(target, serv, prober, cfg.probe_timeout, cfg.max_region_redirects);
         Self {
             inner: Arc::new(Inner {
                 resolver,
@@ -178,7 +172,7 @@ impl Connector {
                 state.cached = None;
             }
         }
-        if let Some(relay) = self.relay.as_ref().and_then(|source| source.current()) {
+        if let Some(relay) = self.current_relay() {
             self.check_relay(&relay);
         }
     }
@@ -205,8 +199,8 @@ impl Connector {
     /// when `get_server_info` answered, when the resolution ends, or after 10 seconds, with
     /// what is known then, which can be nothing.
     pub async fn relay_targets(&self) -> Vec<(String, u16)> {
-        if let Target::Direct { host, port, .. } = &self.inner.resolver.target {
-            return vec![(host.clone(), *port)];
+        if let Some(targets) = self.inner.resolver.fixed_targets() {
+            return targets;
         }
         let mut known = self.inner.targets.subscribe();
         if let Some(targets) = known.borrow_and_update().clone() {
@@ -227,7 +221,7 @@ impl Connector {
 
     /// Whether the relay file names a relay that is not marked dead.
     pub fn uses_relay(&self) -> bool {
-        self.relay.as_ref().and_then(|source| source.current()).is_some()
+        self.current_relay().is_some()
     }
 
     /// TLS follows `ep.tls`. Every request has the total timeout `control_timeout`.
@@ -244,10 +238,14 @@ impl Connector {
         self.clients.transfer(ep, &relay)
     }
 
+    fn current_relay(&self) -> Option<RelayEndpoint> {
+        self.relay.as_ref().and_then(|source| source.current())
+    }
+
     /// Reads the relay file. A value other than the last one drops the endpoint, the
     /// resolution in flight and both clients, as `set_relay_policy` does.
     fn observe_relay(&self) -> Option<RelayEndpoint> {
-        let current = self.relay.as_ref().and_then(|source| source.current());
+        let current = self.current_relay();
         let mut state = self.inner.state();
         if state.relay != current {
             state.relay = current.clone();
