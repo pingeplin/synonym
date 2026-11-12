@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use drive_model::{DriveError, DriveRead, FileId};
 use rusqlite::Transaction;
 
+use super::Pass;
 use super::counted::Counted;
 use super::walk::ViewPass;
 use crate::SyncError;
@@ -14,25 +15,23 @@ use crate::store::db;
 /// the next pass writes it (owner decision, spec 2611.0005 step 7).
 const MAX_HELD_PASSES: u32 = 3;
 
-/// When a view failed, a delete elsewhere may be the other half of a move into that view.
-/// Such deletes are written only when the item is confirmed gone; the rest wait for the next pass.
-pub(super) async fn candidates<D: DriveRead>(
-    views: &[ViewPass],
-    any_failed: bool,
-    api: &Counted<'_, D>,
-) -> HashSet<FileId> {
-    let mut held = HashSet::new();
-    if !any_failed {
-        return held;
-    }
-    let upserted: HashSet<&FileId> = views.iter().flat_map(|p| &p.upserts).map(|u| &u.item.file_id).collect();
-    let candidates = views.iter().flat_map(|p| &p.deletes).filter(|d| d.origin.is_some());
-    for delete in candidates.filter(|d| !upserted.contains(&d.id)) {
-        if !matches!(api.get(&delete.id).await, Err(DriveError::NotFound)) {
-            held.insert(delete.id.clone());
+impl Pass {
+    /// When a view failed, a delete elsewhere may be the other half of a move into that view.
+    /// Such deletes are written only when the item is confirmed gone; the rest wait for the next pass.
+    pub(super) async fn held_deletes<D: DriveRead>(&self, api: &Counted<'_, D>) -> HashSet<FileId> {
+        let mut held = HashSet::new();
+        if self.failed.is_empty() {
+            return held;
         }
+        let upserted: HashSet<&FileId> = self.views.iter().flat_map(|p| &p.upserts).map(|u| &u.item.file_id).collect();
+        let candidates = self.views.iter().flat_map(|p| &p.deletes).filter(|d| d.origin.is_some());
+        for delete in candidates.filter(|d| !upserted.contains(&d.id)) {
+            if !matches!(api.get(&delete.id).await, Err(DriveError::NotFound)) {
+                held.insert(delete.id.clone());
+            }
+        }
+        held
     }
-    held
 }
 
 /// The ids of `held` that may still be held, after counting this pass. Every other count is cleared,

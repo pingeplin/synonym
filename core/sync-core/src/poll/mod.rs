@@ -92,7 +92,7 @@ impl<D: DriveRead> Poller<D> {
         gone.sort_by(|a, b| a.view_id.cmp(&b.view_id));
         pass.views.extend(gone.into_iter().map(ViewPass::removed));
 
-        let held = held::candidates(&pass.views, !pass.failed.is_empty(), &api).await;
+        let held = pass.held_deletes(&api).await;
         self.before_write.run();
         let applied = apply::apply(&self.store, &pass.views, &held, Mode::Poll, None)?;
         log_skipped(&applied.skipped_views);
@@ -116,7 +116,7 @@ impl<D: DriveRead> Poller<D> {
             pass.record(&view.view_id, walked)?;
         }
 
-        let held = held::candidates(&pass.views, !pass.failed.is_empty(), &api).await;
+        let held = pass.held_deletes(&api).await;
         self.before_write.run();
         let reconciled_at = pass.failed.is_empty().then_some(now);
         let applied = apply::apply(&self.store, &pass.views, &held, Mode::Reconcile, reconciled_at)?;
