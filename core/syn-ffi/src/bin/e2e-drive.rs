@@ -18,9 +18,9 @@ use drive_model::{
     ViewKind,
 };
 use secrecy::SecretString;
-use syn_ffi::ConnectorTransport;
+use syn_ffi::{ConnectorTransport, connect_drive};
 use syno_connect::{RelayPolicy, Target};
-use syno_drive::{Credentials, DriveClient, DriveConfig, Session, SystemClock, Transport};
+use syno_drive::{Credentials, DriveClient};
 
 #[derive(Default)]
 struct MemJournal(Mutex<HashMap<UploadKey, String>>);
@@ -75,14 +75,14 @@ async fn connect() -> Result<DriveClient, String> {
         hex::decode(digits).ok().and_then(|b| b.try_into().ok()).ok_or("HM_TEST_CERT_SHA256 is not 32 hex bytes")?;
     let target = Target::Direct { host, port, trusted_sha256: Some(sha) };
     let relay_file = std::env::var_os("HM_E2E_RELAY_FILE").map(PathBuf::from);
-    let transport: Arc<dyn Transport> = Arc::new(ConnectorTransport::new(target, RelayPolicy::Deny, relay_file));
+    let transport = Arc::new(ConnectorTransport::new(target, RelayPolicy::Deny, relay_file));
     let credentials = Credentials {
         account: var("HM_TEST_ACCOUNT")?,
         password: SecretString::from(var("HM_TEST_PASSWORD")?),
         device: None,
     };
-    let (session, _) = Session::connect(transport, credentials, None).await.map_err(|e| format!("login: {e}"))?;
-    Ok(DriveClient::new(session, DriveConfig::default(), Arc::new(SystemClock)))
+    let (client, _) = connect_drive(transport, credentials, None).await.map_err(|e| format!("login: {e}"))?;
+    Ok(client)
 }
 
 async fn my_drive(client: &DriveClient) -> Result<FileId, String> {

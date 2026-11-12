@@ -23,7 +23,7 @@ use syno_drive::DriveClient;
 pub use cancel::{CancelToken, ProgressSink};
 pub use error::CoreError;
 pub use mapping::root_item;
-pub use transport::{ConnectorTransport, SessionLogin};
+pub use transport::{ConnectorTransport, SessionLogin, connect_drive};
 pub use types::{
     ConnectTarget, ConnectionRoute, CoreConfig, Fetched, FpCapabilities, FpChanges, FpItem, FpModify, FpPage,
     PollSummary, RelayChoice, RelayTarget, Secrets, SignInResult,
