@@ -34,6 +34,16 @@ public enum PendingAttention: Codable, Equatable, Sendable {
     case relayConsent
     case certificateUntrusted(sha256: String)
     case certificateChanged(expected: String, actual: String)
+
+    /// What the HostApp must ask the user about; nil for every other error.
+    public init?(_ error: CoreError) {
+        switch error {
+        case .RelayConsentRequired: self = .relayConsent
+        case .CertificateUntrusted(let sha256): self = .certificateUntrusted(sha256: sha256)
+        case .CertificateChanged(let expected, let actual): self = .certificateChanged(expected: expected, actual: actual)
+        default: return nil
+        }
+    }
 }
 
 public protocol AccountConfigStoring: Sendable {

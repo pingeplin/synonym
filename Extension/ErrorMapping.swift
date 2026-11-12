@@ -29,12 +29,7 @@ enum ErrorMapping {
 
     /// What the HostApp must ask the user about; nil for every other error.
     static func attention(for error: Error) -> PendingAttention? {
-        switch error as? CoreError {
-        case .RelayConsentRequired: .relayConsent
-        case .CertificateUntrusted(let sha256): .certificateUntrusted(sha256: sha256)
-        case .CertificateChanged(let expected, let actual): .certificateChanged(expected: expected, actual: actual)
-        default: nil
-        }
+        (error as? CoreError).flatMap { PendingAttention($0) }
     }
 
     /// Records a pending attention for the HostApp, then maps the error.

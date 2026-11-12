@@ -7,16 +7,7 @@ enum CertificateAction: Equatable {
 
 extension HostState {
     static func prompt(for error: CoreError) -> HostState? {
-        switch error {
-        case .CertificateUntrusted(let sha256):
-            .needsCertificateTrust(expected: nil, actual: sha256)
-        case .CertificateChanged(let expected, let actual):
-            .needsCertificateTrust(expected: expected, actual: actual)
-        case .RelayConsentRequired:
-            .needsRelayConsent
-        default:
-            nil
-        }
+        PendingAttention(error).map { HostState($0) }
     }
 
     init(_ attention: PendingAttention) {
