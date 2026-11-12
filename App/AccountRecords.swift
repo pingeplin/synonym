@@ -5,13 +5,13 @@ import Shared
 /// configuration.
 @MainActor
 struct AccountRecords {
-    let accounts: AccountStoring
+    let accounts: AccountConfigStoring & AccountSecretsStoring
     let log: HostLogging
 
     /// The secrets, then the configuration. When the configuration cannot be saved, the secrets
     /// are deleted again and the configuration error is thrown.
-    func save(_ secrets: Secrets, _ config: AccountConfig, account: String) throws {
-        try accounts.saveSecrets(secrets, account: account)
+    func save(_ secrets: Secrets, _ config: AccountConfig) throws {
+        try accounts.saveSecrets(secrets, account: config.account)
         do {
             try accounts.saveConfig(config)
         } catch {
@@ -25,6 +25,7 @@ struct AccountRecords {
     }
 
     /// Loads, changes and saves the configuration; nil without a stored configuration.
+    @discardableResult
     func updateConfig(_ change: (inout AccountConfig) -> Void) throws -> AccountConfig? {
         guard var config = accounts.loadConfig() else { return nil }
         change(&config)
@@ -33,7 +34,7 @@ struct AccountRecords {
     }
 
     /// The stored configuration and its secrets; nil when either is missing.
-    static func storedCredentials(_ accounts: AccountStoring) -> (config: AccountConfig, secrets: Secrets)? {
+    static func storedCredentials(_ accounts: AccountConfigStoring & AccountSecretsStoring) -> (config: AccountConfig, secrets: Secrets)? {
         guard let config = accounts.loadConfig(),
               let secrets = (try? accounts.loadSecrets(account: config.account)) ?? nil
         else {

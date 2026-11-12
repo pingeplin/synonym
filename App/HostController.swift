@@ -252,7 +252,7 @@ final class HostController: ObservableObject {
             did: trustDevice ? result.did : nil
         )
         do {
-            try records.save(secrets, config(for: draft), account: draft.account)
+            try records.save(secrets, config(for: draft))
         } catch {
             failSignIn(error)
             return
@@ -363,7 +363,7 @@ final class HostController: ObservableObject {
 
     private func saveRelayChoice(_ choice: RelayChoice) {
         do {
-            _ = try records.updateConfig { $0.relayChoice = choice }
+            try records.updateConfig { $0.relayChoice = choice }
         } catch {
             deps.log.warn("cannot save the relay choice: \(reasonName(error))")
         }
@@ -458,7 +458,7 @@ final class HostController: ObservableObject {
     func setPollInterval(_ seconds: Int) {
         let clamped = PollScheduler.clamp(seconds)
         do {
-            _ = try records.updateConfig { $0.pollIntervalSeconds = clamped }
+            try records.updateConfig { $0.pollIntervalSeconds = clamped }
         } catch {
             deps.log.warn("cannot save the poll interval: \(reasonName(error))")
         }
