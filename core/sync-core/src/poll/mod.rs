@@ -1,6 +1,7 @@
 mod apply;
 mod counted;
 mod held;
+mod hook;
 mod walk;
 
 use std::collections::HashMap;
@@ -11,6 +12,7 @@ use drive_model::{DriveError, DriveRead, FileId};
 use crate::store::db;
 use crate::{SyncError, SyncStore};
 use counted::Counted;
+use hook::WriteHook;
 use walk::{Mode, ViewPass, Walker};
 
 const RECONCILE_LOG: &str = "sync_core::reconcile";
@@ -47,15 +49,11 @@ pub struct ReconcileReport {
     pub discrepancies: Vec<Discrepancy>,
 }
 
-#[cfg(any(test, feature = "testing"))]
-type WriteHook = Box<dyn FnOnce() + Send>;
-
 /// Finds remote changes with `change_id` and writes them to the store's journal.
 pub struct Poller<D> {
     store: SyncStore,
     api: D,
-    #[cfg(any(test, feature = "testing"))]
-    before_write: std::sync::Mutex<Option<WriteHook>>,
+    before_write: WriteHook,
 }
 
 /// Result of reading every view: what to write and which views failed.
@@ -66,18 +64,13 @@ struct Pass {
 
 impl<D: DriveRead> Poller<D> {
     pub fn new(store: SyncStore, api: D) -> Self {
-        Self {
-            store,
-            api,
-            #[cfg(any(test, feature = "testing"))]
-            before_write: std::sync::Mutex::new(None),
-        }
+        Self { store, api, before_write: WriteHook::default() }
     }
 
     /// Test hook: runs once, after the next poll or reconcile has read everything and before it writes.
     #[cfg(any(test, feature = "testing"))]
     pub fn before_next_write(&self, hook: impl FnOnce() + Send + 'static) {
-        *self.before_write.lock().unwrap() = Some(Box::new(hook));
+        self.before_write.set(hook);
     }
 
     pub async fn poll_once(&self) -> Result<PollReport, SyncError> {
@@ -100,7 +93,7 @@ impl<D: DriveRead> Poller<D> {
         pass.views.extend(gone.into_iter().map(ViewPass::removed));
 
         let held = held::candidates(&pass.views, !pass.failed.is_empty(), &api).await;
-        self.run_write_hook();
+        self.before_write.run();
         let applied = apply::apply(&self.store, &pass.views, &held, Mode::Poll, None)?;
         log_skipped(&applied.skipped_views);
         Ok(PollReport {
@@ -124,7 +117,7 @@ impl<D: DriveRead> Poller<D> {
         }
 
         let held = held::candidates(&pass.views, !pass.failed.is_empty(), &api).await;
-        self.run_write_hook();
+        self.before_write.run();
         let reconciled_at = pass.failed.is_empty().then_some(now);
         let applied = apply::apply(&self.store, &pass.views, &held, Mode::Reconcile, reconciled_at)?;
         log_skipped(&applied.skipped_views);
@@ -137,16 +130,6 @@ impl<D: DriveRead> Poller<D> {
         }
         Ok(ReconcileReport { requests: api.requests(), discrepancies: applied.discrepancies })
     }
-
-    #[cfg(any(test, feature = "testing"))]
-    fn run_write_hook(&self) {
-        if let Some(hook) = self.before_write.lock().unwrap().take() {
-            hook();
-        }
-    }
-
-    #[cfg(not(any(test, feature = "testing")))]
-    fn run_write_hook(&self) {}
 }
 
 impl Pass {
