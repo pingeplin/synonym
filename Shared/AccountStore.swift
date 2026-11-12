@@ -1,5 +1,4 @@
 import Foundation
-import Security
 
 /// What the HostApp and the extension share outside the keychain. No password or `did`.
 public struct AccountConfig: Codable, Equatable, Sendable {
@@ -48,13 +47,6 @@ public protocol AccountStoring: Sendable {
     func loadPendingAttention() -> PendingAttention?
     func savePendingAttention(_ attention: PendingAttention)
     func clearPendingAttention()
-}
-
-public protocol KeychainAccess: Sendable {
-    func read(service: String, account: String) throws -> Data?
-    func write(_ data: Data, service: String, account: String) throws
-    /// Deletes every item of `service`; succeeds when there is none.
-    func delete(service: String) throws
 }
 
 /// App Group `UserDefaults` for the configuration, the keychain for the secrets.
@@ -139,124 +131,5 @@ private struct StoredSecrets: Codable {
 
     var secrets: Secrets {
         Secrets(password: password, deviceName: device_name, did: did)
-    }
-}
-
-public struct KeychainError: Error, CustomStringConvertible {
-    public let status: OSStatus
-
-    public var description: String {
-        "keychain status \(status)"
-    }
-}
-
-/// Generic passwords in the data-protection keychain, shared through an access group.
-public struct SystemKeychain: KeychainAccess {
-    private let accessGroup: String
-
-    public init(accessGroup: String) {
-        self.accessGroup = accessGroup
-    }
-
-    public func read(service: String, account: String) throws -> Data? {
-        var query = baseQuery(service: service)
-        query[kSecAttrAccount as String] = account
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound {
-            return nil
-        }
-        guard status == errSecSuccess, let data = result as? Data else {
-            throw KeychainError(status: status)
-        }
-        return data
-    }
-
-    public func write(_ data: Data, service: String, account: String) throws {
-        var query = baseQuery(service: service)
-        query[kSecAttrAccount as String] = account
-        let updateStatus = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if updateStatus == errSecSuccess {
-            return
-        }
-        guard updateStatus == errSecItemNotFound else {
-            throw KeychainError(status: updateStatus)
-        }
-        query[kSecValueData as String] = data
-        let addStatus = SecItemAdd(query as CFDictionary, nil)
-        guard addStatus == errSecSuccess else {
-            throw KeychainError(status: addStatus)
-        }
-    }
-
-    public func delete(service: String) throws {
-        let status = SecItemDelete(baseQuery(service: service) as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw KeychainError(status: status)
-        }
-    }
-
-    private func baseQuery(service: String) -> [String: Any] {
-        [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccessGroup as String: accessGroup,
-            kSecUseDataProtectionKeychain as String: true,
-        ]
-    }
-}
-
-extension RelayChoice: Codable {
-    public init(from decoder: Decoder) throws {
-        switch try decoder.singleValueContainer().decode(String.self) {
-        case "allow": self = .allow
-        case "deny": self = .deny
-        default: self = .ask
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case .ask: try container.encode("ask")
-        case .allow: try container.encode("allow")
-        case .deny: try container.encode("deny")
-        }
-    }
-}
-
-extension ConnectTarget: Codable {
-    private enum Key: String, CodingKey {
-        case kind, id, host, port, trustedSha256
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: Key.self)
-        switch try c.decode(String.self, forKey: .kind) {
-        case "quickConnect":
-            self = .quickConnect(id: try c.decode(String.self, forKey: .id))
-        default:
-            self = .direct(
-                host: try c.decode(String.self, forKey: .host),
-                port: try c.decode(UInt16.self, forKey: .port),
-                trustedSha256: try c.decodeIfPresent(String.self, forKey: .trustedSha256)
-            )
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: Key.self)
-        switch self {
-        case .quickConnect(let id):
-            try c.encode("quickConnect", forKey: .kind)
-            try c.encode(id, forKey: .id)
-        case .direct(let host, let port, let trustedSha256):
-            try c.encode("direct", forKey: .kind)
-            try c.encode(host, forKey: .host)
-            try c.encode(port, forKey: .port)
-            try c.encodeIfPresent(trustedSha256, forKey: .trustedSha256)
-        }
     }
 }
