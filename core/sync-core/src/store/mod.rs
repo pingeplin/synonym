@@ -134,12 +134,16 @@ impl SyncStore {
     /// `None` when the folder has never been enumerated. The domain root lists every view root.
     pub fn children(&self, folder: &FileId) -> Result<Option<Vec<Item>>, SyncError> {
         self.read(|tx| {
-            let listed = folder.as_str() == ROOT_CONTAINER || db::row(tx, folder)?.is_some_and(|r| r.enumerated);
-            if !listed {
+            if !is_enumerated(tx, folder)? {
                 return Ok(None);
             }
             Ok(Some(db::children(tx, folder)?.into_iter().map(|r| r.item).collect()))
         })
+    }
+
+    /// Whether `children(folder)` is `Some`, without reading the children.
+    pub fn is_enumerated(&self, folder: &FileId) -> Result<bool, SyncError> {
+        self.read(|tx| is_enumerated(tx, folder))
     }
 
     /// Records the result of our own change. Writes no journal row; marks the old and new parents
@@ -212,6 +216,10 @@ impl SyncStore {
     fn lock(&self) -> MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
+}
+
+fn is_enumerated(tx: &Transaction<'_>, folder: &FileId) -> DbResult<bool> {
+    Ok(folder.as_str() == ROOT_CONTAINER || db::row(tx, folder)?.is_some_and(|r| r.enumerated))
 }
 
 /// An upsert from the extension. When it moves an enumerated folder's `change_id` past the one its

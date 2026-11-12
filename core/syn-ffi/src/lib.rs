@@ -6,6 +6,7 @@ mod cancel;
 mod core;
 mod error;
 mod mapping;
+mod prefetch;
 mod transport;
 mod types;
 
@@ -28,6 +29,7 @@ pub use types::{
 };
 
 use crate::core::{Core, CoreParts};
+use crate::prefetch::PrefetchConfig;
 
 uniffi::setup_scaffolding!();
 
@@ -52,6 +54,7 @@ impl SynCore {
             credentials: secrets.map(|s| s.credentials(&config.account)),
             login: Arc::new(SessionLogin { transport: transport.clone() }),
             connection: transport.clone(),
+            prefetch: PrefetchConfig::default(),
         })?;
         Ok(Arc::new(SynCore { core, transport }))
     }

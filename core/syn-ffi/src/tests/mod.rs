@@ -1,4 +1,4 @@
-//! Acceptance tests S1–S40 of spec 2611.0006 against `Core<FakeWrite>` and a real `SyncStore`.
+//! Acceptance tests S1–S58 of spec 2611.0006 against `Core<FakeWrite>` and a real `SyncStore`.
 
 mod branches;
 mod edge;
@@ -6,6 +6,7 @@ mod errors;
 mod fake;
 mod happy;
 mod other;
+mod prefetch;
 mod relay;
 mod transport;
 
@@ -19,6 +20,7 @@ use sync_core::{Poller, StoreConfig, SyncStore};
 use crate::Secrets;
 use crate::cancel::CancelToken;
 use crate::core::{Core, CoreParts};
+use crate::prefetch::PrefetchConfig;
 use fake::{FakeConnection, FakeLogin, FakeWrite, RecordingSink};
 
 pub const PASSWORD: &str = "pw-test";
@@ -28,11 +30,17 @@ pub struct Options {
     pub page_size: u32,
     pub store_config: StoreConfig,
     pub secrets: Option<Secrets>,
+    pub prefetch: PrefetchConfig,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { page_size: 500, store_config: StoreConfig::default(), secrets: Some(secrets()) }
+        Options {
+            page_size: 500,
+            store_config: StoreConfig::default(),
+            secrets: Some(secrets()),
+            prefetch: PrefetchConfig { limit: 0, ..PrefetchConfig::default() },
+        }
     }
 }
 
@@ -80,6 +88,7 @@ impl Env {
             credentials: options.secrets.as_ref().map(|s| s.credentials(ACCOUNT)),
             login: login.clone(),
             connection: connection.clone(),
+            prefetch: options.prefetch.clone(),
         })
         .unwrap();
         (core, login, connection)

@@ -68,6 +68,25 @@ pub(crate) fn from_drive(e: &DriveError, cause: Option<&ConnectError>) -> CoreEr
     }
 }
 
+/// The variant alone, for logs: a variant's fields can hold a host name or a path.
+pub(crate) fn drive_error_name(e: &DriveError) -> &'static str {
+    match e {
+        DriveError::InvalidCredentials => "InvalidCredentials",
+        DriveError::OtpRequired => "OtpRequired",
+        DriveError::OtpInvalid => "OtpInvalid",
+        DriveError::OtpEnforced => "OtpEnforced",
+        DriveError::NotFound => "NotFound",
+        DriveError::SessionExpired => "SessionExpired",
+        DriveError::UnsupportedVersion { .. } => "UnsupportedVersion",
+        DriveError::UploadLocked => "UploadLocked",
+        DriveError::Api { .. } => "Api",
+        DriveError::Network(_) => "Network",
+        DriveError::Cancelled => "Cancelled",
+        DriveError::Journal(_) => "Journal",
+        DriveError::LocalIo(_) => "LocalIo",
+    }
+}
+
 pub(crate) fn from_connect(e: &ConnectError) -> CoreError {
     match e {
         ConnectError::RelayConsentRequired { .. } => CoreError::RelayConsentRequired,

@@ -5,7 +5,7 @@ import os
 /// The part both enumerators share: changes come from the store journal. Each subclass adds
 /// `enumerateItems` and the `NSFileProviderEnumerator` conformance.
 class CoreEnumerator: NSObject {
-    private static let log = Logger(subsystem: Identifiers.logSubsystem, category: "extension")
+    fileprivate static let log = Logger(subsystem: Identifiers.logSubsystem, category: "extension")
 
     let core: SynCore
     let report: @Sendable (Error) -> Error
@@ -52,9 +52,15 @@ final class FolderEnumerator: CoreEnumerator, NSFileProviderEnumerator {
 
     func enumerateItems(for observer: NSFileProviderEnumerationObserver, startingAt page: NSFileProviderPage) {
         let core = core, folder = folder, report = report
+        let corePage = ItemMapping.corePage(page)
         Task {
             do {
-                let result = try await core.enumerate(folder: folder, page: ItemMapping.corePage(page))
+                let started = ContinuousClock.now
+                let result = try await core.enumerate(folder: folder, page: corePage)
+                if corePage == nil {
+                    let milliseconds = Int((ContinuousClock.now - started) / .milliseconds(1))
+                    Self.log.notice("core.enumerate first page: \(milliseconds, privacy: .public) ms, \(result.items.count, privacy: .public) items")
+                }
                 self.finish(observer, with: result)
             } catch {
                 observer.finishEnumeratingWithError(report(error))

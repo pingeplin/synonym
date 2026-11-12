@@ -3,6 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use drive_model::{
@@ -12,7 +13,7 @@ use drive_model::{
 use sync_core::testing::FakeDrive;
 use syno_connect::{ConnectError, RelayPolicy, Route};
 use syno_drive::{Credentials, DeviceToken};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 
 use crate::backend::{ConnectionState, Login};
 use crate::cancel::ProgressSink;
@@ -41,11 +42,78 @@ pub enum Outcome {
     FailedWithoutErrors,
 }
 
+const WAIT_LIMIT: Duration = Duration::from_secs(5);
+
+/// What the fake saw of `list`, per folder. "Started" counts every call; a call whose future
+/// was dropped before it returned is neither running nor completed.
+#[derive(Debug, Clone, Default)]
+pub struct ListCounts {
+    pub running: usize,
+    pub max_running: usize,
+    running_in: HashMap<FileId, usize>,
+    started: HashMap<FileId, usize>,
+    completed: HashMap<FileId, usize>,
+}
+
+impl ListCounts {
+    pub fn is_running(&self, folder: &FileId) -> bool {
+        self.running_in.get(folder).is_some_and(|n| *n > 0)
+    }
+
+    pub fn started(&self, folder: &FileId) -> usize {
+        self.started.get(folder).copied().unwrap_or(0)
+    }
+
+    pub fn completed(&self, folder: &FileId) -> usize {
+        self.completed.get(folder).copied().unwrap_or(0)
+    }
+}
+
+/// One `list` call from its start until it returns or its future is dropped.
+struct RunningList {
+    counts: Arc<watch::Sender<ListCounts>>,
+    folder: FileId,
+}
+
+impl RunningList {
+    fn start(counts: &Arc<watch::Sender<ListCounts>>, folder: &FileId) -> Self {
+        counts.send_modify(|c| {
+            c.running += 1;
+            c.max_running = c.max_running.max(c.running);
+            *c.running_in.entry(folder.clone()).or_default() += 1;
+            *c.started.entry(folder.clone()).or_default() += 1;
+        });
+        RunningList { counts: counts.clone(), folder: folder.clone() }
+    }
+
+    fn complete(self) {
+        self.counts.send_modify(|c| *c.completed.entry(self.folder.clone()).or_default() += 1);
+    }
+}
+
+impl Drop for RunningList {
+    fn drop(&mut self) {
+        self.counts.send_modify(|c| {
+            c.running -= 1;
+            *c.running_in.entry(self.folder.clone()).or_default() -= 1;
+        });
+    }
+}
+
+/// Makes `list` of one folder wait. Releasing it also removes it.
+struct ListHold {
+    released: Arc<watch::Sender<bool>>,
+    only_next: bool,
+    used: bool,
+}
+
 #[derive(Default)]
 struct WriteState {
     calls: HashMap<Method, usize>,
     failures: HashMap<Method, VecDeque<DriveError>>,
     holds: HashMap<Method, Arc<Notify>>,
+    list_failures: HashMap<FileId, DriveError>,
+    list_holds: HashMap<FileId, ListHold>,
     outcomes: HashMap<Method, Outcome>,
     contents: HashMap<FileId, Vec<u8>>,
     partial_download: Option<usize>,
@@ -58,11 +126,12 @@ struct WriteState {
 pub struct FakeWrite {
     pub drive: FakeDrive,
     state: Arc<Mutex<WriteState>>,
+    lists: Arc<watch::Sender<ListCounts>>,
 }
 
 impl FakeWrite {
     pub fn new() -> Self {
-        FakeWrite { drive: FakeDrive::new(), state: Arc::default() }
+        FakeWrite { drive: FakeDrive::new(), state: Arc::default(), lists: Arc::default() }
     }
 
     fn state(&self) -> MutexGuard<'_, WriteState> {
@@ -100,6 +169,69 @@ impl FakeWrite {
         let notify = Arc::new(Notify::new());
         self.state().holds.insert(method, notify.clone());
         notify
+    }
+
+    /// Every `list(folder)` fails with `error` until `stop_failing_lists_of`.
+    pub fn fail_lists_of(&self, folder: &FileId, error: DriveError) {
+        self.state().list_failures.insert(folder.clone(), error);
+    }
+
+    pub fn stop_failing_lists_of(&self, folder: &FileId) {
+        self.state().list_failures.remove(folder);
+    }
+
+    /// Every `list(folder)` reads the children when it starts and returns them only after
+    /// `release_lists_of`.
+    pub fn hold_lists_of(&self, folder: &FileId) {
+        self.hold(folder, false);
+    }
+
+    /// Like `hold_lists_of`, for the next `list(folder)` only.
+    pub fn hold_next_list_of(&self, folder: &FileId) {
+        self.hold(folder, true);
+    }
+
+    fn hold(&self, folder: &FileId, only_next: bool) {
+        self.state().list_holds.insert(folder.clone(), ListHold { released: Arc::default(), only_next, used: false });
+    }
+
+    /// The waiting `list(folder)` calls return now, and later calls do not wait.
+    pub fn release_lists_of(&self, folder: &FileId) {
+        if let Some(hold) = self.state().list_holds.remove(folder) {
+            hold.released.send_replace(true);
+        }
+    }
+
+    pub fn list_counts(&self) -> ListCounts {
+        self.lists.borrow().clone()
+    }
+
+    /// Returns when the `list` counts meet `condition`, so a test never depends on timing.
+    pub async fn wait_for_lists(&self, condition: impl FnMut(&ListCounts) -> bool) {
+        let mut counts = self.lists.subscribe();
+        let met = tokio::time::timeout(WAIT_LIMIT, counts.wait_for(condition)).await.is_ok();
+        assert!(met, "the list counts never met the condition: {:?}", self.list_counts());
+    }
+
+    fn list_hold(&self, folder: &FileId) -> Option<Arc<watch::Sender<bool>>> {
+        let mut s = self.state();
+        let hold = s.list_holds.get_mut(folder).filter(|h| !(h.only_next && h.used))?;
+        hold.used = true;
+        Some(hold.released.clone())
+    }
+
+    /// The per-folder controls, after the per-method ones of `enter`.
+    async fn list_when_released(&self, folder: &FileId) -> Result<Vec<Item>, DriveError> {
+        self.enter(Method::List).await?;
+        if let Some(error) = self.state().list_failures.get(folder).cloned() {
+            return Err(error);
+        }
+        let listed = self.drive.list(folder).await;
+        if let Some(released) = self.list_hold(folder) {
+            let mut released = released.subscribe();
+            let _ = released.wait_for(|released| *released).await;
+        }
+        listed
     }
 
     pub fn next_outcome(&self, method: Method, outcome: Outcome) {
@@ -174,8 +306,10 @@ impl DriveRead for FakeWrite {
     }
 
     async fn list(&self, folder: &FileId) -> Result<Vec<Item>, DriveError> {
-        self.enter(Method::List).await?;
-        self.drive.list(folder).await
+        let running = RunningList::start(&self.lists, folder);
+        let result = self.list_when_released(folder).await;
+        running.complete();
+        result
     }
 
     async fn get(&self, id: &FileId) -> Result<Item, DriveError> {
@@ -295,6 +429,7 @@ struct LoginState {
     results: VecDeque<Result<Option<DeviceToken>, DriveError>>,
     logouts: usize,
     logout_hangs: bool,
+    lists_running_at_logout: Vec<usize>,
 }
 
 /// Records every login and logout; each login returns a handle on the same `FakeWrite`.
@@ -332,6 +467,11 @@ impl FakeLogin {
     pub fn logouts(&self) -> usize {
         self.state().logouts
     }
+
+    /// For each logout, how many `list` calls were running when it was called.
+    pub fn lists_running_at_logout(&self) -> Vec<usize> {
+        self.state().lists_running_at_logout.clone()
+    }
 }
 
 #[async_trait]
@@ -353,6 +493,7 @@ impl Login<FakeWrite> for FakeLogin {
         let hangs = {
             let mut s = self.state();
             s.logouts += 1;
+            s.lists_running_at_logout.push(self.drive.list_counts().running);
             s.logout_hangs
         };
         if hangs {

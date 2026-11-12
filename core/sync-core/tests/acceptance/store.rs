@@ -251,3 +251,19 @@ fn s36_size_and_modified_time_are_part_of_the_key() {
     assert_eq!(store.load(&UploadKey { parent: FileId::new("q"), ..k.clone() }).unwrap(), None);
     assert_eq!(store.load(&k).unwrap().as_deref(), Some("t1"));
 }
+
+#[tokio::test]
+async fn is_enumerated_agrees_with_children_for_every_kind_of_folder() {
+    let env = Env::new();
+    let listed = env.fake.create_folder(&env.root(), "listed");
+    let unlisted = env.fake.create_folder(&env.root(), "unlisted");
+    env.fake.create_file(&listed, "a.txt", "a");
+    env.sync(&[&env.root(), &listed]).await;
+    let folders = [FileId::new(ROOT_CONTAINER), env.root(), listed, unlisted, FileId::new("not-in-the-store")];
+
+    let enumerated: Vec<bool> = folders.iter().map(|f| env.store.is_enumerated(f).unwrap()).collect();
+
+    assert_eq!(enumerated, [true, true, true, false, false]);
+    let has_children: Vec<bool> = folders.iter().map(|f| env.store.children(f).unwrap().is_some()).collect();
+    assert_eq!(enumerated, has_children);
+}

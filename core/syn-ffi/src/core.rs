@@ -19,6 +19,7 @@ use crate::backend::{ConnectionState, Login};
 use crate::cancel::{CancelToken, ProgressSink, Transfer};
 use crate::error::{Failure, from_sync};
 use crate::mapping::{fp_item, fp_item_versioned, is_view_root, page, page_offset};
+use crate::prefetch::{PrefetchConfig, Prefetcher, Sessions};
 use crate::{CoreError, FpChanges, FpItem, FpModify, FpPage, PollSummary, RelayChoice, SignInResult};
 
 const FILES_API: &str = "SYNO.SynologyDrive.Files";
@@ -34,6 +35,12 @@ impl<D> ClientSlot<D> {
 
     fn replace(&self, client: Option<Arc<D>>) -> Option<Arc<D>> {
         std::mem::replace(&mut *self.0.write().unwrap_or_else(|p| p.into_inner()), client)
+    }
+}
+
+impl<D: Send + Sync> Sessions<D> for ClientSlot<D> {
+    fn current(&self) -> Option<Arc<D>> {
+        self.get()
     }
 }
 
@@ -69,12 +76,14 @@ pub(crate) struct CoreParts<D> {
     pub credentials: Option<Credentials>,
     pub login: Arc<dyn Login<D>>,
     pub connection: Arc<dyn ConnectionState>,
+    pub prefetch: PrefetchConfig,
 }
 
 pub(crate) struct Core<D> {
     store: SyncStore,
     poller: Poller<CurrentClient<D>>,
     slot: Arc<ClientSlot<D>>,
+    prefetcher: Prefetcher<D>,
     credentials: Mutex<Option<Credentials>>,
     login_lock: tokio::sync::Mutex<()>,
     login: Arc<dyn Login<D>>,
@@ -108,6 +117,7 @@ impl<D: DriveWrite + 'static> Core<D> {
         Ok(Core {
             store,
             poller: Poller::new(poller_store, CurrentClient(slot.clone())),
+            prefetcher: Prefetcher::new(parts.prefetch, slot.clone()),
             slot,
             credentials: Mutex::new(parts.credentials),
             login_lock: tokio::sync::Mutex::new(()),
@@ -131,15 +141,21 @@ impl<D: DriveWrite + 'static> Core<D> {
 
     pub(crate) async fn enumerate(&self, folder: &str, page_token: Option<&[u8]>) -> Result<FpPage, CoreError> {
         let offset = page_offset(page_token)?;
+        let first_page = page_token.is_none();
         let folder = FileId::new(folder);
         if let Some(children) = self.store.children(&folder).map_err(store_error)? {
+            self.prefetch_below(&children, first_page);
             return Ok(page(&children, offset, self.page_size));
         }
         let folder_ref = &folder;
-        let mut listed = self.with_client(|c| async move { Ok(c.list(folder_ref).await?) }).await?;
+        let mut listed = match self.prefetched(&folder)? {
+            Some(listed) => listed,
+            None => self.with_client(|c| async move { Ok(c.list(folder_ref).await?) }).await?,
+        };
         match self.store.record_enumeration(&folder, &listed) {
             Ok(()) => {
                 let children = self.store.children(&folder).map_err(store_error)?.unwrap_or_default();
+                self.prefetch_below(&children, first_page);
                 Ok(page(&children, offset, self.page_size))
             }
             Err(SyncError::UnknownFolder(_)) => {
@@ -147,6 +163,20 @@ impl<D: DriveWrite + 'static> Core<D> {
                 Ok(page(&listed, offset, usize::MAX))
             }
             Err(e) => Err(store_error(e)),
+        }
+    }
+
+    /// What a background `list` of `folder` kept, when the store still has the `change_id` it had then.
+    fn prefetched(&self, folder: &FileId) -> Result<Option<Vec<Item>>, CoreError> {
+        let stored = self.store.item(folder).map_err(store_error)?;
+        Ok(self.prefetcher.take(folder, stored.map(|(item, _)| item.change_id)))
+    }
+
+    /// Only the first page of a folder the store has listed starts the next level.
+    fn prefetch_below(&self, children: &[Item], first_page: bool) {
+        if first_page {
+            // A folder the store cannot answer for counts as listed: prefetch must not fail the caller.
+            self.prefetcher.schedule(children, |folder| self.store.is_enumerated(folder).unwrap_or(true));
         }
     }
 
@@ -258,6 +288,7 @@ impl<D: DriveWrite + 'static> Core<D> {
                 }
             })
             .await?;
+        self.prefetcher.clear();
         self.store.apply_local_mutation(LocalMutation::Upserted(created.clone())).map_err(store_error)?;
         if is_folder && self.store.item(&created.file_id).map_err(store_error)?.is_some() {
             self.store.record_enumeration(&created.file_id, &[]).map_err(store_error)?;
@@ -316,6 +347,7 @@ impl<D: DriveWrite + 'static> Core<D> {
                 self.with_client(|c| async move { Ok(c.get(id_ref).await?) }).await
             })
             .await?;
+        self.prefetcher.clear();
         self.store.apply_local_mutation(LocalMutation::Upserted(item.clone())).map_err(store_error)?;
         Ok(fp_item(&item))
     }
@@ -337,6 +369,7 @@ impl<D: DriveWrite + 'static> Core<D> {
         if let Some(TaskOutcome::Failed { errors }) = outcome {
             return Err(api_error(&errors));
         }
+        self.prefetcher.clear();
         self.store.apply_local_mutation(LocalMutation::Deleted(id)).map_err(store_error)
     }
 
@@ -399,13 +432,25 @@ impl<D: DriveWrite + 'static> Core<D> {
         self.connection.network_changed();
     }
 
-    /// Logs out the session, waiting at most 2 seconds.
+    /// Ends the background lists, then logs out the session; both together wait at most 2 seconds.
+    /// A list that still ran after the logout would make `syno-drive` log in again.
     pub(crate) async fn shutdown(&self) {
-        if let Some(client) = self.slot.replace(None)
-            && tokio::time::timeout(LOGOUT_LIMIT, self.login.logout(client)).await.is_err()
-        {
-            tracing::info!("logout did not finish within 2 seconds; the session expires on the NAS");
+        let session = self.slot.replace(None);
+        let stop = async {
+            self.prefetcher.stop().await;
+            if let Some(client) = session {
+                self.login.logout(client).await;
+            }
+        };
+        if tokio::time::timeout(LOGOUT_LIMIT, stop).await.is_err() {
+            tracing::info!("shutdown did not finish within 2 seconds; the session expires on the NAS");
         }
+    }
+
+    /// Returns when no background list is scheduled or running.
+    #[cfg(test)]
+    pub(crate) async fn prefetch_idle(&self) {
+        self.prefetcher.idle().await;
     }
 
     fn credentials(&self) -> Result<Credentials, CoreError> {
