@@ -277,8 +277,7 @@ impl<D: DriveWrite + 'static> Core<D> {
                 }
             })
             .await?;
-        self.prefetcher.clear();
-        self.store.apply_local_mutation(LocalMutation::Upserted(created.clone())).map_err(from_store)?;
+        self.record_local(LocalMutation::Upserted(created.clone()))?;
         if is_folder && self.store.item(&created.file_id).map_err(from_store)?.is_some() {
             self.store.record_enumeration(&created.file_id, &[]).map_err(from_store)?;
         }
@@ -336,8 +335,7 @@ impl<D: DriveWrite + 'static> Core<D> {
                 self.with_client(|c| async move { Ok(c.get(id_ref).await?) }).await
             })
             .await?;
-        self.prefetcher.clear();
-        self.store.apply_local_mutation(LocalMutation::Upserted(item.clone())).map_err(from_store)?;
+        self.record_local(LocalMutation::Upserted(item.clone()))?;
         Ok(fp_item(&item))
     }
 
@@ -358,8 +356,13 @@ impl<D: DriveWrite + 'static> Core<D> {
         if let Some(TaskOutcome::Failed { errors }) = outcome {
             return Err(from_task_errors(&errors));
         }
+        self.record_local(LocalMutation::Deleted(id))
+    }
+
+    /// A change made here drops every prefetched result before the store records it.
+    fn record_local(&self, mutation: LocalMutation) -> Result<(), CoreError> {
         self.prefetcher.clear();
-        self.store.apply_local_mutation(LocalMutation::Deleted(id)).map_err(from_store)
+        self.store.apply_local_mutation(mutation).map_err(from_store)
     }
 
     /// The domain root holds only the views, and a view root cannot be renamed, moved or deleted.
