@@ -26,10 +26,6 @@ struct HostDependencies {
     let traffic: TrafficCounting
 }
 
-enum CertificateAction: Equatable {
-    case trust, retry, cancel, signOut
-}
-
 /// The HostApp state machine (spec 2611.0007, Data Flow). Views only read it and call its methods.
 @MainActor
 final class HostController: ObservableObject {
@@ -49,11 +45,6 @@ final class HostController: ObservableObject {
     private(set) var lastRegisterReport: RegisterReport?
     private(set) var lastRemoveFailure: DomainRegistrar.RemoveFailure?
     private(set) var lastFailure: Error?
-
-    private enum PromptOrigin {
-        case signIn(SignInDraft)
-        case running
-    }
 
     private let deps: HostDependencies
     private let mode: HostMode
@@ -241,17 +232,13 @@ final class HostController: ObservableObject {
                 otpAttempt = (draft, candidate)
                 needsOtp = true
                 setState(signInOrigin)
-            case .CertificateUntrusted(let sha256):
-                prompt = .signIn(draft)
-                setState(.needsCertificateTrust(expected: nil, actual: sha256))
-            case .CertificateChanged(let expected, let actual):
-                prompt = .signIn(draft)
-                setState(.needsCertificateTrust(expected: expected, actual: actual))
-            case .RelayConsentRequired:
-                prompt = .signIn(draft)
-                setState(.needsRelayConsent)
             default:
-                failSignIn(error)
+                if let asked = HostState.prompt(for: error) {
+                    prompt = .signIn(draft)
+                    setState(asked)
+                } else {
+                    failSignIn(error)
+                }
             }
         } catch {
             failSignIn(error)
@@ -326,22 +313,12 @@ final class HostController: ObservableObject {
 
     var certificateActions: [CertificateAction] {
         guard case .needsCertificateTrust = state else { return [] }
-        switch prompt {
-        case .signIn(let draft):
-            return [draft.target.isQuickConnect ? .retry : .trust, .cancel]
-        case .running:
-            let quickConnect = deps.accounts.loadConfig()?.target.isQuickConnect ?? false
-            return [quickConnect ? .retry : .trust, .signOut]
-        }
+        return prompt.certificateActions(storedIsQuickConnect: deps.accounts.loadConfig()?.target.isQuickConnect ?? false)
     }
 
     /// The address shown with the fingerprint.
     var certificateTargetDescription: String {
-        let target: ConnectTarget? = switch prompt {
-        case .signIn(let draft): draft.target
-        case .running: deps.accounts.loadConfig()?.target
-        }
-        switch target {
+        switch prompt.target(stored: deps.accounts.loadConfig()?.target) {
         case .direct(let host, let port, _): return "\(host):\(port)"
         case .quickConnect(let id): return id
         case nil: return ""
@@ -437,14 +414,7 @@ final class HostController: ObservableObject {
 
     private func ask(about attention: PendingAttention) {
         prompt = .running
-        switch attention {
-        case .relayConsent:
-            setState(.needsRelayConsent)
-        case .certificateUntrusted(let sha256):
-            setState(.needsCertificateTrust(expected: nil, actual: sha256))
-        case .certificateChanged(let expected, let actual):
-            setState(.needsCertificateTrust(expected: expected, actual: actual))
-        }
+        setState(HostState(attention))
     }
 
     // MARK: Domain registration
@@ -596,17 +566,13 @@ final class HostController: ObservableObject {
             setState(.error(.unreachable))
         case .NotAuthenticated, .OtpRequired, .OtpInvalid:
             setState(.needsSignIn)
-        case .RelayConsentRequired:
-            prompt = .running
-            setState(.needsRelayConsent)
-        case .CertificateUntrusted(let sha256):
-            prompt = .running
-            setState(.needsCertificateTrust(expected: nil, actual: sha256))
-        case .CertificateChanged(let expected, let actual):
-            prompt = .running
-            setState(.needsCertificateTrust(expected: expected, actual: actual))
         default:
-            deps.log.warn("poll failed: \(variantName(core))")
+            if let asked = HostState.prompt(for: core) {
+                prompt = .running
+                setState(asked)
+            } else {
+                deps.log.warn("poll failed: \(variantName(core))")
+            }
         }
     }
 
