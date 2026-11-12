@@ -16,6 +16,31 @@ pub(super) enum Mode {
     Reconcile,
 }
 
+impl Mode {
+    pub fn follows_change_ids(self) -> bool {
+        self == Mode::Poll
+    }
+
+    pub fn skips_inconsistent_listing(self) -> bool {
+        self == Mode::Reconcile
+    }
+
+    pub fn reports_discrepancies(self) -> bool {
+        self == Mode::Reconcile
+    }
+
+    pub fn writes_poll_state(self) -> bool {
+        self == Mode::Poll
+    }
+
+    fn stored_item(self, row: &Row, remote: &Item) -> Item {
+        match self {
+            Mode::Poll => remote.clone(),
+            Mode::Reconcile => Item { change_id: row.item.change_id, ..remote.clone() },
+        }
+    }
+}
+
 /// Store state read during the walk; the write is skipped when any of it changed since.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Guard {
@@ -236,7 +261,7 @@ impl<D: DriveRead> Walker<'_, D> {
 
     async fn list_folder(&self, walk: &mut Walk, folder: FileId, before: u64) -> Result<(), SyncError> {
         let listing = consistent_list(self.api, &folder, before).await?;
-        if walk.mode == Mode::Reconcile && !listing.consistent {
+        if walk.mode.skips_inconsistent_listing() && !listing.consistent {
             return Ok(());
         }
         let (folder_row, stored_children) =
@@ -307,7 +332,7 @@ impl Walk {
             return;
         };
         let change_id_changed = row.item.change_id != remote.change_id;
-        if self.mode == Mode::Poll
+        if self.mode.follows_change_ids()
             && remote.kind == ItemKind::Folder
             && row.enumerated
             && change_id_changed
@@ -316,12 +341,9 @@ impl Walk {
             self.queue.push_back((remote.file_id.clone(), remote.change_id));
         }
         if !same_visible(&row.item, remote) {
-            let item = match self.mode {
-                Mode::Poll => remote.clone(),
-                Mode::Reconcile => Item { change_id: row.item.change_id, ..remote.clone() },
-            };
+            let item = self.mode.stored_item(&row, remote);
             self.pass.upserts.push(Upsert { item, origin: Some(folder.clone()), stored: Some(row) });
-        } else if self.mode == Mode::Poll && change_id_changed {
+        } else if self.mode.follows_change_ids() && change_id_changed {
             self.pass.touches.push((remote.file_id.clone(), remote.change_id));
         }
     }

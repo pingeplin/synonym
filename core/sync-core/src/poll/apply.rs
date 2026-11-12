@@ -78,7 +78,7 @@ pub(super) fn apply(
         }
         for pass in &plan.written {
             write_deletes(tx, pass, &plan, mode, &mut out)?;
-            if mode == Mode::Poll {
+            if mode.writes_poll_state() {
                 write_poll_state(tx, pass, &plan, &mut out)?;
             }
         }
@@ -108,7 +108,7 @@ fn write_upserts(
         db::upsert(tx, &upsert.item, &pass.view)?;
         db::append_journal(tx, id, JournalKind::Upsert)?;
         out.journal_added += 1;
-        if mode == Mode::Reconcile
+        if mode.reports_discrepancies()
             && let Some(folder) = &upsert.origin
         {
             let kind = if upsert.stored.is_some() { DiscrepancyKind::Changed } else { DiscrepancyKind::Missing };
@@ -131,7 +131,7 @@ fn write_deletes(
             db::append_journal(tx, &removed, JournalKind::Delete)?;
             out.journal_added += 1;
         }
-        if mode == Mode::Reconcile
+        if mode.reports_discrepancies()
             && let Some(folder) = &delete.origin
         {
             out.discrepancies.push(Discrepancy {
