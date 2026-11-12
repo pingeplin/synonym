@@ -83,6 +83,34 @@ impl State {
         self.cached = None;
         self.generation += 1;
     }
+
+    /// Drops the cache and the resolution in flight.
+    fn drop_resolution(&mut self) {
+        self.next_generation();
+        self.in_flight = None;
+    }
+
+    /// From the `max`-th consecutive failure on, drops the cache.
+    fn record_failure(&mut self, max: u32) {
+        self.failures += 1;
+        if self.failures >= max {
+            self.cached = None;
+        }
+    }
+
+    /// Clears the resolution `id` if it is the one in flight. Caches a success only when the
+    /// generation did not change since that resolution started.
+    fn finish(&mut self, id: u64, generation: u64, result: &Result<Endpoint, ConnectError>) {
+        if self.in_flight.as_ref().is_some_and(|f| f.id == id) {
+            self.in_flight = None;
+        }
+        if let Ok(endpoint) = result
+            && self.generation == generation
+        {
+            self.cached = Some(endpoint.clone());
+            self.failures = 0;
+        }
+    }
 }
 
 struct Inner {
@@ -99,16 +127,7 @@ impl Inner {
     }
 
     fn finish(&self, id: u64, generation: u64, result: &Result<Endpoint, ConnectError>) {
-        let mut state = self.state();
-        if state.in_flight.as_ref().is_some_and(|f| f.id == id) {
-            state.in_flight = None;
-        }
-        if let Ok(endpoint) = result
-            && state.generation == generation
-        {
-            state.cached = Some(endpoint.clone());
-            state.failures = 0;
-        }
+        self.state().finish(id, generation, result);
     }
 }
 
@@ -145,10 +164,7 @@ impl Connector {
             if let Some(endpoint) = &state.cached {
                 return Ok(endpoint.clone());
             }
-            match &state.in_flight {
-                Some(f) => (f.result.clone(), f.relay.clone()),
-                None => (self.start(&mut state), state.relay.clone()),
-            }
+            self.join_or_start(&mut state)
         };
         let result = resolution.await;
         if result.is_err()
@@ -167,10 +183,7 @@ impl Connector {
     pub fn report_failure(&self) {
         {
             let mut state = self.inner.state();
-            state.failures += 1;
-            if state.failures >= self.inner.max_failures {
-                state.cached = None;
-            }
+            state.record_failure(self.inner.max_failures);
         }
         if let Some(relay) = self.current_relay() {
             self.check_relay(&relay);
@@ -189,8 +202,7 @@ impl Connector {
     pub fn set_relay_policy(&self, policy: RelayPolicy) {
         let mut state = self.inner.state();
         state.relay_policy = policy;
-        state.next_generation();
-        state.in_flight = None;
+        state.drop_resolution();
     }
 
     /// The `host:port` of every address this connector may connect to. `Direct`: the target,
@@ -207,12 +219,9 @@ impl Connector {
             return targets;
         }
         self.observe_relay();
-        let resolution = {
+        let (resolution, _) = {
             let mut state = self.inner.state();
-            match &state.in_flight {
-                Some(f) => f.result.clone(),
-                None => self.start(&mut state),
-            }
+            self.join_or_start(&mut state)
         };
         let recorded = futures_util::future::select(Box::pin(known.wait_for(Option::is_some)), resolution);
         let _ = tokio::time::timeout(RELAY_TARGETS_WAIT, recorded).await;
@@ -272,9 +281,16 @@ impl Connector {
     }
 
     fn forget(&self, state: &mut State) {
-        state.next_generation();
-        state.in_flight = None;
+        state.drop_resolution();
         self.clients.clear();
+    }
+
+    /// The resolution in flight and the relay it uses; without one, starts one.
+    fn join_or_start(&self, state: &mut State) -> (Resolution, Option<RelayEndpoint>) {
+        match &state.in_flight {
+            Some(f) => (f.result.clone(), f.relay.clone()),
+            None => (self.start(state), state.relay.clone()),
+        }
     }
 
     fn start(&self, state: &mut State) -> Resolution {
