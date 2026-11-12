@@ -61,7 +61,7 @@ impl DriveClient {
         let item = item.as_str();
         let sent = self
             .session
-            .send(FILES_DOWNLOAD, Channel::Transfer, OnExpiry::Resend, |channels, tokens| async move {
+            .send(FILES_DOWNLOAD, Channel::Transfer, OnExpiry::Relogin, |channels, tokens| async move {
                 let target = target(&channels, Channel::Transfer, path, &tokens);
                 raw::download(target, item, FILES_DOWNLOAD.version, from).await
             })

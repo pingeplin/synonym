@@ -212,17 +212,17 @@ impl DriveClient {
         let request =
             SliceRequest { target_path: &a.target, tmp_id: &a.tmp_id, modified_time: a.req.modified_time, chunk_end };
         let request = &request;
+        let on_expiry = if a.reauthenticated { OnExpiry::Fail } else { OnExpiry::Relogin };
         match data {
             Some((body, length)) => {
                 self.session
-                    .send_once(FILES_UPLOAD, Channel::Transfer, !a.reauthenticated, |channels, tokens| async move {
+                    .send_once(FILES_UPLOAD, Channel::Transfer, on_expiry, |channels, tokens| async move {
                         let target = target(&channels, Channel::Transfer, path, &tokens);
                         raw::slice_upload(target, FILES_UPLOAD.version, request, body, length).await
                     })
                     .await
             }
             None => {
-                let on_expiry = if a.reauthenticated { OnExpiry::Fail } else { OnExpiry::Resend };
                 self.session
                     .send(FILES_UPLOAD, Channel::Transfer, on_expiry, |channels, tokens| async move {
                         let target = target(&channels, Channel::Transfer, path, &tokens);

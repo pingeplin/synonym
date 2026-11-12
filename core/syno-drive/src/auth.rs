@@ -32,8 +32,8 @@ pub(crate) fn target<'a>(channels: &'a Channels, channel: Channel, path: &'a str
 /// What to do when a session-expired code is answered.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OnExpiry {
-    /// Log in again once and resend once.
-    Resend,
+    /// Log in again once. `send` then resends once; `send_once` never resends.
+    Relogin,
     /// Return the original error; the caller already used its one re-login.
     Fail,
 }
@@ -102,7 +102,7 @@ impl Session {
     /// A control request (`raw::call`) with session handling.
     pub(crate) async fn control(&self, endpoint: Endpoint, params: &[(&str, String)]) -> Result<Value, DriveError> {
         let path = self.paths.path(endpoint);
-        self.send(endpoint, Channel::Control, OnExpiry::Resend, |channels, tokens| async move {
+        self.send(endpoint, Channel::Control, OnExpiry::Relogin, |channels, tokens| async move {
             let target = target(&channels, Channel::Control, path, &tokens);
             raw::call(target, endpoint.api, endpoint.method, endpoint.version, params).await
         })
@@ -136,12 +136,12 @@ impl Session {
 
     /// Runs `op` exactly once, for a request that must never be resent (upload data: the NAS
     /// appends blindly, so the caller queries again instead). On a session-expired code it logs in
-    /// again once when `relogin` is set, then returns the original error (`still_expired`).
+    /// again once unless `on_expiry` is `Fail`, then returns the original error (`still_expired`).
     pub(crate) async fn send_once<T, F, Fut>(
         &self,
         endpoint: Endpoint,
         channel: Channel,
-        relogin: bool,
+        on_expiry: OnExpiry,
         op: F,
     ) -> Result<T, DriveError>
     where
@@ -152,7 +152,7 @@ impl Session {
             Ok(value) => return Ok(value),
             Err(expired) => expired,
         };
-        if relogin {
+        if on_expiry == OnExpiry::Relogin {
             self.relogin(expired.generation).await?;
         }
         Err(still_expired(endpoint, expired.code))
