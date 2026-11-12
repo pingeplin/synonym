@@ -19,21 +19,15 @@ use crate::error::{UPLOAD_LOCKED, is_session_expired, local_io, unexpected};
 use crate::files::{self, child_path};
 use crate::raw::{self, SliceRequest, Target};
 
+mod stats;
+pub(crate) use stats::UploadStatsBook;
+
 const READ_BUFFER: usize = 64 * 1024;
 
 #[derive(Deserialize)]
 struct SliceState {
     tmp_newly_created: bool,
     uploaded_size: u64,
-}
-
-/// What this `DriveClient` measured for one upload.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct UploadStats {
-    /// Bytes per second of the last completed data request.
-    speed: Option<f64>,
-    /// `uploaded_size` of the last answer, for `tmp_id`.
-    confirmed: Option<(String, u64)>,
 }
 
 struct Attempt<'a> {
@@ -70,6 +64,10 @@ fn is_expiry(e: &DriveError) -> bool {
         DriveError::Api { code, .. } => is_session_expired(FILES_UPLOAD, *code),
         _ => false,
     }
+}
+
+fn lock_delay(backoff: &[Duration], queries: usize, remaining: Duration) -> Duration {
+    backoff.get(queries).or(backoff.last()).copied().unwrap_or(remaining).min(remaining)
 }
 
 fn journal_error(e: DriveError) -> DriveError {
@@ -111,7 +109,7 @@ impl DriveClient {
         loop {
             if let Step::Finished(item) = self.upload_step(&mut attempt, journal, progress).await? {
                 journal.remove(&attempt.key).map_err(journal_error)?;
-                self.uploads.lock().expect("upload stats lock").remove(&attempt.key);
+                self.uploads.forget(&attempt.key);
                 progress.update(size, size);
                 return Ok(item);
             }
@@ -130,7 +128,7 @@ impl DriveClient {
             other => other?,
         };
         a.lock = None;
-        self.remember_confirmed(&a.key, &a.tmp_id, state.uploaded_size);
+        self.uploads.confirm(&a.key, &a.tmp_id, state.uploaded_size);
 
         if state.tmp_newly_created
             && state.uploaded_size == 0
@@ -156,12 +154,12 @@ impl DriveClient {
         a.sent_data = true;
         match sent {
             Ok(value) => {
-                self.remember_speed(&a.key, length, self.clock.now().duration_since(started));
+                self.uploads.record_speed(&a.key, length, self.clock.now().duration_since(started));
                 if chunk_end {
                     return files::decode_item(FILES_UPLOAD, value).map(Step::Finished);
                 }
                 let state: SliceState = serde_json::from_value(value).map_err(|e| unexpected(FILES_UPLOAD, e))?;
-                self.remember_confirmed(&a.key, &a.tmp_id, state.uploaded_size);
+                self.uploads.confirm(&a.key, &a.tmp_id, state.uploaded_size);
             }
             Err(DriveError::Api { code: UPLOAD_LOCKED, .. }) => return self.on_locked(a, journal, progress).await,
             Err(e) if !a.reauthenticated && is_expiry(&e) => a.reauthenticated = true,
@@ -246,7 +244,7 @@ impl DriveClient {
         let lock = a.lock.get_or_insert(LockWait { since: now, queries: 0 });
         let waited = now.duration_since(lock.since);
         let remaining = self.cfg.lock_max_wait.saturating_sub(waited);
-        if self.cfg.restart_on_lock && self.resend_is_faster(&a.key, &a.tmp_id, remaining) {
+        if self.cfg.restart_on_lock && self.uploads.resend_is_faster(&a.key, &a.tmp_id, remaining) {
             tracing::debug!("temporary file locked; re-sending is faster than waiting");
             self.restart(a, journal)?;
             return Ok(Step::Continue);
@@ -255,17 +253,10 @@ impl DriveClient {
             return Err(DriveError::UploadLocked);
         }
         let backoff = &self.cfg.lock_backoff;
-        let delay = backoff.get(lock.queries).or(backoff.last()).copied().unwrap_or(remaining).min(remaining);
+        let delay = lock_delay(backoff, lock.queries, remaining);
         lock.queries += 1;
         self.clock.sleep(delay).await;
         Ok(Step::Continue)
-    }
-
-    fn resend_is_faster(&self, key: &UploadKey, tmp_id: &str, remaining: Duration) -> bool {
-        let stats = self.uploads.lock().expect("upload stats lock");
-        let Some(stats) = stats.get(key) else { return false };
-        let (Some(speed), Some((confirmed_tmp, confirmed))) = (stats.speed, &stats.confirmed) else { return false };
-        confirmed_tmp == tmp_id && (*confirmed as f64 / speed) < remaining.as_secs_f64()
     }
 
     /// The last response may have been lost after the NAS finished the file (large-upload.md §1 step 5).
@@ -290,19 +281,6 @@ impl DriveClient {
         a.sent_data = false;
         a.lock = None;
         Ok(())
-    }
-
-    fn remember_confirmed(&self, key: &UploadKey, tmp_id: &str, size: u64) {
-        let mut stats = self.uploads.lock().expect("upload stats lock");
-        stats.entry(key.clone()).or_default().confirmed = Some((tmp_id.to_owned(), size));
-    }
-
-    fn remember_speed(&self, key: &UploadKey, bytes: u64, elapsed: Duration) {
-        if bytes == 0 || elapsed.is_zero() {
-            return;
-        }
-        let mut stats = self.uploads.lock().expect("upload stats lock");
-        stats.entry(key.clone()).or_default().speed = Some(bytes as f64 / elapsed.as_secs_f64());
     }
 }
 

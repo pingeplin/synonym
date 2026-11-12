@@ -1,10 +1,9 @@
-use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use drive_model::{
-    DriveError, DriveRead, DriveWrite, FileId, Item, Progress, TaskOutcome, UploadJournal, UploadKey, UploadRequest,
+    DriveError, DriveRead, DriveWrite, FileId, Item, Progress, TaskOutcome, UploadJournal, UploadRequest,
     View,
 };
 
@@ -12,18 +11,18 @@ use crate::auth::Session;
 use crate::clock::Clock;
 use crate::config::DriveConfig;
 use crate::files::{self, id_path};
-use crate::upload::UploadStats;
+use crate::upload::UploadStatsBook;
 
 pub struct DriveClient {
     pub(crate) session: Session,
     pub(crate) cfg: DriveConfig,
     pub(crate) clock: Arc<dyn Clock>,
-    pub(crate) uploads: Mutex<HashMap<UploadKey, UploadStats>>,
+    pub(crate) uploads: UploadStatsBook,
 }
 
 impl DriveClient {
     pub fn new(session: Session, cfg: DriveConfig, clock: Arc<dyn Clock>) -> Self {
-        Self { session, cfg, clock, uploads: Mutex::new(HashMap::new()) }
+        Self { session, cfg, clock, uploads: UploadStatsBook::default() }
     }
 
     pub async fn logout(self) -> Result<(), DriveError> {
