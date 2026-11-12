@@ -3,6 +3,7 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use crate::SyncError;
 
 pub(crate) const SCHEMA_VERSION: u32 = 1;
+pub(super) const STORE_ID_KEY: &str = "store_id";
 
 const CREATE_V1: &str = "
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -68,7 +69,7 @@ pub(crate) fn create_or_migrate(conn: &mut Connection) -> Result<(), SyncError> 
     if found == 0 {
         tx.execute_batch(CREATE_V1)?;
         let store_id: u64 = rand::random();
-        tx.execute("INSERT INTO meta(key, value) VALUES ('store_id', ?1)", [store_id.to_string()])?;
+        tx.execute("INSERT INTO meta(key, value) VALUES (?1, ?2)", [STORE_ID_KEY, &store_id.to_string()])?;
     } else {
         for sql in &MIGRATIONS[found as usize - 1..] {
             tx.execute_batch(sql)?;
