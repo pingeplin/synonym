@@ -49,7 +49,7 @@ final class HostController: ObservableObject {
     private let deps: HostDependencies
     private let mode: HostMode
     private let records: AccountRecords
-    private let registrar: DomainRegistrar
+    private let domainOps: DomainOperations
     private let scheduler: PollScheduler
     private let meter: TrafficMeter
     private var core: CoreFacade?
@@ -58,7 +58,6 @@ final class HostController: ObservableObject {
     private var registrationTask: Task<Void, Never>?
     private var enableWatch: Task<Void, Never>?
     private var listeners: [Task<Void, Never>] = []
-    private var domainTail: Task<Void, Never>?
     private var epoch = 0
     private var lastNetwork: Bool?
     private var prompt: PromptOrigin = .running
@@ -70,7 +69,7 @@ final class HostController: ObservableObject {
         self.deps = deps
         self.mode = mode
         records = AccountRecords(accounts: deps.accounts, log: deps.log)
-        registrar = DomainRegistrar(domains: deps.domains, probe: deps.probe, sleeper: deps.sleeper, log: deps.log)
+        domainOps = DomainOperations(domains: deps.domains, probe: deps.probe, sleeper: deps.sleeper, log: deps.log)
         let config = deps.accounts.loadConfig()
         scheduler = PollScheduler(sleeper: deps.sleeper, interval: config?.pollIntervalSeconds ?? PollScheduler.defaultInterval)
         meter = TrafficMeter(traffic: deps.traffic, sleeper: deps.sleeper)
@@ -97,7 +96,7 @@ final class HostController: ObservableObject {
         return Task {
             await startRelay()
             await resumeStoredAccount()
-            await removeSpikeDomain()
+            await domainOps.removeSpikeIfListed()
         }
     }
 
@@ -148,18 +147,6 @@ final class HostController: ObservableObject {
             lastFailure = error
             deps.log.warn("cannot create core: \(reasonName(error))")
             return false
-        }
-    }
-
-    private func removeSpikeDomain() async {
-        guard let ids = try? await deps.domains.domainIDs(), ids.contains(Identifiers.spikeDomainID) else {
-            return
-        }
-        let outcome = await serialized { [registrar] in
-            await registrar.remove(Identifiers.spikeDomainID, displayName: Identifiers.spikeDomainDisplayName)
-        }
-        if case .failed = outcome {
-            deps.log.warn("the old spike domain was not removed")
         }
     }
 
@@ -362,7 +349,7 @@ final class HostController: ObservableObject {
             saveRelayChoice(choice)
             deps.accounts.clearPendingAttention()
             if allow {
-                await signalWorkingSet()
+                await domainOps.signalWorkingSet()
             }
             setState(.running(lastSync: lastSync))
             await scheduler.pollNow()?.value
@@ -418,17 +405,13 @@ final class HostController: ObservableObject {
     }
 
     private func runRegistration(resume: Bool) async {
-        let outcome = await serialized { [registrar] in
-            resume
-                ? await registrar.resumeAfterEnable(Identifiers.domainID)
-                : await registrar.register(Identifiers.domainID, displayName: Identifiers.domainDisplayName)
-        }
+        let outcome = await domainOps.register(resume: resume)
         guard state == .registering else { return }
         switch outcome {
         case .ready(let report):
             lastRegisterReport = report
             setState(.running(lastSync: lastSync))
-            await signalWorkingSet()
+            await domainOps.signalWorkingSet()
         case .needsEnable(let report):
             lastRegisterReport = report
             setState(.needsEnable)
@@ -463,17 +446,6 @@ final class HostController: ObservableObject {
             return
         }
         await registerDomain(resume: true)
-    }
-
-    /// One `fileproviderd` operation at a time (lesson 7).
-    private func serialized<T>(_ operation: @escaping @MainActor () async -> T) async -> T {
-        let previous = domainTail
-        let task = Task { @MainActor () -> T in
-            await previous?.value
-            return await operation()
-        }
-        domainTail = Task { _ = await task.value }
-        return await task.value
     }
 
     // MARK: Polling
@@ -518,14 +490,14 @@ final class HostController: ObservableObject {
         if domainReady {
             setState(.running(lastSync: lastSync))
             if summary.journalAdded > 0 {
-                await signalWorkingSet()
+                await domainOps.signalWorkingSet()
             }
         }
         do {
             if let found = try await core.reconcileIfDue(), found > 0 {
                 deps.log.warn("reconcile found \(found) changes that polling missed")
                 if domainReady {
-                    await signalWorkingSet()
+                    await domainOps.signalWorkingSet()
                 }
             }
         } catch {
@@ -556,14 +528,6 @@ final class HostController: ObservableObject {
             } else {
                 deps.log.warn("poll failed: \(variantName(core))")
             }
-        }
-    }
-
-    private func signalWorkingSet() async {
-        do {
-            try await deps.domains.signalWorkingSet(Identifiers.domainID)
-        } catch {
-            deps.log.info("signalEnumerator failed: \(reasonName(error))")
         }
     }
 
@@ -606,7 +570,7 @@ final class HostController: ObservableObject {
             await core.shutdown()
         }
         core = nil
-        let outcome = await removeDomain()
+        let outcome = await domainOps.remove()
         do {
             try deps.accounts.deleteSecrets()
         } catch {
@@ -633,13 +597,7 @@ final class HostController: ObservableObject {
     func retryRemoval() async {
         guard case .error(.removeFailed) = state else { return }
         setState(.signingOut)
-        finishRemoval(await removeDomain())
-    }
-
-    private func removeDomain() async -> DomainRegistrar.RemoveOutcome {
-        await serialized { [registrar] in
-            await registrar.remove(Identifiers.domainID, displayName: Identifiers.domainDisplayName)
-        }
+        finishRemoval(await domainOps.remove())
     }
 
     private func finishRemoval(_ outcome: DomainRegistrar.RemoveOutcome) {
