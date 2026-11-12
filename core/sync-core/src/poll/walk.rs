@@ -235,7 +235,7 @@ impl<D: DriveRead> Walker<'_, D> {
     }
 
     async fn list_folder(&self, walk: &mut Walk, folder: FileId, before: u64) -> Result<(), SyncError> {
-        let listing = self.api.consistent_list(&folder, before).await?;
+        let listing = consistent_list(self.api, &folder, before).await?;
         if walk.mode == Mode::Reconcile && !listing.consistent {
             return Ok(());
         }
@@ -264,6 +264,29 @@ impl<D: DriveRead> Walker<'_, D> {
         walk.pass.guards.push(Guard::Children(folder, stored_children));
         Ok(())
     }
+}
+
+/// A folder listing and whether the folder's `change_id` stayed the same while it was listed.
+struct Listing {
+    items: Vec<Item>,
+    consistent: bool,
+}
+
+/// Lists `folder`, then reads its `change_id` again. When it differs from `before`, lists once more
+/// with the new value as `before` (at most two listings). Returns the last listing.
+async fn consistent_list<D: DriveRead>(
+    api: &Counted<'_, D>,
+    folder: &FileId,
+    mut before: u64,
+) -> Result<Listing, DriveError> {
+    let mut items = api.list(folder).await?;
+    let mut after = api.get(folder).await?.change_id;
+    if after != before {
+        before = after;
+        items = api.list(folder).await?;
+        after = api.get(folder).await?.change_id;
+    }
+    Ok(Listing { items, consistent: after == before })
 }
 
 impl Walk {
