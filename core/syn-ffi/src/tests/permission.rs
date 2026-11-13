@@ -468,20 +468,22 @@ async fn s73_another_error_of_the_resend_is_returned_without_a_second_question()
 
 #[tokio::test]
 async fn s74_the_answer_of_a_run_on_a_replaced_session_is_not_reused() {
-    let (env, t) = env_with_team(all_but(|_| ())).await;
-    env.drive.fail_next(Method::CreateFolder, files_1002("create"));
-    env.drive.fail_next(Method::CreateFolder, DriveError::SessionExpired);
-    env.drive.keep_failing(Method::CreateFolder, files_1002("create"));
-    env.drive.pass_next(Method::Get);
-    env.drive.fail_next(Method::Get, files_1002("get"));
+    for new in [New::Folder, New::File] {
+        let (env, t) = env_with_team(all_but(|_| ())).await;
+        env.drive.fail_next(new.method(), new.refusal());
+        env.drive.fail_next(new.method(), DriveError::SessionExpired);
+        env.drive.keep_failing(new.method(), new.refusal());
+        env.drive.pass_next(Method::Get);
+        env.drive.fail_next(Method::Get, files_1002("get"));
 
-    let created = create(&env, t.as_str(), New::Folder).await;
+        let created = create(&env, t.as_str(), new).await;
 
-    assert_eq!(created, Err(api(1002)));
-    let first_run = asked_then_resent(Method::CreateFolder);
-    let second_run = asked_twice(Method::CreateFolder);
-    assert_eq!(env.drive.steps(), [first_run, second_run].concat());
-    assert_eq!(env.login.logins(), 2);
+        assert_eq!(created, Err(api(1002)));
+        let first_run = asked_then_resent(new.method());
+        let second_run = asked_twice(new.method());
+        assert_eq!(env.drive.steps(), [first_run, second_run].concat());
+        assert_eq!(env.login.logins(), 2);
+    }
 }
 
 #[tokio::test]

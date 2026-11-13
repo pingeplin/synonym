@@ -161,6 +161,22 @@ async fn s61_a_witness_the_nas_does_not_know_explains_nothing() {
 }
 
 #[tokio::test]
+async fn s61_a_witness_in_the_recycle_bin_explains_nothing() {
+    let env = env().await;
+    let folder = read_only_folder(&env);
+    let witness = read_only_folder(&env);
+    env.nas.state().tree.nodes.get_mut(&witness).unwrap().removed = true;
+    let doubt = Doubt::can_write(&witness);
+    let (client, seen) = connected(&env).await;
+
+    let created = client.create_folder(&FileId::from(folder.as_str()), "dir", Some(&doubt)).await;
+
+    assert_eq!(created, Err(files_1002("create")));
+    assert_eq!(order(&env, seen), "create get login create");
+    assert_eq!(doubt.asked(), 0);
+}
+
+#[tokio::test]
 async fn s62_a_create_without_a_doubt_keeps_the_old_order() {
     let env = env().await;
     let folder = read_only_folder(&env);
