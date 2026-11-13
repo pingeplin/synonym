@@ -102,6 +102,13 @@ protocol FolderRevealing: Sendable {
     func reveal(_ folder: URL)
 }
 
+/// System notifications for the states that need the user. Both calls return at once.
+protocol UserNotifying: Sendable {
+    func post(_ notice: AttentionNotice)
+    /// Removes the delivered notification of `notice`; does nothing when there is none.
+    func withdraw(_ notice: AttentionNotice)
+}
+
 protocol LocalDataCleaning: Sendable {
     func deleteStoreFiles() throws
     func deleteSpikeKeychainItem() throws

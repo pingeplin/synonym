@@ -211,8 +211,12 @@ struct UnavailableAccounts: AccountStoring {
 }
 
 extension HostDependencies {
-    /// `relayLog` receives the relay's lines; default: os_log category `relay`.
-    static func system(relayLog: HostLogging = OSHostLogger(category: "relay")) -> HostDependencies {
+    /// `relayLog` receives the relay's lines; default: os_log category `relay`. The menu-bar app
+    /// passes the `notifier` whose clicks it handles.
+    static func system(
+        relayLog: HostLogging = OSHostLogger(category: "relay"),
+        notifier: UserNotifying = SystemNotifier(center: SystemNotificationCenter(), log: OSHostLogger())
+    ) -> HostDependencies {
         let container = Identifiers.groupContainer() ?? FileManager.default.temporaryDirectory
         let store = Identifiers.storeURL(in: container)
         let relay = RelayServer(file: Identifiers.relayURL(in: container), random: SystemRandom(), log: relayLog)
@@ -231,7 +235,8 @@ extension HostDependencies {
             localNetwork: LocalNetworkCheck(),
             relay: relay,
             traffic: relay,
-            revealer: FinderRevealer()
+            revealer: FinderRevealer(),
+            notifier: notifier
         )
     }
 }

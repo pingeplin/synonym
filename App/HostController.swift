@@ -25,6 +25,7 @@ struct HostDependencies {
     let relay: RelayHosting
     let traffic: TrafficCounting
     let revealer: FolderRevealing
+    let notifier: UserNotifying
 }
 
 /// The HostApp state machine (spec 2611.0007, Data Flow). Views only read it and call its methods.
@@ -721,14 +722,29 @@ final class HostController: ObservableObject {
     }
 
     private func setState(_ new: HostState) {
+        let old = state
         if state != new {
             state = new
         }
+        notify(from: old, to: new)
         let awaitingFirstPoll = registrationPending && new == .registering
         if mode == .interactive, new.polls || awaitingFirstPoll {
             scheduler.activate()
         } else {
             scheduler.deactivate()
+        }
+    }
+}
+
+extension HostController {
+    /// Only the menu-bar app notifies; a command-line action shows nothing.
+    private func notify(from old: HostState, to new: HostState) {
+        guard mode == .interactive else { return }
+        for step in AttentionNotice.steps(from: old, to: new, menuIsOpen: menuIsOpen) {
+            switch step {
+            case .post(let notice): deps.notifier.post(notice)
+            case .withdraw(let notice): deps.notifier.withdraw(notice)
+            }
         }
     }
 }

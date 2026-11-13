@@ -9,7 +9,9 @@ struct SynonymApp: App {
     init() {
         let navigation = SettingsNavigation()
         _navigation = StateObject(wrappedValue: navigation)
-        let controller = HostController(deps: .system())
+        let notifier = SystemNotifier(center: SystemNotificationCenter(), log: OSHostLogger())
+        notifier.onOpen { navigation.openRequests.send($0.settingsTab) }
+        let controller = HostController(deps: .system(notifier: notifier))
         controller.start()
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { controller.willTerminate() }

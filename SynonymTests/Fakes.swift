@@ -512,6 +512,19 @@ final class FakeRevealer: FolderRevealing, @unchecked Sendable {
     }
 }
 
+/// Records every `post` and `withdraw` in order.
+final class FakeNotifier: UserNotifying, @unchecked Sendable {
+    private(set) var steps: [NoticeStep] = []
+
+    func post(_ notice: AttentionNotice) {
+        steps.append(.post(notice))
+    }
+
+    func withdraw(_ notice: AttentionNotice) {
+        steps.append(.withdraw(notice))
+    }
+}
+
 final class FakeLocalNetwork: LocalNetworkChecking, @unchecked Sendable {
     var denied = false
     private(set) var checks: [String] = []
@@ -568,6 +581,7 @@ final class Harness {
     let relay: FakeRelay
     let traffic = FakeTraffic()
     let revealer = FakeRevealer()
+    let notifier = FakeNotifier()
     /// Replaces `clock` as the controller's `Sleeper`; set it before the first use of `controller`.
     var sleeper: Sleeper?
     let mode: HostMode
@@ -601,7 +615,8 @@ final class Harness {
             localNetwork: localNetwork,
             relay: relay,
             traffic: traffic,
-            revealer: revealer
+            revealer: revealer,
+            notifier: notifier
         )
     }
 
