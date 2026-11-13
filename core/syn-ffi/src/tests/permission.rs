@@ -1,6 +1,8 @@
 //! S63–S70: a `Files` 1002 on a write becomes `PermissionDenied` only when the NAS says now that
 //! the account lacks the capability (spec 2611.0006 "沒有寫入權限的判斷").
 
+use std::time::Duration;
+
 use drive_model::{Capabilities, DriveError, FileId};
 use sync_core::ROOT_CONTAINER;
 
@@ -252,6 +254,7 @@ async fn s68_a_folder_that_lost_write_permission_after_the_sync_is_permission_de
     let created = create(&env, t.as_str(), New::Folder).await;
 
     assert_eq!(created, Err(CoreError::PermissionDenied));
+    assert_eq!(env.drive.calls(Method::Get), 1);
     assert!(stored.capabilities.can_write);
     assert_eq!(stored.parent_id.as_str(), ROOT_CONTAINER);
     assert_eq!(env.store().item(&t).unwrap().unwrap().0, stored);
@@ -267,6 +270,7 @@ async fn s68_a_folder_that_gained_write_permission_after_the_sync_stays_an_api_e
     let created = create(&env, t.as_str(), New::Folder).await;
 
     assert_eq!(created, Err(api(1002)));
+    assert_eq!(env.drive.calls(Method::Get), 1);
     assert!(!stored.capabilities.can_write);
     assert_eq!(env.store().item(&t).unwrap().unwrap().0, stored);
 }
@@ -284,6 +288,7 @@ async fn s68_a_read_only_folder_outside_the_store_is_permission_denied() {
 
     assert_eq!(env.store().item(&folder).unwrap(), None);
     assert_eq!(created, Err(CoreError::PermissionDenied));
+    assert_eq!(env.drive.calls(Method::Get), 1);
 }
 
 #[tokio::test]
@@ -307,6 +312,29 @@ async fn s69_a_folder_the_nas_does_not_know_keeps_the_original_error() {
 
     assert_eq!(created, Err(api(1002)));
     assert_eq!(env.drive.calls(Method::Get), 1);
+}
+
+#[tokio::test]
+async fn s69_a_cancel_during_the_question_returns_cancelled() {
+    let (env, t) = env_with_team(no_write()).await;
+    env.drive.fail_next(Method::CreateFolder, files_1002("create"));
+    let _never_released = env.drive.hold_next(Method::Get);
+    let cancel = token();
+    let progress = sink();
+    let canceller = async {
+        while env.drive.calls(Method::Get) == 0 {
+            tokio::task::yield_now().await;
+        }
+        cancel.cancel();
+    };
+
+    let (created, ()) = tokio::time::timeout(Duration::from_secs(1), async {
+        tokio::join!(env.core.create_item(t.as_str(), "dir", true, None, 0, progress.as_ref(), &cancel), canceller)
+    })
+    .await
+    .expect("create_item returned within 1 second");
+
+    assert_eq!(created, Err(CoreError::Cancelled));
 }
 
 #[tokio::test]
