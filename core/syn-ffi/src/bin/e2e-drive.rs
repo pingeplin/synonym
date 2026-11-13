@@ -18,7 +18,7 @@ use drive_model::{
     ViewKind,
 };
 use secrecy::SecretString;
-use syn_ffi::{ConnectorTransport, connect_drive};
+use syn_ffi::ConnectorTransport;
 use syno_connect::{RelayPolicy, Target};
 use syno_drive::{Credentials, DriveClient};
 
@@ -81,7 +81,7 @@ async fn connect() -> Result<DriveClient, String> {
         password: SecretString::from(var("HM_TEST_PASSWORD")?),
         device: None,
     };
-    let (client, _) = connect_drive(transport, credentials, None).await.map_err(|e| format!("login: {e}"))?;
+    let (client, _) = DriveClient::connect(transport, credentials, None).await.map_err(|e| format!("login: {e}"))?;
     Ok(client)
 }
 

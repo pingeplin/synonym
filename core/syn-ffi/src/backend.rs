@@ -7,7 +7,7 @@ use drive_model::DriveError;
 use syno_connect::{ConnectError, RelayPolicy, Route};
 use syno_drive::{Credentials, DeviceToken};
 
-/// Logs in and out. Production: `Session::connect` + `DriveClient::new`, and `DriveClient::logout`.
+/// Logs in and out. Production: `DriveClient::connect` and `DriveClient::logout`.
 #[async_trait]
 pub(crate) trait Login<D>: Send + Sync {
     /// Returns a new `DeviceToken` when `otp` is given.

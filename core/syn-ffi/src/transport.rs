@@ -9,7 +9,7 @@ use syno_connect::{
     ConnectError, Connector, ConnectorConfig, HttpsProber, HttpsServClient, Prober, RelayPolicy, RelaySource, Route,
     ServClient, Target,
 };
-use syno_drive::{Channels, Credentials, DeviceToken, DriveClient, DriveConfig, Session, SystemClock, Transport};
+use syno_drive::{Channels, Credentials, DeviceToken, DriveClient, Transport};
 
 use crate::backend::{ConnectionState, Login};
 
@@ -157,18 +157,7 @@ impl ConnectionState for ConnectorTransport {
     }
 }
 
-/// Logs in over `transport` with the default `DriveConfig`; a new `DeviceToken` when `otp` is given.
-pub async fn connect_drive(
-    transport: Arc<ConnectorTransport>,
-    credentials: Credentials,
-    otp: Option<String>,
-) -> Result<(DriveClient, Option<DeviceToken>), DriveError> {
-    let transport: Arc<dyn Transport> = transport;
-    let (session, device) = Session::connect(transport, credentials, otp).await?;
-    Ok((DriveClient::new(session, DriveConfig::default(), Arc::new(SystemClock)), device))
-}
-
-/// `Session::connect` + `DriveClient` over a `ConnectorTransport`.
+/// `DriveClient::connect` over a `ConnectorTransport`.
 pub struct SessionLogin {
     pub transport: Arc<ConnectorTransport>,
 }
@@ -180,7 +169,7 @@ impl Login<DriveClient> for SessionLogin {
         credentials: &Credentials,
         otp: Option<String>,
     ) -> Result<(DriveClient, Option<DeviceToken>), DriveError> {
-        connect_drive(self.transport.clone(), credentials.clone(), otp).await
+        DriveClient::connect(self.transport.clone(), credentials.clone(), otp).await
     }
 
     /// `DriveClient::logout` needs the only handle, so this waits until calls that still hold the

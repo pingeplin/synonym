@@ -7,9 +7,11 @@ use drive_model::{
 };
 
 use crate::auth::Session;
-use crate::clock::Clock;
+use crate::clock::{Clock, SystemClock};
 use crate::config::DriveConfig;
 use crate::files::{self, id_path};
+use crate::login::{Credentials, DeviceToken};
+use crate::transport::Transport;
 use crate::upload::UploadStatsBook;
 
 pub struct DriveClient {
@@ -22,6 +24,16 @@ pub struct DriveClient {
 impl DriveClient {
     pub fn new(session: Session, cfg: DriveConfig, clock: Arc<dyn Clock>) -> Self {
         Self { session, cfg, clock, uploads: UploadStatsBook::default() }
+    }
+
+    /// Logs in over `transport` with the default `DriveConfig`; a new `DeviceToken` when `otp` is given.
+    pub async fn connect(
+        transport: Arc<dyn Transport>,
+        credentials: Credentials,
+        otp: Option<String>,
+    ) -> Result<(Self, Option<DeviceToken>), DriveError> {
+        let (session, device) = Session::connect(transport, credentials, otp).await?;
+        Ok((Self::new(session, DriveConfig::default(), Arc::new(SystemClock)), device))
     }
 
     pub async fn logout(self) -> Result<(), DriveError> {
