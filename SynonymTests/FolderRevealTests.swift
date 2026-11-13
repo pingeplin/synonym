@@ -47,7 +47,7 @@ final class FolderRevealTests: XCTestCase {
     }
 
     func testH51OnlyARunningExtensionCanRevealTheFolder() {
-        let all: [ExtensionStatus] = [.running, .needsEnable, .preparing, .failed, .signedOut]
-        XCTAssertEqual(all.map(\.canRevealFolder), [true, false, false, false, false])
+        let all: [ExtensionStatus] = [.running, .needsEnable, .preparing, .failed, .signedOut, .paused]
+        XCTAssertEqual(all.map(\.canRevealFolder), [true, false, false, false, false, true])
     }
 }

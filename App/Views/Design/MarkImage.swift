@@ -19,11 +19,15 @@ struct MarkGeometry {
         self.tilde = tilde
         tildeDash = variant == .notReady ? [0.01, 5.7] : []
 
-        var strokes = [Self.line(from: CGPoint(x: 4, y: 17), to: CGPoint(x: variant == .attention ? 12.5 : 20, y: 17))]
-        if variant == .offline {
-            strokes.append(Self.line(from: CGPoint(x: 16, y: 3.5), to: CGPoint(x: 8, y: 21.5)))
+        func bar(_ start: CGFloat, _ end: CGFloat) -> CGPath {
+            Self.line(from: CGPoint(x: start, y: 17), to: CGPoint(x: end, y: 17))
         }
-        self.strokes = strokes
+        switch variant {
+        case .connected, .notReady: strokes = [bar(4, 20)]
+        case .offline: strokes = [bar(4, 20), Self.line(from: CGPoint(x: 16, y: 3.5), to: CGPoint(x: 8, y: 21.5))]
+        case .attention: strokes = [bar(4, 12.5)]
+        case .paused: strokes = [bar(4, 10), bar(14, 20)]
+        }
         dot = variant == .attention ? CGRect(x: 15.9, y: 14.4, width: 5.2, height: 5.2) : nil
     }
 

@@ -26,6 +26,7 @@ struct HostDependencies {
     let traffic: TrafficCounting
     let revealer: FolderRevealing
     let notifier: UserNotifying
+    let activity: ActivityReading
 }
 
 /// The HostApp state machine (spec 2611.0007, Data Flow). Views only read it and call its methods.
@@ -44,6 +45,10 @@ final class HostController: ObservableObject {
     @Published private(set) var relayChoice: RelayChoice
     @Published private(set) var launchAtLogin = false
     @Published private(set) var storage: StorageUsage?
+    /// `activity.json` as it was read last; nil without a file.
+    @Published private(set) var activity: ActivitySnapshot?
+    /// What to show of `activity` at the time of the last read.
+    @Published private(set) var activityDigest = ActivityDigest.empty
 
     private(set) var lastRegisterReport: RegisterReport?
     private(set) var lastRemoveFailure: DomainRegistrar.RemoveFailure?
@@ -56,6 +61,10 @@ final class HostController: ObservableObject {
     private let scheduler: PollScheduler
     private let meter: TrafficMeter
     private let storageMonitor: StorageMonitor
+    private let activityMeter: ActivityMeter
+    private let syncPause: SyncPause
+    private let signals: ErrorSignals
+    private var pauseChanging = false
     private var core: CoreFacade?
     private var lastSync: Date?
     private var registrationPending = false
@@ -79,6 +88,9 @@ final class HostController: ObservableObject {
         scheduler = PollScheduler(sleeper: deps.sleeper, interval: config?.pollIntervalSeconds ?? PollScheduler.defaultInterval)
         meter = TrafficMeter(traffic: deps.traffic, sleeper: deps.sleeper)
         storageMonitor = StorageMonitor(sleeper: deps.sleeper, log: deps.log)
+        activityMeter = ActivityMeter(activity: deps.activity, sleeper: deps.sleeper)
+        syncPause = SyncPause(records: records, domainOps: domainOps, log: deps.log)
+        signals = ErrorSignals(domainOps: domainOps)
         pollInterval = scheduler.interval
         relayChoice = config?.relayChoice ?? .ask
         launchAtLogin = config != nil
@@ -86,6 +98,7 @@ final class HostController: ObservableObject {
         scheduler.mayRunPending = { [weak self] in self?.state.pollsOnNetworkChange ?? false }
         meter.rateChanged = { [weak self] in self?.trafficRate = $0 }
         storageMonitor.changed = { [weak self] in self?.showStorage($0) }
+        activityMeter.changed = { [weak self] in self?.showActivity($0, $1) }
         listenToSystem()
     }
 
@@ -102,6 +115,7 @@ final class HostController: ObservableObject {
         }
         return Task {
             await startRelay()
+            requestSignal(.cannotSynchronize)
             await resumeStoredAccount()
             await domainOps.removeSpikeIfListed()
         }
@@ -113,6 +127,7 @@ final class HostController: ObservableObject {
         guard mode == .interactive else { return }
         do {
             _ = try await deps.relay.start(targets: self)
+            requestSignal(.serverUnreachable)
         } catch {
             deps.log.warn("relay unavailable: \(reasonName(error))")
         }
@@ -125,6 +140,7 @@ final class HostController: ObservableObject {
 
     private func resumeStoredAccount() async {
         guard let config = deps.accounts.loadConfig() else {
+            signals.reset()
             setState(.signedOut)
             return
         }
@@ -260,8 +276,15 @@ final class HostController: ObservableObject {
         setState(signInOrigin)
     }
 
+    /// A sign-in again (`needsSignIn`) keeps the pause choice of the stored account.
     private func config(for draft: SignInDraft) -> AccountConfig {
-        AccountConfig(target: draft.target, account: draft.account, relayChoice: draft.relayChoice, pollIntervalSeconds: scheduler.interval)
+        AccountConfig(
+            target: draft.target,
+            account: draft.account,
+            relayChoice: draft.relayChoice,
+            pollIntervalSeconds: scheduler.interval,
+            syncPaused: signInOrigin == .needsSignIn && syncPause.isStored
+        )
     }
 
     private func failSignIn(_ error: Error) {
@@ -290,6 +313,9 @@ final class HostController: ObservableObject {
         otpAttempt = nil
         needsOtp = false
         replaceCore(core)
+        if signInOrigin == .needsSignIn {
+            requestSignal(.notAuthenticated)
+        }
         if signInOrigin == .signedOut, mode == .interactive {
             setLaunchAtLogin(true)
         }
@@ -435,8 +461,15 @@ final class HostController: ObservableObject {
         switch outcome {
         case .ready(let report):
             lastRegisterReport = report
-            setState(.running(lastSync: lastSync))
-            await domainOps.signalWorkingSet()
+            let paused = syncPause.isStored ? await syncPause.disconnect() : false
+            guard state == .registering else { return }
+            if paused {
+                setState(.paused)
+            } else {
+                setState(.running(lastSync: lastSync))
+                await domainOps.signalWorkingSet()
+                await sendSignals()
+            }
         case .needsEnable(let report):
             lastRegisterReport = report
             setState(.needsEnable)
@@ -513,6 +546,7 @@ final class HostController: ObservableObject {
         route = summary.route
         if mode == .interactive {
             storageMonitor.refreshIfDue(core)
+            signals.pollSucceeded(lockedIssue: activityMeter.read().hasLockedIssue)
         }
         let domainReady = !registrationPending
         if domainReady {
@@ -520,6 +554,7 @@ final class HostController: ObservableObject {
             if summary.journalAdded > 0 {
                 await domainOps.signalWorkingSet()
             }
+            await sendSignals()
         }
         do {
             if let found = try await core.reconcileIfDue(), found > 0 {
@@ -540,6 +575,7 @@ final class HostController: ObservableObject {
     private func pollFailed(_ error: Error) {
         lastFailure = error
         route = nil
+        signals.connectionLost()
         guard let core = error as? CoreError else {
             deps.log.warn("poll failed: \(reasonName(error))")
             return
@@ -570,6 +606,7 @@ final class HostController: ObservableObject {
             }
         } else if state.polls {
             epoch += 1
+            signals.connectionLost()
             setState(.offline)
         }
     }
@@ -583,6 +620,77 @@ final class HostController: ObservableObject {
         case .didBecomeActive:
             Task { await checkEnabled() }
         }
+    }
+
+    // MARK: Pause
+
+    /// The pause item of the 「⋯」 menu for the current state.
+    var pauseAction: SyncPauseAction? {
+        SyncPauseAction(state)
+    }
+
+    func togglePause() async {
+        switch pauseAction {
+        case .pause: await pauseSync()
+        case .resume: await resumeSync()
+        case nil: break
+        }
+    }
+
+    /// Stores the choice, stops polling, then disconnects the domain. A poll that still runs
+    /// is ignored. When the domain cannot be disconnected, the sync continues.
+    func pauseSync() async {
+        guard state.syncs, !pauseChanging, syncPause.store(true) else { return }
+        pauseChanging = true
+        defer { pauseChanging = false }
+        epoch += 1
+        setState(.paused)
+        guard await !syncPause.disconnect(), state == .paused else { return }
+        await continueSync()
+    }
+
+    /// Clears the choice and reconnects the domain, then polls at once. When the domain cannot
+    /// be reconnected, the sync stays paused.
+    func resumeSync() async {
+        guard state == .paused, !pauseChanging, syncPause.store(false) else { return }
+        pauseChanging = true
+        defer { pauseChanging = false }
+        guard await syncPause.reconnect(), state == .paused else { return }
+        requestSignal(.cannotSynchronize)
+        await continueSync()
+    }
+
+    private func continueSync() async {
+        guard lastNetwork != false else {
+            signals.connectionLost()
+            setState(.offline)
+            return
+        }
+        setState(.running(lastSync: lastSync))
+        await sendSignals()
+        await scheduler.pollNow()?.value
+    }
+
+    // MARK: Error signals
+
+    /// 「重試」 of the issue list: the system tries again every operation that waits because of
+    /// this kind of error. Nothing is sent for a kind that the system tries again by itself.
+    func retryIssues(_ errorClass: ErrorClass) async {
+        guard let kind = ResolvableError(retrying: errorClass) else { return }
+        requestSignal(kind)
+        await sendSignals()
+    }
+
+    /// Only the menu-bar app signals; a command-line action leaves the system as it is.
+    private func requestSignal(_ kind: ResolvableError) {
+        guard mode == .interactive else { return }
+        signals.request(kind)
+    }
+
+    /// The requests wait while the domain is not registered or not connected.
+    private func sendSignals() async {
+        guard state.syncs else { return }
+        await signals.send()
     }
 
     // MARK: Sign-out
@@ -610,6 +718,13 @@ final class HostController: ObservableObject {
         } catch {
             deps.log.warn("cannot delete the store: \(reasonName(error))")
         }
+        do {
+            try deps.cleaner.deleteActivityFile()
+        } catch {
+            deps.log.warn("cannot delete the activity file: \(reasonName(error))")
+        }
+        showActivity(nil, .empty)
+        signals.reset()
         deps.accounts.clearConfig()
         deps.accounts.clearPendingAttention()
         setLaunchAtLogin(false)
@@ -647,16 +762,19 @@ final class HostController: ObservableObject {
 
     // MARK: Menu
 
-    /// The menu window appeared: the transfer rates are sampled until `menuClosed`.
+    /// The menu window appeared: the transfer rates and `activity.json` are sampled until
+    /// `menuClosed`.
     func menuOpened() {
         guard !menuIsOpen else { return }
         menuIsOpen = true
         meter.start()
+        activityMeter.start()
     }
 
     func menuClosed() {
         guard menuIsOpen else { return }
         meter.stop()
+        activityMeter.stop()
         menuIsOpen = false
         trafficRate = nil
     }
@@ -695,6 +813,26 @@ final class HostController: ObservableObject {
             deps.revealer.reveal(try await deps.domains.userVisibleURL(Identifiers.domainID))
         } catch {
             deps.log.warn("cannot find the sync folder: \(reasonName(error))")
+        }
+    }
+
+    /// Shows the item of an issue in Finder: the folder `parentID` of the issue, plus its name.
+    func revealIssue(_ issue: IssueRecord) async {
+        guard ExtensionStatus(state).canRevealFolder else { return }
+        do {
+            let folder = try await deps.domains.itemURL(Identifiers.domainID, itemID: issue.parentID)
+            deps.revealer.reveal(folder.appendingPathComponent(issue.name))
+        } catch {
+            deps.log.warn("cannot find the item of the issue: \(reasonName(error))")
+        }
+    }
+
+    private func showActivity(_ snapshot: ActivitySnapshot?, _ digest: ActivityDigest) {
+        if activity != snapshot {
+            activity = snapshot
+        }
+        if activityDigest != digest {
+            activityDigest = digest
         }
     }
 

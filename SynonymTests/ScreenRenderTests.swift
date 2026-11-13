@@ -20,13 +20,27 @@ final class ScreenRenderTests: XCTestCase {
     func testMenuInEachState() async throws {
         let states: [ScreenState] = [
             .signedOut, .running, .needsSignIn, .needsEnable, .needsRelayConsent, .needsCertificateTrust,
-            .registering, .unreachable, .registerFailed, .removeFailed, .offline,
+            .registering, .unreachable, .registerFailed, .removeFailed, .offline, .paused,
         ]
         for state in states {
             let h = Harness()
             await state.arrange(h)
             try await render(MenuContent(controller: h.controller, navigation: SettingsNavigation()), name: "menu-\(state.name)")
         }
+    }
+
+    func testEachMenuBarMark() async throws {
+        for variant in MarkVariant.allCases {
+            let mark = MarkView(variant: variant, side: 72)
+                .foregroundStyle(Palette.text)
+                .padding(12)
+                .background(Palette.surface)
+            try await render(mark, name: "mark-\(variant)")
+        }
+    }
+
+    func testAdvancedTabWhenPaused() async throws {
+        try await renderSettings(.paused, tab: .advanced, name: "settings-advanced-paused")
     }
 
     func testEachSettingsTabWhenSignedIn() async throws {

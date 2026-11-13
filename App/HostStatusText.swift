@@ -19,6 +19,7 @@ enum HostStatusText {
         case .error(.unreachable): lines = ["無法連線"]
         case .error(.registerFailed): lines = ["無法完成設定"]
         case .error(.removeFailed): lines = ["無法完成登出"]
+        case .paused: lines = ["已暫停同步"]
         }
         guard state.polls else { return lines }
         if let route {

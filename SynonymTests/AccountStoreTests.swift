@@ -49,6 +49,31 @@ final class AccountStoreTests: XCTestCase {
         XCTAssertNil(store.loadConfig())
     }
 
+    func testH70AConfigStoredBeforeThePauseChoiceIsNotPaused() throws {
+        let stored = #"{"target":{"kind":"direct","host":"nas.local","port":8443},"account":"me","relayChoice":"deny","pollIntervalSeconds":60}"#
+        defaults.set(Data(stored.utf8), forKey: "account-config")
+
+        let loaded = try XCTUnwrap(store.loadConfig())
+
+        XCTAssertEqual(loaded, AccountConfig(
+            target: .direct(host: "nas.local", port: 8443, trustedSha256: nil), account: "me", relayChoice: .deny,
+            pollIntervalSeconds: 60, syncPaused: false
+        ))
+        XCTAssertFalse(loaded.syncPaused)
+    }
+
+    func testH70ThePauseChoiceRoundTrips() throws {
+        var config = AccountConfig(target: .quickConnect(id: "qc"), account: "me", relayChoice: .ask)
+        let byDefault = config.syncPaused
+        config.syncPaused = true
+
+        try store.saveConfig(config)
+
+        XCTAssertFalse(byDefault)
+        XCTAssertEqual(store.loadConfig()?.syncPaused, true)
+        XCTAssertEqual(store.loadConfig(), config)
+    }
+
     func testX8SecretsRoundTripThroughTheKeychainOnly() throws {
         let secrets = Secrets(password: "pw-SENTINEL", deviceName: "Synonym", did: "did-SENTINEL")
 

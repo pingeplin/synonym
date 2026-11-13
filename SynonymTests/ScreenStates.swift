@@ -33,6 +33,13 @@ struct ScreenState {
         }
     }
 
+    /// Signed in, then the user paused the sync.
+    static let paused = ScreenState(name: "paused") { h in
+        h.core.pollResults = [.success(summary(route: .lanIp))]
+        await h.signedIn()
+        await h.controller.pauseSync()
+    }
+
     static let needsSignIn = ScreenState(name: "needsSignIn") { h in
         await h.signedIn()
         h.core.pollResults = [.failure(CoreError.NotAuthenticated)]

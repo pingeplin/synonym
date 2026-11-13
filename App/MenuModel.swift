@@ -1,12 +1,12 @@
 import Shared
 
 enum StatusTone: Equatable {
-    case ok, idle, busy, warning, error
+    case ok, idle, busy, warning, error, paused
 }
 
 /// The part of the menu below the status lines.
 enum MenuBody: Equatable {
-    case none, signIn, enableExtension, relayConsent, certificate, sync, retryRegistration, retryRemoval
+    case none, signIn, enableExtension, relayConsent, certificate, sync, retryRegistration, retryRemoval, resume
 }
 
 /// What the menu-bar popover shows for a state. The title and details are the lines of `HostStatusText`.
@@ -49,6 +49,7 @@ struct MenuModel: Equatable {
         case .error(.unreachable): (.error, .sync)
         case .error(.registerFailed): (.error, .retryRegistration)
         case .error(.removeFailed): (.error, .retryRemoval)
+        case .paused: (.paused, .resume)
         }
     }
 }

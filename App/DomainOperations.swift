@@ -1,7 +1,8 @@
 import Foundation
 import Shared
 
-/// The `fileproviderd` operations of the HostApp: registration and removal run one at a time.
+/// The `fileproviderd` operations of the HostApp: registration, removal, disconnection and the
+/// error signals run one at a time.
 @MainActor
 final class DomainOperations {
     private let domains: DomainManaging
@@ -46,6 +47,37 @@ final class DomainOperations {
             try await domains.signalWorkingSet(Identifiers.domainID)
         } catch {
             log.info("signalEnumerator failed: \(reasonName(error))")
+        }
+    }
+
+    func disconnect(reason: String) async throws {
+        try await attempt { try await $0.disconnect(Identifiers.domainID, reason: reason) }
+    }
+
+    func reconnect() async throws {
+        try await attempt { try await $0.reconnect(Identifiers.domainID) }
+    }
+
+    /// A failure is only logged.
+    func signalErrorResolved(_ kind: ResolvableError) async {
+        do {
+            try await attempt { try await $0.signalErrorResolved(Identifiers.domainID, kind) }
+        } catch {
+            log.info("signalErrorResolved(\(kind.rawValue)) failed: \(reasonName(error))")
+        }
+    }
+
+    private func attempt(_ operation: @escaping @MainActor (DomainManaging) async throws -> Void) async throws {
+        let failure: Error? = await serialized { [domains] in
+            do {
+                try await operation(domains)
+                return nil
+            } catch {
+                return error
+            }
+        }
+        if let failure {
+            throw failure
         }
     }
 

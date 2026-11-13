@@ -9,7 +9,7 @@ enum AttentionNotice: String, CaseIterable {
         case .needsSignIn: self = .signIn
         case .needsEnable: self = .enable
         case .error(.registerFailed): self = .registerFailed
-        case .signedOut, .registering, .running, .offline, .signingOut, .error(.removeFailed), .error(.unreachable): return nil
+        case .signedOut, .registering, .running, .offline, .paused, .signingOut, .error(.removeFailed), .error(.unreachable): return nil
         }
     }
 

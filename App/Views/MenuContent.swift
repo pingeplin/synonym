@@ -11,6 +11,8 @@ struct MenuContent: View {
         VStack(alignment: .leading, spacing: 10) {
             MenuStatusRow(tone: model.tone, title: model.title) {
                 MoreMenu(
+                    pauseAction: controller.pauseAction,
+                    togglePause: { Task { await controller.togglePause() } },
                     openSettings: { navigation.show(navigation.tab, with: openSettings, closing: dismiss) },
                     quit: { NSApplication.shared.terminate(nil) }
                 )
@@ -64,6 +66,8 @@ struct MenuContent: View {
             primaryButton("重試") { Task { await controller.retryRegistration() } }
         case .retryRemoval:
             primaryButton("重試") { Task { await controller.retryRemoval() } }
+        case .resume:
+            primaryButton("繼續同步") { Task { await controller.resumeSync() } }
         case .none:
             EmptyView()
         }

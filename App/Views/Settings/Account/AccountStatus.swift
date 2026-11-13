@@ -18,7 +18,7 @@ struct AccountStatus: View {
         case .ok: Palette.ok
         case .warning: Palette.warning
         case .error: Palette.error
-        case .idle, .busy: Palette.secondaryText
+        case .idle, .busy, .paused: Palette.secondaryText
         }
     }
 }

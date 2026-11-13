@@ -16,7 +16,7 @@ enum AccountPane: Equatable {
         case .signingOut: self = .signingOut
         case .signedOut, .error(.removeFailed): self = needsOtp ? .otp : .signIn(reauthenticate: false)
         case .needsSignIn: self = needsOtp ? .otp : .signIn(reauthenticate: true)
-        case .registering, .needsEnable, .running, .offline, .error: self = .signedIn
+        case .registering, .needsEnable, .running, .offline, .paused, .error: self = .signedIn
         }
     }
 }

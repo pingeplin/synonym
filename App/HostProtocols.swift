@@ -52,6 +52,19 @@ protocol DomainManaging: Sendable {
     func isUserEnabled(_ id: String) async throws -> Bool
     func userVisibleURL(_ id: String) async throws -> URL
     func signalWorkingSet(_ id: String) async throws
+    /// A temporary disconnection: the system stops giving changes to the extension.
+    func disconnect(_ id: String, reason: String) async throws
+    func reconnect(_ id: String) async throws
+    /// The system tries again the operations that wait because of this error.
+    func signalErrorResolved(_ id: String, _ kind: ResolvableError) async throws
+    /// Where the user sees the item `itemID` (a core id) of the domain.
+    func itemURL(_ id: String, itemID: String) async throws -> URL
+}
+
+/// The errors after which the system holds an operation until `signalErrorResolved`
+/// (design 2611.0009). The order of the cases is the order in which signals are sent.
+enum ResolvableError: String, CaseIterable, Sendable {
+    case notAuthenticated, serverUnreachable, insufficientQuota, cannotSynchronize
 }
 
 protocol CoreFactory: Sendable {
@@ -79,6 +92,13 @@ protocol SystemEvents: Sendable {
 protocol Sleeper: Sendable {
     func sleep(seconds: Double) async throws
     var now: Date { get }
+}
+
+extension Sleeper {
+    /// `now` as the activity records count time.
+    var unixMilliseconds: Int64 {
+        Int64((now.timeIntervalSince1970 * 1000).rounded())
+    }
 }
 
 protocol HostLogging: Sendable {
@@ -111,6 +131,7 @@ protocol UserNotifying: Sendable {
 
 protocol LocalDataCleaning: Sendable {
     func deleteStoreFiles() throws
+    func deleteActivityFile() throws
     func deleteSpikeKeychainItem() throws
 }
 
@@ -128,6 +149,8 @@ enum HostState: Equatable {
     case signedOut, registering, needsEnable, running(lastSync: Date?), offline
     case needsSignIn, needsRelayConsent, needsCertificateTrust(expected: String?, actual: String)
     case signingOut, error(HostFailure)
+    /// The user paused the sync: the domain is disconnected and nothing polls.
+    case paused
 }
 
 enum HostFailure: Equatable {
@@ -145,6 +168,12 @@ extension HostState {
 
     /// A network change or wake-up may poll at once in these states.
     var pollsOnNetworkChange: Bool {
+        polls || self == .offline
+    }
+
+    /// The domain is registered and connected. Only these states can pause, and only in these
+    /// states the HostApp sends `signalErrorResolved`.
+    var syncs: Bool {
         polls || self == .offline
     }
 }

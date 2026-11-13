@@ -2,13 +2,14 @@ import Shared
 import XCTest
 
 /// How a state maps to the menu-bar mark, the menu and the Settings tabs (spec 2611.0007,
-/// H44–H47, H50, H52–H53).
+/// H44–H47, H50, H52–H53, H72).
 @MainActor
 final class PresentationTests: XCTestCase {
     private static let states: [HostState] = [
         .signedOut, .registering, .needsEnable, .running(lastSync: nil), .offline, .needsSignIn,
         .needsRelayConsent, .needsCertificateTrust(expected: "E", actual: "A"), .signingOut,
         .error(.unreachable), .error(.registerFailed(retries: 1, waited: 2)), .error(.removeFailed(recoveries: 1, waited: 2)),
+        .paused,
     ]
 
     func testH44MarkVariantOfEveryState() {
@@ -16,6 +17,7 @@ final class PresentationTests: XCTestCase {
             .notReady, .notReady, .attention, .connected, .offline, .attention,
             .attention, .attention, .notReady,
             .offline, .attention, .attention,
+            .paused,
         ]
         XCTAssertEqual(Self.states.map(MarkVariant.init), expected)
     }
@@ -26,11 +28,13 @@ final class PresentationTests: XCTestCase {
             .signIn, .none, .enableExtension, .sync, .none, .signIn,
             .relayConsent, .certificate, .none,
             .sync, .retryRegistration, .retryRemoval,
+            .resume,
         ])
         XCTAssertEqual(models.map(\.tone), [
             .idle, .busy, .warning, .ok, .idle, .warning,
             .warning, .warning, .busy,
             .error, .error, .error,
+            .paused,
         ])
     }
 
@@ -46,6 +50,7 @@ final class PresentationTests: XCTestCase {
             .signIn(reauthenticate: false), .signedIn, .signedIn, .signedIn, .signedIn, .signIn(reauthenticate: true),
             .relayConsent, .certificate(expected: "E", actual: "A"), .signingOut,
             .signedIn, .signedIn, .signIn(reauthenticate: false),
+            .signedIn,
         ])
     }
 
@@ -76,6 +81,7 @@ final class PresentationTests: XCTestCase {
             .signedOut, .preparing, .needsEnable, .running, .running, .running,
             .running, .running, .signedOut,
             .running, .failed, .signedOut,
+            .paused,
         ])
     }
 
@@ -90,6 +96,7 @@ final class PresentationTests: XCTestCase {
             "尚未登入", "正在設定", "需要啟用延伸功能", "已連線", "離線", "請重新登入",
             "需要你的同意", "憑證需要確認", "正在登出",
             "無法連線", "無法完成設定", "無法完成登出",
+            "已暫停同步",
         ])
     }
 
@@ -159,6 +166,7 @@ final class PresentationTests: XCTestCase {
             "連不到 NAS。網路恢復後會自動重試。",
             "重試了 1 次（2 秒），Finder 還是沒有加入 Synonym。",
             "重試了 1 次（2 秒），Finder 還是沒有移除 Synonym。",
+            nil,
         ])
     }
 
@@ -196,11 +204,52 @@ final class PresentationTests: XCTestCase {
             nil, nil, nil, nil, nil, nil,
             nil, nil, nil,
             nil, .advanced, .advanced,
+            nil,
         ])
     }
 
     func testH47ExtensionStatusTitles() {
-        let all: [ExtensionStatus] = [.running, .needsEnable, .preparing, .failed, .signedOut]
-        XCTAssertEqual(all.map(\.title), ["執行中", "需要啟用", "正在設定", "無法完成設定", "未登入"])
+        let all: [ExtensionStatus] = [.running, .needsEnable, .preparing, .failed, .signedOut, .paused]
+        XCTAssertEqual(all.map(\.title), ["執行中", "需要啟用", "正在設定", "無法完成設定", "未登入", "已暫停"])
+        XCTAssertEqual(all.map(\.tone), [.ok, .warning, .busy, .error, .idle, .paused])
+    }
+
+    func testH72PauseItemOfEveryState() {
+        XCTAssertEqual(Self.states.map { SyncPauseAction($0)?.title }, [
+            nil, nil, nil, "暫停同步", "暫停同步", nil,
+            nil, nil, nil,
+            "暫停同步", nil, nil,
+            "繼續同步",
+        ])
+    }
+
+    func testH72NoNoticeForThePausedState() {
+        XCTAssertNil(AttentionNotice(.paused))
+        XCTAssertEqual(AttentionNotice.steps(from: .running(lastSync: nil), to: .paused, menuIsOpen: false), [])
+        XCTAssertEqual(AttentionNotice.steps(from: .paused, to: .running(lastSync: nil), menuIsOpen: false), [])
+    }
+
+    func testH72PausedMenuHasNoRouteAndNoRate() {
+        let rate = TrafficRate(up: 340_000, down: 1_200_000)
+        let model = MenuModel(state: .paused, route: .lanIp, menuIsOpen: true, trafficRate: rate)
+        XCTAssertEqual(model.title, "已暫停同步")
+        XCTAssertEqual(model.details, [])
+    }
+
+    func testH72PausedMarkSplitsTheBarInTwoStrokes() {
+        func ends(_ path: CGPath) -> [CGPoint] {
+            [path.boundingBoxOfPath.origin, CGPoint(x: path.boundingBoxOfPath.maxX, y: path.boundingBoxOfPath.maxY)]
+        }
+        let paused = MarkGeometry(.paused)
+        XCTAssertEqual(paused.strokes.map(ends), [
+            [CGPoint(x: 4, y: 17), CGPoint(x: 10, y: 17)],
+            [CGPoint(x: 14, y: 17), CGPoint(x: 20, y: 17)],
+        ])
+        XCTAssertEqual(paused.tilde, MarkGeometry(.connected).tilde)
+        XCTAssertEqual(paused.tildeDash, [])
+        XCTAssertNil(paused.dot)
+        XCTAssertEqual(MarkGeometry(.connected).strokes.map(ends), [[CGPoint(x: 4, y: 17), CGPoint(x: 20, y: 17)]])
+        XCTAssertEqual(MarkGeometry(.attention).strokes.map(ends), [[CGPoint(x: 4, y: 17), CGPoint(x: 12.5, y: 17)]])
+        XCTAssertEqual(MarkGeometry(.offline).strokes.count, 2)
     }
 }

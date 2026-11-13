@@ -37,7 +37,7 @@ private extension ExtensionStatus {
         case .running: Palette.ok
         case .needsEnable: Palette.warning
         case .failed: Palette.error
-        case .preparing, .signedOut: Palette.secondaryText
+        case .preparing, .signedOut, .paused: Palette.secondaryText
         }
     }
 }

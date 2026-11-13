@@ -53,6 +53,13 @@ struct StatusSign: View {
         case .busy: ProgressView().controlSize(.mini).frame(width: 10, height: 10)
         case .warning:
             Image(systemName: "triangle.fill").font(.system(size: 9)).foregroundStyle(Palette.warning)
+        case .paused:
+            HStack(spacing: 2) {
+                Rectangle().frame(width: 2, height: 8)
+                Rectangle().frame(width: 2, height: 8)
+            }
+            .foregroundStyle(Palette.secondaryText)
+            .frame(width: 10, height: 10)
         }
     }
 }
@@ -60,7 +67,7 @@ struct StatusSign: View {
 extension StatusTone {
     var titleColor: Color {
         switch self {
-        case .ok, .idle, .busy: Palette.text
+        case .ok, .idle, .busy, .paused: Palette.text
         case .warning: Palette.warning
         case .error: Palette.error
         }

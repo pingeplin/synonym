@@ -280,6 +280,7 @@ final class FakeFactory: CoreFactory, @unchecked Sendable {
 
 final class FakeDomains: DomainManaging, @unchecked Sendable {
     private let log: CallLog
+    private let clock: FakeClock
     var ids: [String] = []
     var enabled = true
     /// Codes of the next failing `add` calls.
@@ -292,32 +293,97 @@ final class FakeDomains: DomainManaging, @unchecked Sendable {
     /// The next this many `isUserEnabled` calls throw.
     var enabledFailures = 0
     var urlFails = false
+    /// As the system keeps it: `disconnect` sets it, `reconnect` and `add` clear it.
+    private(set) var disconnected = false
+    var disconnectError: Error?
+    var reconnectError: Error?
+    var resolveError: Error?
+    /// Fast-forwarded seconds each `disconnect`, `reconnect` and `signalErrorResolved` takes.
+    var operationDuration: Double = 0
+    /// The most operations of `fileproviderd` (all but the two URL lookups) that ran at one time.
+    private(set) var maxConcurrentOperations = 0
+    private var runningOperations = 0
+    /// The folder of each core id; `itemURL` fails for any other id.
+    var itemURLs: [String: URL] = [:]
     private var removes: [String: Int] = [:]
 
-    init(log: CallLog) {
+    init(log: CallLog, clock: FakeClock) {
         self.log = log
+        self.clock = clock
+    }
+
+    @MainActor
+    private func operation<T>(_ body: () async throws -> T) async rethrows -> T {
+        runningOperations += 1
+        maxConcurrentOperations = max(maxConcurrentOperations, runningOperations)
+        defer { runningOperations -= 1 }
+        return try await body()
+    }
+
+    @MainActor
+    private func slowOperation(_ failure: Error?) async throws {
+        try await operation {
+            if operationDuration > 0 {
+                try await clock.sleep(seconds: operationDuration)
+            }
+            if let failure {
+                throw failure
+            }
+        }
+    }
+
+    @MainActor
+    func disconnect(_ id: String, reason: String) async throws {
+        log.record("disconnect(\(id),\(reason))")
+        try await slowOperation(disconnectError)
+        disconnected = true
+    }
+
+    @MainActor
+    func reconnect(_ id: String) async throws {
+        log.record("reconnect(\(id))")
+        try await slowOperation(reconnectError)
+        disconnected = false
+    }
+
+    @MainActor
+    func signalErrorResolved(_ id: String, _ kind: ResolvableError) async throws {
+        log.record("signalErrorResolved(\(id),\(kind.rawValue))")
+        try await slowOperation(resolveError)
+    }
+
+    @MainActor
+    func itemURL(_ id: String, itemID: String) async throws -> URL {
+        log.record("itemURL(\(id),\(itemID))")
+        guard ids.contains(id), let url = itemURLs[itemID] else { throw NSFileProviderError(.noSuchItem) }
+        return url
     }
 
     @MainActor
     func add(_ id: String, displayName: String) async throws {
         log.record("add(\(id),\(displayName))")
-        if let code = addAlwaysFails {
-            throw NSError(domain: NSFileProviderErrorDomain, code: code)
-        }
-        if !addFailures.isEmpty {
-            throw NSError(domain: NSFileProviderErrorDomain, code: addFailures.removeFirst())
-        }
-        if !ids.contains(id) {
-            ids.append(id)
+        try await operation {
+            if let code = addAlwaysFails {
+                throw NSError(domain: NSFileProviderErrorDomain, code: code)
+            }
+            if !addFailures.isEmpty {
+                throw NSError(domain: NSFileProviderErrorDomain, code: addFailures.removeFirst())
+            }
+            if !ids.contains(id) {
+                ids.append(id)
+            }
+            disconnected = false
         }
     }
 
     @MainActor
     func remove(_ id: String) async throws {
         log.record("remove(\(id))")
-        removes[id, default: 0] += 1
-        if removes[id, default: 0] > stuckForRecoveries {
-            ids.removeAll { $0 == id }
+        await operation {
+            removes[id, default: 0] += 1
+            if removes[id, default: 0] > stuckForRecoveries {
+                ids.removeAll { $0 == id }
+            }
         }
     }
 
@@ -436,12 +502,21 @@ final class FakeAccounts: AccountStoring, @unchecked Sendable {
 
 final class FakeCleaner: LocalDataCleaning, @unchecked Sendable {
     private let log: CallLog
+    var activityDeleteError: Error?
 
     init(log: CallLog) {
         self.log = log
     }
 
     func deleteStoreFiles() throws { log.record("deleteStoreFiles") }
+
+    func deleteActivityFile() throws {
+        log.record("deleteActivityFile")
+        if let activityDeleteError {
+            throw activityDeleteError
+        }
+    }
+
     func deleteSpikeKeychainItem() throws { log.record("deleteSpikeKeychainItem") }
 }
 
@@ -501,6 +576,26 @@ final class FakeTraffic: TrafficCounting, @unchecked Sendable {
     var totals: TrafficTotals {
         reads += 1
         return current
+    }
+}
+
+/// The snapshot the test sets; records the fast-forwarded time of every read.
+final class FakeActivity: ActivityReading, @unchecked Sendable {
+    private let clock: FakeClock
+    var snapshot: ActivitySnapshot?
+    private(set) var readTimes: [Double] = []
+
+    init(clock: FakeClock) {
+        self.clock = clock
+    }
+
+    var reads: Int {
+        readTimes.count
+    }
+
+    func read() -> ActivitySnapshot? {
+        readTimes.append(clock.seconds)
+        return snapshot
     }
 }
 
@@ -582,6 +677,8 @@ final class Harness {
     let traffic = FakeTraffic()
     let revealer = FakeRevealer()
     let notifier = FakeNotifier()
+    let activity: FakeActivity
+    let cleaner: FakeCleaner
     /// Replaces `clock` as the controller's `Sleeper`; set it before the first use of `controller`.
     var sleeper: Sleeper?
     let mode: HostMode
@@ -593,7 +690,9 @@ final class Harness {
         log = CallLog(clock: clock)
         core = FakeCore(log: log, clock: clock)
         factory = FakeFactory(log: log, cores: [core])
-        domains = FakeDomains(log: log)
+        domains = FakeDomains(log: log, clock: clock)
+        activity = FakeActivity(clock: clock)
+        cleaner = FakeCleaner(log: log)
         accounts = FakeAccounts(log: log)
         probe = FakeProbe(log: log, clock: clock)
         relay = FakeRelay(log: log)
@@ -604,7 +703,7 @@ final class Harness {
             factory: factory,
             domains: domains,
             accounts: accounts,
-            cleaner: FakeCleaner(log: log),
+            cleaner: cleaner,
             sleeper: sleeper ?? clock,
             network: network,
             events: events,
@@ -616,7 +715,8 @@ final class Harness {
             relay: relay,
             traffic: traffic,
             revealer: revealer,
-            notifier: notifier
+            notifier: notifier,
+            activity: activity
         )
     }
 
@@ -657,6 +757,11 @@ final class Harness {
     @discardableResult
     func launch(_ body: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
         Task { await body() }
+    }
+
+    /// Unix milliseconds of the fast-forwarded second `seconds`, as the activity records count.
+    func milliseconds(_ seconds: Double) -> Int64 {
+        Int64((clock.date(seconds).timeIntervalSince1970 * 1000).rounded())
     }
 
     var running: HostState? {

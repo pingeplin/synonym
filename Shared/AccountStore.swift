@@ -8,12 +8,28 @@ public struct AccountConfig: Codable, Equatable, Sendable {
     public var account: String
     public var relayChoice: RelayChoice
     public var pollIntervalSeconds: Int
+    /// The user paused the sync. The HostApp disconnects the domain again at each launch.
+    public var syncPaused: Bool
 
-    public init(target: ConnectTarget, account: String, relayChoice: RelayChoice, pollIntervalSeconds: Int = defaultPollInterval) {
+    public init(
+        target: ConnectTarget, account: String, relayChoice: RelayChoice,
+        pollIntervalSeconds: Int = defaultPollInterval, syncPaused: Bool = false
+    ) {
         self.target = target
         self.account = account
         self.relayChoice = relayChoice
         self.pollIntervalSeconds = pollIntervalSeconds
+        self.syncPaused = syncPaused
+    }
+
+    /// A configuration stored before `syncPaused` existed has no such key: not paused.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        target = try values.decode(ConnectTarget.self, forKey: .target)
+        account = try values.decode(String.self, forKey: .account)
+        relayChoice = try values.decode(RelayChoice.self, forKey: .relayChoice)
+        pollIntervalSeconds = try values.decode(Int.self, forKey: .pollIntervalSeconds)
+        syncPaused = try values.decodeIfPresent(Bool.self, forKey: .syncPaused) ?? false
     }
 
     /// `relayFile` only for the extension: the HostApp's own connections never use the relay.

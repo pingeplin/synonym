@@ -56,6 +56,22 @@ struct FileProviderDomains: DomainManaging {
         try await manager(id).signalEnumerator(for: .workingSet)
     }
 
+    func disconnect(_ id: String, reason: String) async throws {
+        try await manager(id).disconnect(reason: reason, options: [.temporary])
+    }
+
+    func reconnect(_ id: String) async throws {
+        try await manager(id).reconnect()
+    }
+
+    func signalErrorResolved(_ id: String, _ kind: ResolvableError) async throws {
+        try await manager(id).signalErrorResolved(NSFileProviderError(kind.code))
+    }
+
+    func itemURL(_ id: String, itemID: String) async throws -> URL {
+        try await manager(id).getUserVisibleURL(for: ItemMapping.identifier(forCoreID: itemID))
+    }
+
     private func domain(_ id: String) async throws -> NSFileProviderDomain {
         guard let domain = try await NSFileProviderManager.domains().first(where: { $0.identifier.rawValue == id }) else {
             throw NSFileProviderError(.providerNotFound)
@@ -68,6 +84,17 @@ struct FileProviderDomains: DomainManaging {
             throw NSFileProviderError(.providerNotFound)
         }
         return manager
+    }
+}
+
+private extension ResolvableError {
+    var code: NSFileProviderError.Code {
+        switch self {
+        case .notAuthenticated: .notAuthenticated
+        case .serverUnreachable: .serverUnreachable
+        case .insufficientQuota: .insufficientQuota
+        case .cannotSynchronize: .cannotSynchronize
+        }
     }
 }
 
@@ -180,6 +207,7 @@ struct FinderRevealer: FolderRevealing {
 
 struct LocalData: LocalDataCleaning {
     let storeURL: URL
+    let activityURL: URL
 
     func deleteStoreFiles() throws {
         for suffix in ["", "-wal", "-shm"] {
@@ -187,6 +215,12 @@ struct LocalData: LocalDataCleaning {
             if FileManager.default.fileExists(atPath: url.path) {
                 try FileManager.default.removeItem(at: url)
             }
+        }
+    }
+
+    func deleteActivityFile() throws {
+        if FileManager.default.fileExists(atPath: activityURL.path) {
+            try FileManager.default.removeItem(at: activityURL)
         }
     }
 
@@ -219,12 +253,13 @@ extension HostDependencies {
     ) -> HostDependencies {
         let container = Identifiers.groupContainer() ?? FileManager.default.temporaryDirectory
         let store = Identifiers.storeURL(in: container)
+        let activity = Identifiers.activityURL(in: container)
         let relay = RelayServer(file: Identifiers.relayURL(in: container), random: SystemRandom(), log: relayLog)
         return HostDependencies(
             factory: SynCoreFactory(),
             domains: FileProviderDomains(),
             accounts: AccountStore.shared() ?? UnavailableAccounts(),
-            cleaner: LocalData(storeURL: store),
+            cleaner: LocalData(storeURL: store, activityURL: activity),
             sleeper: SystemSleeper(),
             network: PathMonitor(),
             events: WorkspaceEvents(),
@@ -236,7 +271,8 @@ extension HostDependencies {
             relay: relay,
             traffic: relay,
             revealer: FinderRevealer(),
-            notifier: notifier
+            notifier: notifier,
+            activity: ActivityFile(url: activity)
         )
     }
 }
