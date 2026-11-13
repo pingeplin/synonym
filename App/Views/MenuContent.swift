@@ -2,15 +2,8 @@ import SwiftUI
 
 struct MenuContent: View {
     @ObservedObject var controller: HostController
-
-    static func symbol(for state: HostState) -> String {
-        switch state {
-        case .running: "externaldrive.connected.to.line.below"
-        case .offline, .error(.unreachable): "externaldrive.badge.xmark"
-        case .needsRelayConsent, .needsCertificateTrust, .needsEnable, .needsSignIn, .error: "externaldrive.badge.exclamationmark"
-        default: "externaldrive"
-        }
-    }
+    @ObservedObject var navigation: SettingsNavigation
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -29,33 +22,30 @@ struct MenuContent: View {
 
     @ViewBuilder
     private var content: some View {
-        switch controller.state {
-        case .signedOut, .needsSignIn:
-            SignInView(controller: controller)
-        case .needsEnable:
+        switch controller.menuModel.body {
+        case .signIn:
+            Button("登入") { navigation.show(.account, with: openSettings) }
+        case .certificate:
+            Button("開啟設定") { navigation.show(.account, with: openSettings) }
+        case .enableExtension:
             EnableExtensionView()
-        case .needsRelayConsent:
+        case .relayConsent:
             RelayConsentView(controller: controller)
-        case .needsCertificateTrust(let expected, let actual):
-            CertificateTrustView(controller: controller, expected: expected, actual: actual)
-        case .running, .error(.unreachable):
+        case .sync:
             Button("立即同步") { controller.syncNow() }
-        case .error(.registerFailed):
+        case .retryRegistration:
             Button("重試") { Task { await controller.retryRegistration() } }
-        case .error(.removeFailed):
+        case .retryRemoval:
             Button("重試") { Task { await controller.retryRemoval() } }
-        case .registering, .offline, .signingOut:
+        case .none:
             EmptyView()
         }
     }
 
     private var footer: some View {
         HStack {
-            SettingsLink { Text("設定…") }
+            Button("設定") { navigation.show(navigation.tab, with: openSettings) }
             Spacer()
-            if controller.isSignedIn {
-                Button("登出") { Task { await controller.signOut() } }
-            }
             Button("結束") { NSApplication.shared.terminate(nil) }
         }
     }

@@ -294,11 +294,7 @@ final class HostController: ObservableObject {
 
     /// The address shown with the fingerprint.
     var certificateTargetDescription: String {
-        switch prompt.target(stored: deps.accounts.loadConfig()?.target) {
-        case .direct(let host, let port, _): return "\(host):\(port)"
-        case .quickConnect(let id): return id
-        case nil: return ""
-        }
+        prompt.target(stored: deps.accounts.loadConfig()?.target)?.displayName ?? ""
     }
 
     func trustCertificate() async {
@@ -656,6 +652,19 @@ final class HostController: ObservableObject {
 
     var isSignedIn: Bool {
         state.isSignedIn
+    }
+
+    var menuModel: MenuModel {
+        MenuModel(state: state, route: route, menuIsOpen: menuIsOpen, trafficRate: trafficRate)
+    }
+
+    var accountPane: AccountPane {
+        AccountPane(state: state, needsOtp: needsOtp)
+    }
+
+    var accountSummary: AccountSummary? {
+        guard isSignedIn, let config = deps.accounts.loadConfig() else { return nil }
+        return AccountSummary(account: config.account, target: config.target.displayName)
     }
 
     private func setState(_ new: HostState) {

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SynonymApp: App {
     @StateObject private var controller: HostController
+    @StateObject private var navigation = SettingsNavigation()
 
     init() {
         let controller = HostController(deps: .system())
@@ -15,14 +16,15 @@ struct SynonymApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuContent(controller: controller)
+            MenuContent(controller: controller, navigation: navigation)
         } label: {
-            Image(systemName: MenuContent.symbol(for: controller.state))
+            Image(nsImage: MarkImage.template(MarkVariant(controller.state)))
+                .accessibilityLabel("Synonym")
         }
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsView(controller: controller)
+            SettingsView(controller: controller, navigation: navigation)
         }
     }
 }
