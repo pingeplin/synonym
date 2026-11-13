@@ -48,7 +48,17 @@ struct ScreenRenderer {
             try png.write(to: directory.appendingPathComponent("\(name)-\(scheme.rawValue).png"))
             files[scheme] = png
         }
+        guard !window.isVisible, !NSApplication.shared.isActive, Self.onScreenWindowCount() == 0 else {
+            throw Failure(description: "the render showed a window or activated the test runner")
+        }
         return files
+    }
+
+    /// The windows of this process that the window server shows now.
+    private static func onScreenWindowCount() -> Int {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[CFString: Any]] ?? []
+        let pid = ProcessInfo.processInfo.processIdentifier
+        return windows.filter { ($0[kCGWindowOwnerPID] as? Int32) == pid }.count
     }
 
     private func settle(_ host: NSView, in window: NSWindow) async throws {
