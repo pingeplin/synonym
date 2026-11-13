@@ -32,6 +32,12 @@ targets:
         CFBundleDisplayName: Synonym
         CFBundleIconFile: AppIcon
         NSLocalNetworkUsageDescription: Synonym connects to your Synology NAS on the local network.
+        # The badge image of the read-only decoration (the extension's NSFileProviderDecorations).
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: tech.radiw.synonym.decoration.read-only
+            UTTypeDescription: Read-only item
+            UTTypeConformsTo: [com.apple.icon-decoration.badge]
+            UTTypeIconFile: LockBadge.icns
     entitlements:
       path: App/Synonym.entitlements
       properties:
@@ -63,6 +69,11 @@ targets:
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FileProviderExtension
           NSExtensionFileProviderDocumentGroup: 5Q458ND242.tech.radiw.synonym
           NSExtensionFileProviderSupportsEnumeration: true
+          NSFileProviderDecorations:
+            - Identifier: tech.radiw.synonym.fileprovider.read-only
+              BadgeImageType: tech.radiw.synonym.decoration.read-only
+              Category: Badge
+              Label: Read-only
     entitlements:
       path: Extension/FileProviderExtension.entitlements
       properties:

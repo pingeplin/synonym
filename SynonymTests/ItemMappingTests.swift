@@ -141,6 +141,61 @@ final class ItemMappingTests: XCTestCase {
         XCTAssertNil(ItemMapping.coreAnchor(from: legacyEndingInEpoch))
     }
 
+    private func flags(write: Bool = false, addSubItems: Bool = false, organize: Bool = false) -> FpCapabilities {
+        FpCapabilities(read: true, write: write, rename: organize, reparent: organize, delete: organize, addSubItems: addSubItems)
+    }
+
+    private let lock = [NSFileProviderItemDecorationIdentifier("tech.radiw.synonym.fileprovider.read-only")]
+
+    func testD1FileWithoutWriteHasTheLock() {
+        XCTAssertEqual(FileProviderItem(makeItem(capabilities: flags(organize: true))).decorations, lock)
+        XCTAssertEqual(FileProviderItem(makeItem(capabilities: flags(addSubItems: true))).decorations, lock)
+        XCTAssertEqual(FileProviderItem(makeItem(capabilities: flags(write: true))).decorations, [])
+    }
+
+    func testD2FolderWithoutAddingSubItemsHasTheLock() {
+        XCTAssertEqual(FileProviderItem(makeItem(isFolder: true, capabilities: flags(organize: true))).decorations, lock)
+        XCTAssertEqual(FileProviderItem(makeItem(isFolder: true, capabilities: flags(write: true))).decorations, lock)
+        XCTAssertEqual(FileProviderItem(makeItem(isFolder: true, capabilities: flags(addSubItems: true))).decorations, [])
+    }
+
+    func testD3ViewRootFollowsTheFolderRule() {
+        let writable = makeItem(parentId: "__root__", name: "My Drive", isFolder: true, capabilities: flags(write: true, addSubItems: true))
+        let readOnly = makeItem(parentId: "__root__", name: "video", isFolder: true, capabilities: flags())
+
+        XCTAssertEqual(FileProviderItem(writable).decorations, [])
+        XCTAssertEqual(FileProviderItem(readOnly).decorations, lock)
+    }
+
+    func testD4DomainRootHasNoLock() {
+        XCTAssertFalse(rootItem().capabilities.addSubItems)
+        XCTAssertEqual(FileProviderItem(rootItem()).decorations, [])
+    }
+
+    func testD5InfoPlistsDeclareTheLockDecorationAndItsBadgeType() throws {
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        func plist(_ path: String) throws -> [String: Any] {
+            let data = try Data(contentsOf: repo.appendingPathComponent(path))
+            return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        }
+
+        let nsExtension = try XCTUnwrap(plist("Extension/Info.plist")["NSExtension"] as? [String: Any])
+        let decorations = try XCTUnwrap(nsExtension["NSFileProviderDecorations"] as? [[String: String]])
+        XCTAssertEqual(decorations, [[
+            "Identifier": "tech.radiw.synonym.fileprovider.read-only",
+            "BadgeImageType": "tech.radiw.synonym.decoration.read-only",
+            "Category": "Badge",
+            "Label": "Read-only",
+        ]])
+
+        let exported = try XCTUnwrap(plist("App/Info.plist")["UTExportedTypeDeclarations"] as? [[String: Any]])
+        XCTAssertEqual(exported.count, 1)
+        XCTAssertEqual(exported.first?["UTTypeIdentifier"] as? String, "tech.radiw.synonym.decoration.read-only")
+        XCTAssertEqual(exported.first?["UTTypeConformsTo"] as? [String], ["com.apple.icon-decoration.badge"])
+        XCTAssertEqual(exported.first?["UTTypeIconFile"] as? String, "LockBadge.icns")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: repo.appendingPathComponent("App/Resources/LockBadge.icns").path))
+    }
+
     func testContentTypeComesFromKindAndExtension() {
         XCTAssertEqual(FileProviderItem(makeItem(name: "dir", isFolder: true)).contentType, .folder)
         XCTAssertEqual(FileProviderItem(makeItem(name: "a.pdf")).contentType, .pdf)

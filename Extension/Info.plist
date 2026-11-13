@@ -30,6 +30,19 @@
 		<string>com.apple.fileprovider-nonui</string>
 		<key>NSExtensionPrincipalClass</key>
 		<string>$(PRODUCT_MODULE_NAME).FileProviderExtension</string>
+		<key>NSFileProviderDecorations</key>
+		<array>
+			<dict>
+				<key>BadgeImageType</key>
+				<string>tech.radiw.synonym.decoration.read-only</string>
+				<key>Category</key>
+				<string>Badge</string>
+				<key>Identifier</key>
+				<string>tech.radiw.synonym.fileprovider.read-only</string>
+				<key>Label</key>
+				<string>Read-only</string>
+			</dict>
+		</array>
 	</dict>
 </dict>
 </plist>

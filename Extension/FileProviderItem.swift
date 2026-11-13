@@ -43,3 +43,26 @@ final class FileProviderItem: NSObject, NSFileProviderItem {
         ItemMapping.itemVersion(for: item)
     }
 }
+
+extension FileProviderItem: NSFileProviderItemDecorating {
+    var decorations: [NSFileProviderItemDecorationIdentifier]? {
+        ItemDecoration.identifiers(for: item)
+    }
+}
+
+/// Which Finder decorations an `FpItem` gets. The identifiers are the ones the extension's
+/// Info.plist declares in `NSFileProviderDecorations` (`project.yml`).
+enum ItemDecoration {
+    static let readOnly = NSFileProviderItemDecorationIdentifier("tech.radiw.synonym.fileprovider.read-only")
+
+    static func identifiers(for item: FpItem) -> [NSFileProviderItemDecorationIdentifier] {
+        isReadOnly(item) ? [readOnly] : []
+    }
+
+    /// The account cannot change a file's content, or cannot put items in a folder. The domain
+    /// root is never writable for a structural reason, not because of the account.
+    static func isReadOnly(_ item: FpItem) -> Bool {
+        guard item.id != Identifiers.rootContainer else { return false }
+        return item.isFolder ? !item.capabilities.addSubItems : !item.capabilities.write
+    }
+}

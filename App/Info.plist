@@ -24,5 +24,20 @@
 	<string>1</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Synonym connects to your Synology NAS on the local network.</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>com.apple.icon-decoration.badge</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Read-only item</string>
+			<key>UTTypeIconFile</key>
+			<string>LockBadge.icns</string>
+			<key>UTTypeIdentifier</key>
+			<string>tech.radiw.synonym.decoration.read-only</string>
+		</dict>
+	</array>
 </dict>
 </plist>
