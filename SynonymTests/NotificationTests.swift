@@ -114,12 +114,12 @@ final class NotificationTests: XCTestCase {
 
         XCTAssertEqual(h.controller.state, .needsCertificateTrust(expected: Harness.sha, actual: Harness.otherSha))
         XCTAssertEqual(h.notifier.steps, [.post(.certificate)])
-        XCTAssertEqual(h.notifier.steps.first.map(title), "憑證需要確認")
+        XCTAssertEqual(h.notifier.steps.first.map(texts), ["憑證需要確認", "無法確認 NAS 的憑證。請打開設定，然後檢查憑證。"])
     }
 
-    private func title(_ step: NoticeStep) -> String {
+    private func texts(_ step: NoticeStep) -> [String] {
         switch step {
-        case .post(let notice), .withdraw(let notice): notice.title
+        case .post(let notice), .withdraw(let notice): [notice.title, notice.body]
         }
     }
 
