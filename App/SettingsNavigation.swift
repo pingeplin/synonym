@@ -20,4 +20,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 @MainActor
 final class SettingsNavigation: ObservableObject {
     @Published var tab: SettingsTab = .account
+
+    /// A request to open the Settings window from outside a view: the app was opened again
+    /// while it runs. The menu-bar label performs it, because only a view can open Settings.
+    let openRequests = PassthroughSubject<SettingsTab?, Never>()
 }

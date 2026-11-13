@@ -3,23 +3,26 @@ import SwiftUI
 
 struct SynonymApp: App {
     @StateObject private var controller: HostController
-    @StateObject private var navigation = SettingsNavigation()
+    @StateObject private var navigation: SettingsNavigation
+    @NSApplicationDelegateAdaptor private var reopenHandler: ReopenHandler
 
     init() {
+        let navigation = SettingsNavigation()
+        _navigation = StateObject(wrappedValue: navigation)
         let controller = HostController(deps: .system())
         controller.start()
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { controller.willTerminate() }
         }
         _controller = StateObject(wrappedValue: controller)
+        reopenHandler.reopened = { navigation.openRequests.send(nil) }
     }
 
     var body: some Scene {
         MenuBarExtra {
             MenuContent(controller: controller, navigation: navigation)
         } label: {
-            Image(nsImage: MarkImage.template(MarkVariant(controller.state)))
-                .accessibilityLabel("Synonym")
+            MenuBarLabel(variant: MarkVariant(controller.state), navigation: navigation)
         }
         .menuBarExtraStyle(.window)
 

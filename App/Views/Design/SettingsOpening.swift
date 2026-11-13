@@ -11,4 +11,37 @@ extension SettingsNavigation {
         NSApplication.shared.activate(ignoringOtherApps: true)
         openSettings()
     }
+
+    /// Opens the Settings window in front of other apps; `tab` nil keeps the current tab.
+    func show(_ tab: SettingsTab?, with openSettings: OpenSettingsAction) {
+        if let tab {
+            self.tab = tab
+        }
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        openSettings()
+    }
+}
+
+/// The menu-bar icon. It also opens the Settings window on a request from outside a view.
+struct MenuBarLabel: View {
+    let variant: MarkVariant
+    @ObservedObject var navigation: SettingsNavigation
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        Image(nsImage: MarkImage.template(variant))
+            .accessibilityLabel("Synonym")
+            .onReceive(navigation.openRequests) { navigation.show($0, with: openSettings) }
+    }
+}
+
+/// Opening Synonym again while it runs shows the Settings window. The menu-bar icon can be
+/// hidden behind the notch, and then the app has no other entry.
+final class ReopenHandler: NSObject, NSApplicationDelegate {
+    var reopened: () -> Void = {}
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        reopened()
+        return false
+    }
 }

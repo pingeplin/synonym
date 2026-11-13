@@ -13,10 +13,20 @@ struct SettingsView: View {
         .font(.system(size: 13))
         .foregroundStyle(Palette.text)
         .background(Palette.surface)
-        .frame(width: 560, height: 400)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(.container, edges: .top)
+        .frame(width: Self.size.width, height: Self.size.height - Self.titleBarHeight)
+        .background(FullHeightWindowChrome())
+        .toolbar(removing: .title)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .onAppear { NSApplication.shared.setActivationPolicy(.regular) }
         .onDisappear { NSApplication.shared.setActivationPolicy(.accessory) }
     }
+
+    /// The whole window, title bar included. The content fills it; SwiftUI adds the title bar's
+    /// height to the content's, so the content asks for that much less.
+    private static let size = CGSize(width: 560, height: 400)
+    private static let titleBarHeight: CGFloat = 32
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -38,7 +48,8 @@ struct SettingsView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 12)
+        .padding(.top, 40)
+        .padding(.bottom, 12)
         .frame(width: 168)
         .frame(maxHeight: .infinity)
         .background(Palette.sidebar)
