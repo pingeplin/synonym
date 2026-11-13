@@ -75,8 +75,8 @@
 | 下載支援 HTTP Range | ✅ 實測 |
 | `Tasks get` 的用法和「只能讀一次」 | ✅ 實測 |
 | REST v1/v2 端點存在 | ✅ 實測（只測 login） |
-| 2FA OTP 和 device token（設計前提 #8）；Auth 錯誤碼 403、404、406 | ❌ 沒有實測（S33 需要開啟 2FA 的帳號，已跳過）。只知道回應欄位叫 `did`（§7.1） |
-| Auth 錯誤碼 400（錯誤的密碼） | ❌ 沒有實測（S44 需要 `HM_TEST_ALLOW_BAD_LOGIN=1`，已跳過） |
+| 2FA OTP 和 device token（設計前提 #8）；Auth 錯誤碼 403、404、406 | 403、404、OTP 登入和 device token 登入：✅ 2026-11-13 實測（S33）。406：❌ 沒有實測（S47 需要一個被強制 2FA、但還沒有設定 2FA 的帳號） |
+| Auth 錯誤碼 400（錯誤的密碼） | ✅ 2026-11-13 實測（S44）：400 |
 | 上傳是否保留 `modified_time` | ✅ 實測：放在 query string，Unix 秒（[large-upload.md](large-upload.md)） |
 | 分段或續傳上傳（HTTP） | ✅ 實測：`upload` v2 + `SLICEUPLOAD` header（[large-upload.md](large-upload.md)） |
 | 上傳大小限制（設計前提 #14 的一部分） | ❌ 沒有文件，也沒有實測 |

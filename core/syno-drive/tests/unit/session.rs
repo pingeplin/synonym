@@ -191,7 +191,7 @@ async fn s23_unknown_code_and_not_found_are_not_retried() {
 }
 
 #[tokio::test]
-#[ignore = "BLOCKED: Auth codes 400/406 are from the DSM guide [L] and not measured (S44 not run); the mock may only use measured codes"]
+#[ignore = "BLOCKED: Auth code 406 is from the DSM guide [L] and not measured (S47 not run); the mock may only use measured codes"]
 async fn s23_login_error_codes_map_without_retry() {
     for (code, expected) in
         [(400, DriveError::InvalidCredentials), (404, DriveError::OtpInvalid), (406, DriveError::OtpEnforced)]

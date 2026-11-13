@@ -256,6 +256,26 @@ async fn s44_wrong_password_code() {
 
 #[tokio::test]
 #[ignore]
+async fn s47_enforced_two_factor_code() {
+    let Ok(account) = std::env::var("HM_TEST_ENFORCED_2FA_ACCOUNT") else {
+        println!("S47 SKIPPED: HM_TEST_ENFORCED_2FA_ACCOUNT is not set");
+        return;
+    };
+    let env = LiveEnv::from_env();
+    let password = std::env::var("HM_TEST_ENFORCED_2FA_PASSWORD").expect("HM_TEST_ENFORCED_2FA_PASSWORD");
+    let cred = Credentials { account, password: SecretString::from(password), device: None };
+
+    let outcome = match Session::connect(Arc::new(PinnedTransport::new(&env)), cred, None).await {
+        Ok((session, _)) => session.logout().await,
+        Err(e) => Err(e),
+    };
+
+    println!("S47 enforced 2FA that is not set up: {outcome:?}");
+    assert_eq!(outcome, Err(DriveError::OtpEnforced));
+}
+
+#[tokio::test]
+#[ignore]
 async fn s33_two_factor_login() {
     let Ok(account) = std::env::var("HM_TEST_2FA_ACCOUNT") else {
         println!("S33 SKIPPED: HM_TEST_2FA_ACCOUNT is not set");
