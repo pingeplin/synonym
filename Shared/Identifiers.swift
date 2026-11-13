@@ -16,6 +16,8 @@ public enum Identifiers {
     public static let defaultPageSize: UInt32 = 500
     /// The HostApp's loopback relay: `{"port": <u16>, "token": "<64 hex>"}` (spec 2611.0008).
     public static let relayFileName = "relay.json"
+    /// What the extension transfers and what failed (design 2611.0009).
+    public static let activityFileName = "activity.json"
 
     public static func groupContainer() -> URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
@@ -24,6 +26,11 @@ public enum Identifiers {
     /// `<group container>/Library/Application Support/Synonym/sync.sqlite`.
     public static func storeURL(in container: URL) -> URL {
         container.appendingPathComponent("Library/Application Support/Synonym/sync.sqlite")
+    }
+
+    /// `<group container>/activity.json`, next to `relay.json`.
+    public static func activityURL(in container: URL) -> URL {
+        container.appendingPathComponent(activityFileName)
     }
 
     /// `<group container>/relay.json`, next to `cli-result.txt`.
