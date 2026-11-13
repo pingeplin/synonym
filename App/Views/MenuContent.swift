@@ -6,47 +6,51 @@ struct MenuContent: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
+        let model = controller.menuModel
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(controller.statusLines, id: \.self) { line in
-                Text(line)
+            MenuStatusRow(tone: model.tone, title: model.title) {
+                MoreMenu(
+                    openSettings: { navigation.show(navigation.tab, with: openSettings) },
+                    quit: { NSApplication.shared.terminate(nil) }
+                )
             }
-            content
-            Divider()
-            footer
+            if !model.details.isEmpty {
+                MenuDetailLines(lines: model.details)
+            }
+            content(for: model.body)
         }
+        .font(.system(size: 13))
+        .foregroundStyle(Palette.text)
         .padding(14)
-        .frame(width: 340)
+        .frame(width: 340, alignment: .leading)
+        .background(Palette.surface)
         .onAppear { controller.menuOpened() }
         .onDisappear { controller.menuClosed() }
     }
 
     @ViewBuilder
-    private var content: some View {
-        switch controller.menuModel.body {
+    private func content(for body: MenuBody) -> some View {
+        switch body {
         case .signIn:
-            Button("登入") { navigation.show(.account, with: openSettings) }
+            primaryButton("登入") { navigation.show(.account, with: openSettings) }
         case .certificate:
-            Button("開啟設定") { navigation.show(.account, with: openSettings) }
+            MenuCertificateNotice { navigation.show(.account, with: openSettings) }
         case .enableExtension:
             EnableExtensionView()
         case .relayConsent:
             RelayConsentView(controller: controller)
         case .sync:
-            Button("立即同步") { controller.syncNow() }
+            primaryButton("立即同步") { controller.syncNow() }
         case .retryRegistration:
-            Button("重試") { Task { await controller.retryRegistration() } }
+            primaryButton("重試") { Task { await controller.retryRegistration() } }
         case .retryRemoval:
-            Button("重試") { Task { await controller.retryRemoval() } }
+            primaryButton("重試") { Task { await controller.retryRemoval() } }
         case .none:
             EmptyView()
         }
     }
 
-    private var footer: some View {
-        HStack {
-            Button("設定") { navigation.show(navigation.tab, with: openSettings) }
-            Spacer()
-            Button("結束") { NSApplication.shared.terminate(nil) }
-        }
+    private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).buttonStyle(.synonymPrimary)
     }
 }
