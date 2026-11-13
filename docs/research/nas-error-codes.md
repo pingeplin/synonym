@@ -124,7 +124,7 @@
 |---|---|---|
 | `Files` 1032 | 只在保留名稱看到（`create` 8 次、`upload` 8 次） | 可以 |
 | `Files` 1035 | 只在名稱超過 255 bytes 看到（`create` 2 次、`upload` 2 次） | 可以 |
-| `Files` 1000 | `\`、`.`、`..`（`create`、`upload`）；`a/b.txt` 和太長的名稱（`update`）。**但是**刪除工作的 `Commit RemoveFileSystem failure`（§5）和 `Tasks get` 的「結果已經被讀走」也是 1000 | 不可以：通用的失敗 |
+| `Files` 1000 | `\`、`.`、`..`（`create`、`upload`）；`a/b.txt` 和太長的名稱（`update`）。**但是** `Files delete` 的工作結果 `Commit RemoveFileSystem failure`（§5.2）也是 1000（另一個 API `Tasks` `get` 的「結果已經被讀走」也用 1000） | 不可以：通用的失敗 |
 | `Files` 1002 | `\`、`.`、`..`（`update`）。**但是**沒有寫入權限（§3）和已登出的 session 也是 1002 | 不可以 |
 | `Files` 1022 | 已經有同名項目（`create`，§4）。空的名稱也得到它 | 是「名稱衝突」，不是不合法名稱 |
 
@@ -167,8 +167,15 @@
 | 建立資料夾，同名的是檔案 | | `Files` `create` v2 | **1022** |
 | 上傳檔案，同名的是資料夾 | `conflict_action=version` | `Files` `upload` v2 | **成功**，自動改名：`dir (1)` |
 | 改名不存在的 `id` | `id:1` | `Files` `update` v2 | **1003** `update file information failed`（line 190） |
+| 上傳或建立資料夾，上層 `id` 在**資源回收筒**裡 | `id:<已刪除的資料夾>/new.txt`、`…/dir` | `Files` `upload` / `create` v2 | **成功**。NAS 在原本的路徑**重新建立一個同名的資料夾**（新的 `file_id`），把新項目放在裡面；回應的 `removed: false`。原本的資料夾仍然在資源回收筒 |
+| 上傳既有子項目的新版本，上層 `id` 在資源回收筒裡 | `id:<已刪除的資料夾>/child.txt` | `Files` `upload` v2 | **成功**，結果同上（在重新建立的資料夾裡是新檔案） |
+| 改名資源回收筒裡的項目 | `id:<已刪除資料夾的子項目>` | `Files` `update` v2 | **1003** `update file information failed`（line 190） |
+| 上傳，上層 `id` 已經永久刪除 | `id:<不存在的 id>/new.txt` | `Files` `upload` v2 | 查詢成功；最後一段 **1003** `protocol error, reason = 'failed to query node'`（line 201） |
+| 建立資料夾，上層 `id` 已經永久刪除 | `id:<不存在的 id>/dir` | `Files` `create` v2 | **1003** `create folder failed`（line 101） |
 | 永久刪除還沒進資源回收筒的項目 | `permanent=true` | `Files` `delete` v2 | `result.errors`：**1004** `can not delete existing file permanently` |
 | 永久刪除已經在資源回收筒的項目 | `files=["id:<id>"]`，`permanent=true` | `Files` `delete` v2 | 成功；之後 `get id:<id>` 是 1003 |
+
+`syno-drive` 的路徑都是 `id:<parent>/<name>`。所以它會遇到的「上層不存在」是：上層已經永久刪除 → **1003**（已經在 `MEASURED`，`NotFound`）；上層在資源回收筒 → **沒有錯誤**，NAS 重新建立資料夾。
 
 `Files` 1022 在 [live-probe-2026-11-09.md](live-probe-2026-11-09.md) §4 已經出現過（`move` 用 `conflict_action="stop"`，訊息 `file operation is stopped`）。兩次都是「目的地已經有同名項目」。
 
@@ -181,7 +188,7 @@
 | 刪除 `synonym-probe-<r>`（`permanent=false`） | 第 1 次失敗（§5.2），第 2 次成功；`get id:` → `removed: true` | 成功；`get id:` → `removed: true` |
 | 永久刪除自己在資源回收筒的資料夾（`files=["id:<id>"]`，`permanent=true`） | 成功；`get id:` → 1003 | 成功；`get id:` → 1003 |
 | `/mydrive` 的子項目 | 沒有 `synonym-probe-` 開頭的項目 | `file_id` 清單和測試前相同 |
-| `used` | 測試前 0，測試後 **0.00390625**（多 4 KiB，原因不明，API 不能清除） | 測試前 0，測試後 **0** |
+| `used` | 測試前 0，測試後 **0.00390625**（多 4 KiB；約 25 分鐘後和第二輪測試後仍然相同） | 測試前 0，測試後 **0** |
 | `video` | 子項目 `file_id` 清單前後相同 | 沒有碰 |
 | 登出 | 每一個 session 都 `logout` 成功 | 每一個 session 都 `logout` 成功 |
 
@@ -191,7 +198,8 @@
 
 - **刪除失敗一次（`Files` `delete`，工作結果 1000）。** 帳號 A 測試結束時刪除整個暫時資料夾（74 個項目），`Tasks get` 回報 `{"code": 1000, "message": "Commit RemoveFileSystem failure", "context": {"file_type": "dir", …}}`。資料夾和內容都還在。大約 1 分鐘後，先刪除它唯一的子資料夾（成功），再刪除它本身（成功）。原因不明，沒有重現。失敗之前的操作是被拒絕的 `move`（§3.2）和 `video` 的 `list`。
 - **剛登入的 session 不能用（1 次）。** 帳號 B 的一次登入成功後，第一個請求 `Info quota` 得到 `{"error": {"code": 119}}`（沒有 `errors`），同一個 session 的 `Files get /mydrive` 也失敗（錯誤碼沒有記錄）。登出後重新登入就正常。這和 [live-probe-2026-11-09.md](live-probe-2026-11-09.md) §7 記錄的「新登入後約 1% 失敗」是同一類情況。這是第一次實際看到 **119**（在 `SYNO.SynologyDrive.Info` `quota`）。
-- 帳號 A 的 `used` 比測試前多 4 KiB（上表）。帳號 A 有 14 次在最後一段被拒絕的 1 KB 上傳，帳號 B 沒有；這可能有關，但是沒有驗證。
+- **帳號 A 的 `used` 沒有回到開始的值。** 第一輪測試（§2–§4）後多了 0.00390625 MiB（4 KiB），正好是 1 個 1 KB 檔案的用量。暫時資料夾已經永久刪除，`/mydrive` 裡沒有多的項目，所以這個項目用 Drive API 看不到，也不能用 API 清除。原因不明。第二輪測試（§4 的「上層 `id` 在資源回收筒裡」）前後都是 0.00390625，沒有再增加。帳號 B 被配額拒絕的 192 MiB 暫存檔沒有留下用量，所以原因很可能不是被拒絕的上傳。
+- 第二輪測試刪除暫時資料夾時沒有失敗。
 
 ## 沒有涵蓋
 
