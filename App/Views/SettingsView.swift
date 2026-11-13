@@ -14,6 +14,8 @@ struct SettingsView: View {
         .foregroundStyle(Palette.text)
         .background(Palette.surface)
         .frame(width: 560, height: 400)
+        .onAppear { NSApplication.shared.setActivationPolicy(.regular) }
+        .onDisappear { NSApplication.shared.setActivationPolicy(.accessory) }
     }
 
     private var sidebar: some View {
