@@ -6,6 +6,7 @@ mod cancel;
 mod core;
 mod error;
 mod mapping;
+mod permission;
 mod prefetch;
 mod session;
 mod transport;

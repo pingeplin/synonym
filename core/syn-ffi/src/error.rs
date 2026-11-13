@@ -5,7 +5,7 @@ use drive_model::{DriveError, TaskError};
 use sync_core::SyncError;
 use syno_connect::ConnectError;
 
-const FILES_API: &str = "SYNO.SynologyDrive.Files";
+pub(crate) const FILES_API: &str = "SYNO.SynologyDrive.Files";
 
 #[derive(uniffi::Error, thiserror::Error, Debug, Clone, PartialEq, Eq)]
 pub enum CoreError {

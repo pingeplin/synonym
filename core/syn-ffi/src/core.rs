@@ -14,6 +14,7 @@ use crate::backend::{ConnectionState, Login};
 use crate::cancel::{CancelToken, ProgressSink, Transfer};
 use crate::error::{from_store, from_task_errors};
 use crate::mapping::{fp_item, fp_item_versioned, is_view_root, page, page_offset};
+use crate::permission::{Needs, may_be_permission};
 use crate::prefetch::{PrefetchConfig, Prefetcher};
 use crate::session::{CurrentClient, SessionKeeper};
 use crate::{
@@ -213,7 +214,7 @@ impl<D: DriveWrite + 'static> Core<D> {
         let transfer = Transfer { sink: progress, cancel };
         let created = cancel
             .run(async {
-                if is_folder {
+                let created = if is_folder {
                     let parent = &parent;
                     self.session.with_client(|c| async move { Ok(c.create_folder(parent, name).await?) }).await
                 } else {
@@ -225,7 +226,8 @@ impl<D: DriveWrite + 'static> Core<D> {
                         modified_time,
                     };
                     self.upload(&request, &transfer).await
-                }
+                };
+                self.or_permission_denied(created, Needs::WriteInto(&parent)).await
             })
             .await?;
         self.record_local(LocalMutation::Upserted(created.clone()))?;
@@ -267,11 +269,14 @@ impl<D: DriveWrite + 'static> Core<D> {
                     let outcome =
                         self.session.with_client(|c| async move { Ok(c.move_to(id_ref, new_parent).await?) }).await?;
                     if let TaskOutcome::Failed { errors } = outcome {
-                        return Err(from_task_errors(&errors));
+                        let refused = Err(from_task_errors(&errors));
+                        return self.or_permission_denied(refused, Needs::WriteInto(new_parent)).await;
                     }
                 }
                 if let Some(new_name) = &changes.new_name {
-                    self.session.with_client(|c| async move { Ok(c.rename(id_ref, new_name).await?) }).await?;
+                    let renamed =
+                        self.session.with_client(|c| async move { Ok(c.rename(id_ref, new_name).await?) }).await;
+                    self.or_permission_denied(renamed, Needs::Rename(id_ref)).await?;
                 }
                 if changes.content {
                     let local_path = content_path.ok_or_else(|| CoreError::internal("new content has no file"))?;
@@ -309,6 +314,19 @@ impl<D: DriveWrite + 'static> Core<D> {
             return Err(from_task_errors(&errors));
         }
         self.record_local(LocalMutation::Deleted(id))
+    }
+
+    /// A `Files` 1002 becomes `PermissionDenied` when the NAS says now that the account lacks the
+    /// capability the write needed. A `get` that fails keeps the original error.
+    async fn or_permission_denied<T>(&self, result: Result<T, CoreError>, needs: Needs<'_>) -> Result<T, CoreError> {
+        let error = match result {
+            Err(error) if may_be_permission(&error) => error,
+            other => return other,
+        };
+        let item = needs.item();
+        let asked = self.session.with_client(|c| async move { Ok(c.get(item).await?) }).await;
+        let denied = asked.is_ok_and(|fresh| !needs.granted_by(&fresh.capabilities));
+        Err(if denied { CoreError::PermissionDenied } else { error })
     }
 
     /// A change made here drops every prefetched result before the store records it.

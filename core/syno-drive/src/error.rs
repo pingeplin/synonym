@@ -15,7 +15,8 @@ type ErrorTable = [(&'static str, i64, DriveError)];
 
 /// Every measured `(api, code)` (spec 2611.0004 "`(api, code)` 對應表"; measured values in
 /// docs/research/nas-error-codes.md). `PermissionDenied` has no row: the NAS answers a write
-/// without permission with 1002, the same code as a logged-out session. Do not guess a code.
+/// without permission with 1002, the same code as a logged-out session. Do not guess a code;
+/// `syn-ffi` decides from the folder's capabilities (spec 2611.0006).
 const MEASURED: &ErrorTable = &[
     (FILES, 1003, DriveError::NotFound),
     (FILES, 1016, DriveError::QuotaExceeded),
