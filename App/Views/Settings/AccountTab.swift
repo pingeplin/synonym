@@ -2,10 +2,13 @@ import SwiftUI
 
 struct AccountTab: View {
     @ObservedObject var controller: HostController
+    @State private var isSigningIn = false
 
     var body: some View {
         SettingsPage(title: SettingsTab.account.title) {
-            pane.padding(.top, 12)
+            AccountStatus(pane: controller.accountPane, isSigningIn: isSigningIn)
+        } content: {
+            pane
         }
     }
 
@@ -13,20 +16,21 @@ struct AccountTab: View {
     private var pane: some View {
         switch controller.accountPane {
         case .signIn, .otp:
-            SignInView(controller: controller)
+            SignInView(controller: controller, reauthenticate: needsReauthentication, busy: $isSigningIn)
         case .certificate(let expected, let actual):
             CertificateTrustView(controller: controller, expected: expected, actual: actual)
         case .relayConsent:
-            RelayConsentView(controller: controller)
+            RelayConsentPane(controller: controller)
         case .signingOut:
-            Text("正在登出…")
+            EmptyView()
         case .signedIn:
             if let summary = controller.accountSummary {
-                SettingsRow(title: summary.account, note: summary.target, isLast: true) {
-                    Button("登出") { Task { await controller.signOut() } }
-                        .buttonStyle(.synonymSecondary)
-                }
+                SignedInPane(summary: summary) { Task { await controller.signOut() } }
             }
         }
+    }
+
+    private var needsReauthentication: Bool {
+        controller.accountPane == .signIn(reauthenticate: true)
     }
 }
