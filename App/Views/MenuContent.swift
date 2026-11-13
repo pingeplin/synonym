@@ -23,13 +23,7 @@ struct MenuContent: View {
             if !model.details.isEmpty {
                 MenuDetailLines(lines: model.details)
             }
-            HStack(alignment: .top, spacing: 8) {
-                content(for: model.body)
-                if let tab = model.settingsShortcut {
-                    Button("開啟設定") { navigation.show(tab, with: openSettings, closing: dismiss) }
-                        .buttonStyle(.synonymSecondary)
-                }
-            }
+            actions(for: model)
         }
         .font(.system(size: 13))
         .foregroundStyle(Palette.text)
@@ -38,6 +32,19 @@ struct MenuContent: View {
         .background(Palette.surface)
         .onAppear { controller.menuOpened() }
         .onDisappear { controller.menuClosed() }
+    }
+
+    @ViewBuilder
+    private func actions(for model: MenuModel) -> some View {
+        if let tab = model.settingsShortcut {
+            HStack(spacing: 8) {
+                content(for: model.body)
+                Button("開啟設定") { navigation.show(tab, with: openSettings, closing: dismiss) }
+                    .buttonStyle(.synonymSecondary)
+            }
+        } else {
+            content(for: model.body)
+        }
     }
 
     @ViewBuilder
