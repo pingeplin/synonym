@@ -42,7 +42,7 @@ public enum ItemMapping {
     /// Bump when the way an `FpItem` becomes an `NSFileProviderItem` changes (for example its
     /// capabilities). The system keeps the items it already knows; an anchor from another epoch
     /// is refused, so the system lists every item again and picks up the new mapping.
-    public static let mappingEpoch: UInt8 = 1
+    public static let mappingEpoch: UInt8 = 2
 
     public static func syncAnchor(forCoreAnchor anchor: Data) -> NSFileProviderSyncAnchor {
         NSFileProviderSyncAnchor(anchor + [mappingEpoch])
