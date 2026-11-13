@@ -122,8 +122,8 @@ final class SyncPauseTests: XCTestCase {
 
         h.launch { await h.controller.pauseSync() }
         await h.clock.advance(to: 12)
-        await h.controller.resumeSync()
-        await h.clock.advance(to: 25)
+        h.launch { await h.controller.resumeSync() }
+        await h.clock.advance(to: 45)
 
         XCTAssertEqual(h.log.count(reconnect), 0)
         XCTAssertEqual(h.controller.state, .paused)
