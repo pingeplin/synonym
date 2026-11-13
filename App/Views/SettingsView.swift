@@ -19,8 +19,6 @@ struct SettingsView: View {
         .background(FullHeightWindowChrome())
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .onAppear { NSApplication.shared.setActivationPolicy(.regular) }
-        .onDisappear { NSApplication.shared.setActivationPolicy(.accessory) }
     }
 
     /// The whole window, title bar included. The content fills it; SwiftUI adds the title bar's

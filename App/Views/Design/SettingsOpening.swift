@@ -35,8 +35,9 @@ struct MenuBarLabel: View {
     }
 }
 
-/// Opening Synonym again while it runs shows the Settings window. The menu-bar icon can be
-/// hidden behind the notch, and then the app has no other entry.
+/// Opening Synonym again while it runs (a click on its Dock icon) shows the Settings window.
+/// The menu-bar icon can be hidden behind the notch, so the Dock icon is the entry that is
+/// always there.
 final class ReopenHandler: NSObject, NSApplicationDelegate {
     var reopened: () -> Void = {}
 

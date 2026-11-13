@@ -30,7 +30,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Synonym
-        LSUIElement: true
+        CFBundleIconFile: AppIcon
         NSLocalNetworkUsageDescription: Synonym connects to your Synology NAS on the local network.
     entitlements:
       path: App/Synonym.entitlements
@@ -103,7 +103,7 @@ targets:
     sources:
       - SynonymTests
       - path: App
-        excludes: ["HostAppEntry.swift", "SynonymApp.swift", "Info.plist", "*.entitlements"]
+        excludes: ["HostAppEntry.swift", "SynonymApp.swift", "Resources/**", "Info.plist", "*.entitlements"]
       - Extension/FileProviderItem.swift
       - Extension/ErrorMapping.swift
     dependencies:
