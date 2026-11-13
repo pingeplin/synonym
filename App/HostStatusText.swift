@@ -8,17 +8,17 @@ enum HostStatusText {
         switch state {
         case .signedOut: lines = ["尚未登入"]
         case .needsSignIn: lines = ["請重新登入"]
-        case .registering: lines = ["正在準備 Finder 裡的 Synonym…"]
-        case .needsEnable: lines = ["需要啟用 Synonym"]
+        case .registering: lines = ["正在設定"]
+        case .needsEnable: lines = ["需要啟用延伸功能"]
         case .running(let lastSync):
             lines = [lastSync.map { "已同步（\($0.formatted(date: .omitted, time: .shortened))）" } ?? "已連線"]
         case .offline: lines = ["離線"]
         case .needsRelayConsent: lines = ["需要你的同意"]
         case .needsCertificateTrust: lines = ["憑證需要確認"]
-        case .signingOut: lines = ["正在登出…"]
+        case .signingOut: lines = ["正在登出"]
         case .error(.unreachable): lines = ["無法連線"]
-        case .error(.registerFailed): lines = ["無法在 Finder 裡加入 Synonym"]
-        case .error(.removeFailed): lines = ["domain 移除失敗"]
+        case .error(.registerFailed): lines = ["無法完成設定"]
+        case .error(.removeFailed): lines = ["無法完成登出"]
         }
         guard state.polls else { return lines }
         if let route {

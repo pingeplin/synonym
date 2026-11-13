@@ -1,13 +1,14 @@
 /// What the 進階 tab says about the File Provider extension.
-enum AdvancedExtensionStatus: Equatable {
-    case running, needsEnable, preparing, signedOut
+enum ExtensionStatus: Equatable {
+    case running, needsEnable, preparing, failed, signedOut
 
     init(_ state: HostState) {
         switch state {
-        case .running, .offline, .error(.unreachable): self = .running
         case .needsEnable: self = .needsEnable
         case .registering: self = .preparing
-        default: self = .signedOut
+        case .error(.registerFailed): self = .failed
+        case .signedOut, .signingOut, .error(.removeFailed): self = .signedOut
+        case .running, .offline, .needsSignIn, .needsRelayConsent, .needsCertificateTrust, .error(.unreachable): self = .running
         }
     }
 
@@ -15,7 +16,8 @@ enum AdvancedExtensionStatus: Equatable {
         switch self {
         case .running: "執行中"
         case .needsEnable: "需要啟用"
-        case .preparing: "正在準備"
+        case .preparing: "正在設定"
+        case .failed: "無法完成設定"
         case .signedOut: "未登入"
         }
     }
@@ -25,6 +27,7 @@ enum AdvancedExtensionStatus: Equatable {
         case .running: .ok
         case .needsEnable: .warning
         case .preparing: .busy
+        case .failed: .error
         case .signedOut: .idle
         }
     }

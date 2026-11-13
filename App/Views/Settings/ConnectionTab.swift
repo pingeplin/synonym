@@ -6,7 +6,7 @@ struct ConnectionTab: View {
     var body: some View {
         SettingsPage(title: SettingsTab.connection.title) {
             SettingsRow(title: "目前連線方式") {
-                Text(controller.route?.settingsName ?? "—")
+                Text(controller.route?.name ?? "—")
                     .foregroundStyle(Palette.secondaryText)
             }
             SettingsRow(

@@ -4,13 +4,14 @@ struct MenuContent: View {
     @ObservedObject var controller: HostController
     @ObservedObject var navigation: SettingsNavigation
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let model = controller.menuModel
         VStack(alignment: .leading, spacing: 10) {
             MenuStatusRow(tone: model.tone, title: model.title) {
                 MoreMenu(
-                    openSettings: { navigation.show(navigation.tab, with: openSettings) },
+                    openSettings: { navigation.show(navigation.tab, with: openSettings, closing: dismiss) },
                     quit: { NSApplication.shared.terminate(nil) }
                 )
             }
@@ -32,9 +33,9 @@ struct MenuContent: View {
     private func content(for body: MenuBody) -> some View {
         switch body {
         case .signIn:
-            primaryButton("登入") { navigation.show(.account, with: openSettings) }
+            primaryButton("登入") { navigation.show(.account, with: openSettings, closing: dismiss) }
         case .certificate:
-            MenuCertificateNotice { navigation.show(.account, with: openSettings) }
+            MenuCertificateNotice { navigation.show(.account, with: openSettings, closing: dismiss) }
         case .enableExtension:
             EnableExtensionView()
         case .relayConsent:

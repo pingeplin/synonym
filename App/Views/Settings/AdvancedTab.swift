@@ -6,14 +6,14 @@ struct AdvancedTab: View {
     var body: some View {
         SettingsPage(title: SettingsTab.advanced.title) {
             SettingsRow(title: "檔案提供者延伸功能", note: "Finder 經由這個延伸功能讀寫檔案。", isLast: true) {
-                AdvancedExtensionStatusView(status: AdvancedExtensionStatus(controller.state))
+                ExtensionStatusView(status: ExtensionStatus(controller.state))
             }
         }
     }
 }
 
-private struct AdvancedExtensionStatusView: View {
-    let status: AdvancedExtensionStatus
+private struct ExtensionStatusView: View {
+    let status: ExtensionStatus
 
     var body: some View {
         HStack(spacing: 6) {
@@ -25,11 +25,12 @@ private struct AdvancedExtensionStatusView: View {
     }
 }
 
-private extension AdvancedExtensionStatus {
+private extension ExtensionStatus {
     var color: Color {
         switch self {
         case .running: Palette.ok
         case .needsEnable: Palette.warning
+        case .failed: Palette.error
         case .preparing, .signedOut: Palette.secondaryText
         }
     }

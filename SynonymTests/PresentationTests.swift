@@ -71,4 +71,17 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(ConnectTarget.quickConnect(id: "my-id").displayName, "my-id")
         XCTAssertEqual(ConnectTarget.direct(host: "nas.example", port: 5001, trustedSha256: nil).displayName, "nas.example:5001")
     }
+
+    func testH47ExtensionStatusOfEveryState() {
+        XCTAssertEqual(Self.states.map(ExtensionStatus.init), [
+            .signedOut, .preparing, .needsEnable, .running, .running, .running,
+            .running, .running, .signedOut,
+            .running, .failed, .signedOut,
+        ])
+    }
+
+    func testH47RouteNameIsTheStatusLineWithoutItsLabel() {
+        XCTAssertEqual(ConnectionRoute.lanIp.name, "區域網路直連")
+        XCTAssertEqual(ConnectionRoute.relay.statusLine, "連線方式：Synology 中繼")
+    }
 }
