@@ -49,8 +49,8 @@ final class SyncPauseTests: XCTestCase {
 
     func testH67TheStateIsPausedBeforeTheDisconnectEnds() async {
         let h = Harness()
-        h.domains.operationDuration = 10
         await h.signedIn()
+        h.domains.operationDuration = 10
         await h.clock.advance(to: 10)
 
         h.launch { await h.controller.pauseSync() }
@@ -116,8 +116,8 @@ final class SyncPauseTests: XCTestCase {
 
     func testH67ASecondPressWhileTheFirstRunsDoesNothing() async {
         let h = Harness()
-        h.domains.operationDuration = 10
         await h.signedIn()
+        h.domains.operationDuration = 10
         await h.clock.advance(to: 10)
 
         h.launch { await h.controller.pauseSync() }
