@@ -36,7 +36,7 @@ final class IssueListTests: XCTestCase {
 
         XCTAssertEqual(rows.map(\.reason), [
             "上傳失敗：NAS 的空間不足。",
-            "檔名中有 NAS 不接受的字元。",
+            "NAS 不接受這個檔名。",
             "你的帳號沒有寫入這個資料夾的權限。",
             "上傳失敗：檔案被鎖定，稍後會自動重試。",
             "上傳失敗：NAS 回傳錯誤 1002。",

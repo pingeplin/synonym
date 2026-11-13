@@ -52,7 +52,7 @@ struct IssueRow: Equatable, Identifiable {
         let failure = issue.operation.word + "失敗："
         switch issue.errorClass {
         case .quota: return failure + "NAS 的空間不足。"
-        case .illegalName: return "檔名中有 NAS 不接受的字元。"
+        case .illegalName: return "NAS 不接受這個檔名。"
         case .permission: return "你的帳號沒有寫入這個資料夾的權限。"
         case .locked: return failure + "檔案被鎖定，稍後會自動重試。"
         case .other: return failure + (issue.nasCode.map { "NAS 回傳錯誤 \($0)。" } ?? "無法同步。")

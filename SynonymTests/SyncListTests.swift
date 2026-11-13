@@ -307,7 +307,7 @@ final class SyncListTests: XCTestCase {
         let rows = classes.map { recentRow(finished("t", .upload, total: 1000, failed: .some($0))) }
 
         XCTAssertEqual(rows.map(\.detail), [
-            "上傳失敗 · NAS 空間不足", "上傳失敗 · 檔名有 NAS 不接受的字元", "上傳失敗 · 沒有寫入權限", "上傳失敗 · 檔案被鎖定",
+            "上傳失敗 · NAS 空間不足", "上傳失敗 · NAS 不接受這個檔名", "上傳失敗 · 沒有寫入權限", "上傳失敗 · 檔案被鎖定",
             "上傳失敗", "上傳失敗",
         ])
         XCTAssertEqual(rows.map(\.retry), [.quota, nil, nil, nil, nil, nil])

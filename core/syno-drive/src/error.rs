@@ -13,9 +13,16 @@ const TEAM_FOLDERS_LOGGED_OUT: i64 = 105;
 /// One row: this code from this API means this error, for every method of the API.
 type ErrorTable = [(&'static str, i64, DriveError)];
 
-/// Every measured `(api, code)` (spec 2611.0004 "`(api, code)` 對應表"). `QuotaExceeded`,
-/// `IllegalName` and `PermissionDenied` have no row: their codes are not measured. Do not guess one.
-const MEASURED: &ErrorTable = &[(FILES, 1003, DriveError::NotFound), (FILES, 1054, DriveError::UploadLocked)];
+/// Every measured `(api, code)` (spec 2611.0004 "`(api, code)` 對應表"; measured values in
+/// docs/research/nas-error-codes.md). `PermissionDenied` has no row: the NAS answers a write
+/// without permission with 1002, the same code as a logged-out session. Do not guess a code.
+const MEASURED: &ErrorTable = &[
+    (FILES, 1003, DriveError::NotFound),
+    (FILES, 1016, DriveError::QuotaExceeded),
+    (FILES, 1032, DriveError::IllegalName),
+    (FILES, 1035, DriveError::IllegalName),
+    (FILES, 1054, DriveError::UploadLocked),
+];
 
 /// Codes that make `Session` log in again once (spec 2611.0004 "Session 過期的錯誤碼").
 pub(crate) fn is_session_expired(endpoint: Endpoint, code: i64) -> bool {
@@ -101,6 +108,18 @@ mod tests {
 
         assert_eq!(classify(INJECTED, SYNTHETIC_CALL, 4), unclassified(SYNTHETIC_CALL, 4));
         assert_eq!(classify(INJECTED, files_list, 1), unclassified(files_list, 1));
+    }
+
+    #[test]
+    fn s57_measured_quota_and_name_codes_of_files() {
+        let upload = Endpoint { api: FILES, method: "upload", version: 2 };
+        let create = Endpoint { api: FILES, method: "create", version: 2 };
+
+        assert_eq!(api_error(upload, 1016), DriveError::QuotaExceeded);
+        assert_eq!(api_error(create, 1032), DriveError::IllegalName);
+        assert_eq!(api_error(upload, 1035), DriveError::IllegalName);
+        assert_eq!(api_error(create, 1002), unclassified(create, 1002));
+        assert_eq!(api_error(SYNTHETIC_CALL, 1016), unclassified(SYNTHETIC_CALL, 1016));
     }
 
     #[test]

@@ -151,7 +151,7 @@ private extension ErrorClass {
     var shortReason: String? {
         switch self {
         case .quota: "NAS 空間不足"
-        case .illegalName: "檔名有 NAS 不接受的字元"
+        case .illegalName: "NAS 不接受這個檔名"
         case .permission: "沒有寫入權限"
         case .locked: "檔案被鎖定"
         case .other: nil
