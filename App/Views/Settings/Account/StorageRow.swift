@@ -12,7 +12,7 @@ struct StorageRow: View {
                     Spacer(minLength: 0)
                     value
                 }
-                StorageBar(fraction: fraction)
+                ProgressBar(fraction: fraction)
                 Text(usage.note)
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.secondaryText)
@@ -31,20 +31,5 @@ struct StorageRow: View {
         Text(usage.text)
             .monospacedDigit()
             .foregroundStyle(Palette.secondaryText)
-    }
-}
-
-private struct StorageBar: View {
-    let fraction: Double
-
-    var body: some View {
-        GeometryReader { geometry in
-            Capsule()
-                .fill(Palette.primaryFill)
-                .frame(width: geometry.size.width * fraction)
-        }
-        .frame(height: 6)
-        .background(Palette.track, in: Capsule())
-        .accessibilityHidden(true)
     }
 }

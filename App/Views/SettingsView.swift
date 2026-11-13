@@ -28,7 +28,7 @@ struct SettingsView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(SettingsTab.allCases) { tab in
+            ForEach(shownTabs) { tab in
                 Button { navigation.tab = tab } label: {
                     HStack(spacing: 8) {
                         Image(systemName: tab.symbol).frame(width: 16)
@@ -53,6 +53,10 @@ struct SettingsView: View {
         .background(Palette.sidebar)
     }
 
+    private var shownTabs: [SettingsTab] {
+        SettingsTab.shown(hasIssues: !controller.activityDigest.issues.isEmpty, selected: navigation.tab)
+    }
+
     @ViewBuilder
     private var page: some View {
         switch navigation.tab {
@@ -60,6 +64,7 @@ struct SettingsView: View {
         case .general: GeneralTab(controller: controller)
         case .connection: ConnectionTab(controller: controller)
         case .advanced: AdvancedTab(controller: controller)
+        case .issues: IssuesTab(controller: controller)
         case .about: AboutTab()
         }
     }
@@ -72,6 +77,7 @@ private extension SettingsTab {
         case .general: "slider.horizontal.3"
         case .connection: "point.topleft.down.to.point.bottomright.curvepath"
         case .advanced: "chevron.left.forwardslash.chevron.right"
+        case .issues: "exclamationmark.triangle"
         case .about: "info.circle"
         }
     }

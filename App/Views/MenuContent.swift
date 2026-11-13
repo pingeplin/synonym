@@ -22,10 +22,19 @@ struct MenuContent: View {
                     .foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if !model.details.isEmpty {
+            if let progress = model.sync.progress {
+                SyncProgressSummary(progress: progress)
+            } else if !model.details.isEmpty {
                 MenuDetailLines(lines: model.details)
             }
             actions(for: model)
+            if model.sync.hasList {
+                MenuSyncList(
+                    sync: model.sync,
+                    openIssues: { navigation.show(.issues, with: openSettings, closing: dismiss) },
+                    retry: { errorClass in Task { await controller.retryIssues(errorClass) } }
+                )
+            }
         }
         .font(.system(size: 13))
         .foregroundStyle(Palette.text)

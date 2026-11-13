@@ -33,12 +33,33 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
+/// The small outlined button at the end of a list row.
+struct CompactButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13))
+            .foregroundStyle(Palette.text)
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .background(Palette.secondaryFill, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.secondaryBorder))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+    }
+}
+
 extension ButtonStyle where Self == PrimaryButtonStyle {
     static var synonymPrimary: PrimaryButtonStyle { PrimaryButtonStyle() }
 }
 
 extension ButtonStyle where Self == SecondaryButtonStyle {
     static var synonymSecondary: SecondaryButtonStyle { SecondaryButtonStyle() }
+}
+
+extension ButtonStyle where Self == CompactButtonStyle {
+    static var synonymCompact: CompactButtonStyle { CompactButtonStyle() }
 }
 
 /// The 8-point status sign beside a status title.

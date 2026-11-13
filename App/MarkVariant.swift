@@ -11,4 +11,10 @@ enum MarkVariant: Equatable, CaseIterable {
         case .needsEnable, .needsSignIn, .needsRelayConsent, .needsCertificateTrust, .error: self = .attention
         }
     }
+
+    /// An issue while the sync runs needs the user, as the other `attention` states do.
+    init(state: HostState, hasIssues: Bool) {
+        let variant = MarkVariant(state)
+        self = variant == .connected && hasIssues ? .attention : variant
+    }
 }

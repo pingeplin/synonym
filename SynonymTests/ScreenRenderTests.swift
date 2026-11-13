@@ -29,6 +29,21 @@ final class ScreenRenderTests: XCTestCase {
         }
     }
 
+    func testMenuWithTransfersAndIssues() async throws {
+        let states: [ScreenState] = [.syncing, .syncingWithIssues, .recent, .recentWithIssues, .issues]
+        for state in states {
+            let h = Harness()
+            await state.arrange(h)
+            try await render(MenuContent(controller: h.controller, navigation: SettingsNavigation()), name: "menu-\(state.name)")
+        }
+    }
+
+    func testIssuesTab() async throws {
+        try await renderSettings(.issues, tab: .issues, name: "settings-issues-board")
+        try await renderSettings(.manyIssues, tab: .issues, name: "settings-issues-many")
+        try await renderSettings(.issues, tab: .account, name: "settings-account-with-issues")
+    }
+
     func testEachMenuBarMark() async throws {
         for variant in MarkVariant.allCases {
             let mark = MarkView(variant: variant, side: 72)

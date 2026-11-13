@@ -848,7 +848,10 @@ final class HostController: ObservableObject {
     }
 
     var menuModel: MenuModel {
-        MenuModel(state: state, route: route, menuIsOpen: menuIsOpen, trafficRate: trafficRate)
+        MenuModel(
+            state: state, route: route, menuIsOpen: menuIsOpen, trafficRate: trafficRate,
+            activity: activityDigest, now: deps.sleeper.unixMilliseconds, timeZone: .current
+        )
     }
 
     var accountPane: AccountPane {

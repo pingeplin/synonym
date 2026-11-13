@@ -24,7 +24,7 @@ struct SynonymApp: App {
         MenuBarExtra {
             MenuContent(controller: controller, navigation: navigation)
         } label: {
-            MenuBarLabel(variant: MarkVariant(controller.state), navigation: navigation)
+            MenuBarLabel(variant: controller.markVariant, navigation: navigation)
         }
         .menuBarExtraStyle(.window)
 

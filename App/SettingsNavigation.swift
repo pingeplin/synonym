@@ -1,7 +1,7 @@
 import Combine
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case account, general, connection, advanced, about
+    case account, general, connection, advanced, issues, about
 
     var id: String { rawValue }
 
@@ -11,8 +11,15 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: "一般"
         case .connection: "連線"
         case .advanced: "進階"
+        case .issues: "問題"
         case .about: "關於"
         }
+    }
+
+    /// The tabs of the sidebar. 「問題」 is there only with issues, or while it is selected:
+    /// it does not go away under the user when the last issue goes.
+    static func shown(hasIssues: Bool, selected: SettingsTab) -> [SettingsTab] {
+        allCases.filter { $0 != .issues || hasIssues || selected == .issues }
     }
 }
 
