@@ -8,7 +8,7 @@ mod quota;
 mod task;
 mod upload;
 
-pub use api::{DriveRead, DriveWrite};
+pub use api::{DriveRead, DriveWrite, ExpiryDoubt};
 pub use error::DriveError;
 pub use id::FileId;
 pub use item::{Capabilities, Item, ItemKind, View, ViewKind};

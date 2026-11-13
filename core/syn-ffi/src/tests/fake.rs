@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use drive_model::{
-    DriveError, DriveQuota, DriveRead, DriveWrite, FileId, Item, Progress, Quota, TaskError, TaskOutcome, TaskTarget,
-    UploadJournal, UploadKey, UploadRequest, View,
+    DriveError, DriveQuota, DriveRead, DriveWrite, ExpiryDoubt, FileId, Item, Progress, Quota, TaskError, TaskOutcome,
+    TaskTarget, UploadJournal, UploadKey, UploadRequest, View,
 };
 use sync_core::testing::FakeDrive;
 use syno_connect::{ConnectError, RelayPolicy, Route};
@@ -30,6 +30,18 @@ pub enum Method {
     MoveTo,
     Delete,
     Quota,
+}
+
+/// What the fake did, in order: a request of a method, or the re-login of its session layer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Request(Method),
+    Relogin,
+}
+
+/// The code `syno-drive` takes for a logged-out session and answers with one re-login.
+fn is_logged_out_code(error: &DriveError) -> bool {
+    matches!(error, DriveError::Api { code: 1002, api, .. } if api == "SYNO.SynologyDrive.Files")
 }
 
 /// How the next `move_to` or `delete` ends.
@@ -111,7 +123,8 @@ struct ListHold {
 #[derive(Default)]
 struct WriteState {
     calls: HashMap<Method, usize>,
-    failures: HashMap<Method, VecDeque<DriveError>>,
+    steps: Vec<Step>,
+    answers: HashMap<Method, VecDeque<Option<DriveError>>>,
     holds: HashMap<Method, Arc<Notify>>,
     list_failures: HashMap<FileId, DriveError>,
     list_holds: HashMap<FileId, ListHold>,
@@ -167,8 +180,20 @@ impl FakeWrite {
         self.state().quota = quota;
     }
 
+    /// The next request of `method` that has no queued answer yet gets `error`.
     pub fn fail_next(&self, method: Method, error: DriveError) {
-        self.state().failures.entry(method).or_default().push_back(error);
+        self.state().answers.entry(method).or_default().push_back(Some(error));
+    }
+
+    /// The next request of `method` that has no queued answer yet succeeds; for an error after it.
+    pub fn pass_next(&self, method: Method) {
+        self.state().answers.entry(method).or_default().push_back(None);
+    }
+
+    /// `error` for the next request of `method` and for its resend after the re-login.
+    pub fn keep_failing(&self, method: Method, error: DriveError) {
+        self.fail_next(method, error.clone());
+        self.fail_next(method, error);
     }
 
     /// The next call of `method` waits until the returned `Notify` is notified.
@@ -229,7 +254,7 @@ impl FakeWrite {
 
     /// The per-folder controls, after the per-method ones of `enter`.
     async fn list_when_released(&self, folder: &FileId) -> Result<Vec<Item>, DriveError> {
-        self.enter(Method::List).await?;
+        self.enter(Method::List, None).await?;
         if let Some(error) = self.state().list_failures.get(folder).cloned() {
             return Err(error);
         }
@@ -250,19 +275,54 @@ impl FakeWrite {
         self.state().partial_download = Some(bytes);
     }
 
+    /// The requests of `method`, resends included.
     pub fn calls(&self, method: Method) -> usize {
         self.state().calls.get(&method).copied().unwrap_or(0)
+    }
+
+    pub fn steps(&self) -> Vec<Step> {
+        self.state().steps.clone()
+    }
+
+    pub fn relogins(&self) -> usize {
+        self.steps().iter().filter(|step| **step == Step::Relogin).count()
     }
 
     pub fn total_calls(&self) -> usize {
         self.state().calls.values().sum()
     }
 
-    /// Counts the call, waits when held, then fails when an error is queued.
-    async fn enter(&self, method: Method) -> Result<(), DriveError> {
+    /// One call, as the session layer of `DriveClient` sends it: a request that is answered as
+    /// logged out is resent once after a re-login, unless the `doubt` explains the code first.
+    async fn enter(&self, method: Method, doubt: Option<&dyn ExpiryDoubt>) -> Result<(), DriveError> {
+        let logged_out = match self.request(method).await {
+            Err(error) if is_logged_out_code(&error) => error,
+            answer => return answer,
+        };
+        if let Some(doubt) = doubt
+            && self.explained(doubt).await
+        {
+            return Err(logged_out);
+        }
+        self.state().steps.push(Step::Relogin);
+        self.request(method).await
+    }
+
+    /// One `get` request of the witness, never resent; a read that fails explains nothing.
+    async fn explained(&self, doubt: &dyn ExpiryDoubt) -> bool {
+        let read = match self.request(Method::Get).await {
+            Ok(()) => self.drive.get(doubt.witness()).await,
+            Err(error) => Err(error),
+        };
+        read.is_ok_and(|witness| doubt.explains(&witness))
+    }
+
+    /// Records the request, waits when held, then fails when an error is queued.
+    async fn request(&self, method: Method) -> Result<(), DriveError> {
         let (hold, connection) = {
             let mut s = self.state();
             *s.calls.entry(method).or_default() += 1;
+            s.steps.push(Step::Request(method));
             (s.holds.remove(&method), s.connection.clone())
         };
         if let Some(connection) = connection {
@@ -271,7 +331,7 @@ impl FakeWrite {
         if let Some(hold) = hold {
             hold.notified().await;
         }
-        match self.state().failures.get_mut(&method).and_then(VecDeque::pop_front) {
+        match self.state().answers.get_mut(&method).and_then(VecDeque::pop_front).flatten() {
             Some(error) => Err(error),
             None => Ok(()),
         }
@@ -308,7 +368,7 @@ fn free_name(taken: &[Item], name: &str) -> String {
 #[async_trait]
 impl DriveRead for FakeWrite {
     async fn list_views(&self) -> Result<Vec<View>, DriveError> {
-        self.enter(Method::ListViews).await?;
+        self.enter(Method::ListViews, None).await?;
         self.drive.list_views().await
     }
 
@@ -320,7 +380,7 @@ impl DriveRead for FakeWrite {
     }
 
     async fn get(&self, id: &FileId) -> Result<Item, DriveError> {
-        self.enter(Method::Get).await?;
+        self.enter(Method::Get, None).await?;
         self.drive.get(id).await
     }
 }
@@ -328,7 +388,7 @@ impl DriveRead for FakeWrite {
 #[async_trait]
 impl DriveQuota for FakeWrite {
     async fn quota(&self) -> Result<Option<Quota>, DriveError> {
-        self.enter(Method::Quota).await?;
+        self.enter(Method::Quota, None).await?;
         Ok(self.state().quota)
     }
 }
@@ -341,7 +401,7 @@ impl DriveWrite for FakeWrite {
         if let Some(bytes) = self.state().partial_download.take() {
             std::fs::write(dest, &content[..bytes.min(content.len())]).unwrap();
         }
-        self.enter(Method::Download).await?;
+        self.enter(Method::Download, None).await?;
         self.item(id)?;
         std::fs::write(dest, &content).map_err(|e| DriveError::LocalIo(e.to_string()))?;
         let total = content.len() as u64;
@@ -355,6 +415,7 @@ impl DriveWrite for FakeWrite {
         req: UploadRequest,
         journal: &dyn UploadJournal,
         progress: &dyn Progress,
+        doubt: Option<&dyn ExpiryDoubt>,
     ) -> Result<Item, DriveError> {
         let content = std::fs::read(&req.local_path).map_err(|e| DriveError::LocalIo(e.to_string()))?;
         let key = UploadKey {
@@ -364,7 +425,7 @@ impl DriveWrite for FakeWrite {
             modified_time: req.modified_time,
         };
         journal.save(&key, "tmp-1")?;
-        self.enter(Method::Upload).await?;
+        self.enter(Method::Upload, doubt).await?;
         let text = String::from_utf8_lossy(&content).into_owned();
         let id = match self.child_named(&req.parent, &req.name) {
             Some(existing) => existing.file_id,
@@ -377,14 +438,19 @@ impl DriveWrite for FakeWrite {
         self.item(&id)
     }
 
-    async fn create_folder(&self, parent: &FileId, name: &str) -> Result<Item, DriveError> {
-        self.enter(Method::CreateFolder).await?;
+    async fn create_folder(
+        &self,
+        parent: &FileId,
+        name: &str,
+        doubt: Option<&dyn ExpiryDoubt>,
+    ) -> Result<Item, DriveError> {
+        self.enter(Method::CreateFolder, doubt).await?;
         let id = self.drive.create_folder(parent, name);
         self.item(&id)
     }
 
-    async fn rename(&self, id: &FileId, name: &str) -> Result<Item, DriveError> {
-        self.enter(Method::Rename).await?;
+    async fn rename(&self, id: &FileId, name: &str, doubt: Option<&dyn ExpiryDoubt>) -> Result<Item, DriveError> {
+        self.enter(Method::Rename, doubt).await?;
         self.item(id)?;
         self.drive.rename(id, name);
         self.item(id)
@@ -392,7 +458,7 @@ impl DriveWrite for FakeWrite {
 
     /// A name clash in the destination renames the moved item (`autorename`).
     async fn move_to(&self, id: &FileId, new_parent: &FileId) -> Result<TaskOutcome, DriveError> {
-        self.enter(Method::MoveTo).await?;
+        self.enter(Method::MoveTo, None).await?;
         let item = self.item(id)?;
         let outcome = self.state().outcomes.remove(&Method::MoveTo);
         if let Some(failed) = refused(outcome) {
@@ -418,7 +484,7 @@ impl DriveWrite for FakeWrite {
     }
 
     async fn delete(&self, id: &FileId) -> Result<TaskOutcome, DriveError> {
-        self.enter(Method::Delete).await?;
+        self.enter(Method::Delete, None).await?;
         self.item(id)?;
         let outcome = self.state().outcomes.remove(&Method::Delete);
         if let Some(failed) = refused(outcome) {

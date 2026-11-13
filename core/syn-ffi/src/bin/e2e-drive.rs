@@ -127,17 +127,18 @@ async fn command(client: &DriveClient, args: &[String]) -> Result<(), String> {
         "mkdir" => {
             let name = test_folder(arg(args, 1)?)?;
             let root = my_drive(client).await?;
-            client.create_folder(&root, name).await.map_err(|e| e.to_string())?;
+            client.create_folder(&root, name, None).await.map_err(|e| e.to_string())?;
         }
         "upload" => {
             let request = upload_request(client, args).await?;
-            let item = client.upload(request, &MemJournal::default(), &Silent).await.map_err(|e| e.to_string())?;
+            let item =
+                client.upload(request, &MemJournal::default(), &Silent, None).await.map_err(|e| e.to_string())?;
             println!("{}", item.file_id);
         }
         "time-upload" => {
             let request = upload_request(client, args).await?;
             let started = Instant::now();
-            let result = client.upload(request, &MemJournal::default(), &Silent).await;
+            let result = client.upload(request, &MemJournal::default(), &Silent, None).await;
             println!("elapsed_ms={}", started.elapsed().as_millis());
             println!("{}", result.map_err(|e| e.to_string())?.file_id);
         }

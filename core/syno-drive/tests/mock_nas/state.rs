@@ -107,6 +107,17 @@ impl Tree {
         id
     }
 
+    /// The account loses one capability of `id` (for example `can_write`); `get` reports it.
+    pub fn deny(&mut self, id: &str, flag: &str) {
+        let mut capabilities = self.item_json(id)["capabilities"].take();
+        capabilities[flag] = json!(false);
+        self.nodes.get_mut(id).unwrap().capabilities = Some(capabilities);
+    }
+
+    pub fn allows(&self, id: &str, flag: &str) -> bool {
+        self.item_json(id)["capabilities"][flag].as_bool().unwrap_or(false)
+    }
+
     /// Every change raises `change_id` on the whole path to the root (live-probe §1).
     pub fn touch(&mut self, id: &str) {
         self.counter += 1;

@@ -106,6 +106,10 @@ pub struct Faults {
     pub expire_sessions_before: Option<(&'static str, &'static str)>,
     /// Not NAS behavior: a proxy page with this HTTP status instead of the next download, this many times.
     pub download_status: Option<(u16, usize)>,
+    /// Every upload request from this one on (1-based, queries included) is answered 1002 although
+    /// the session is valid. Measured only for the last slice of a 1 KB file into a read-only
+    /// folder (nas-error-codes.md §3.2); the other positions are assumed.
+    pub refuse_uploads_from: Option<usize>,
 }
 
 pub struct State {
@@ -133,6 +137,11 @@ pub struct State {
 }
 
 pub const FILES: &str = "SYNO.SynologyDrive.Files";
+/// Measured for `create`, `update` and the last slice of `upload` without the permission, and for
+/// a rename to one of `UNCLASSIFIED_NAMES` (nas-error-codes.md §3.2, §2.3). The state of the
+/// temporary file after a refused last slice is not measured; the mock keeps it.
+const WRITE_REFUSED: i64 = 1002;
+const UNCLASSIFIED_NAMES: [&str; 3] = ["\\", ".", ".."];
 pub const TASKS: &str = "SYNO.SynologyDrive.Tasks";
 pub const TEAM_FOLDERS: &str = "SYNO.SynologyDrive.TeamFolders";
 pub const AUTH: &str = "SYNO.API.Auth";
@@ -518,6 +527,9 @@ impl Ctx {
         };
         let mut s = self.state();
         let Some((parent, name)) = split_child(&s.tree, &path) else { return envelope_err(1003) };
+        if !s.tree.allows(&parent, "can_write") {
+            return envelope_err(WRITE_REFUSED);
+        }
         let id = s.tree.insert(&parent, &name, kind == "folder", Vec::new(), 0);
         envelope_ok(s.tree.item_json(&id))
     }
@@ -528,6 +540,9 @@ impl Ctx {
         };
         let mut s = self.state();
         let Some(id) = s.tree.resolve(&path) else { return envelope_err(1003) };
+        if !s.tree.allows(&id, "can_rename") || UNCLASSIFIED_NAMES.contains(&name.as_str()) {
+            return envelope_err(WRITE_REFUSED);
+        }
         s.tree.nodes.get_mut(&id).unwrap().name = name;
         s.tree.nodes.get_mut(&id).unwrap().revisions += 1;
         s.tree.touch(&id);
@@ -678,15 +693,16 @@ impl Ctx {
         if let Some(fault) = self.take_fault(&rec) {
             return fault;
         }
-        {
+        let refused = {
             let mut s = self.state();
             s.upload_requests += 1;
             if s.faults.expire_sessions_at_upload == Some(s.upload_requests) {
                 s.sessions.clear();
             }
-        }
+            s.faults.refuse_uploads_from.is_some_and(|from| s.upload_requests >= from)
+        };
         let boundary = multipart::boundary(rec.header("content-type")).unwrap_or_default();
-        if let Some(code) = self.session_error(&rec) {
+        if let Some(code) = self.session_error(&rec).or(refused.then_some(WRITE_REFUSED)) {
             self.reject_after_reading(index, body, &boundary).await?;
             return Ok(envelope_err(code));
         }
@@ -806,10 +822,14 @@ impl Ctx {
         if rec.header("x-file-chunk-end") != "true" {
             return Ok(envelope_ok(json!({"tmp_newly_created": newly_created, "uploaded_size": size})));
         }
-        let content = s.tmp.remove(tmp_id).unwrap().data;
         let path = parsed.fields.get("path").cloned().unwrap_or_default();
+        let target = split_child(&s.tree, &path);
+        if target.as_ref().is_some_and(|(parent, _)| !s.tree.allows(parent, "can_write")) {
+            return Ok(envelope_err(WRITE_REFUSED));
+        }
+        let content = s.tmp.remove(tmp_id).unwrap().data;
         let modified_time: i64 = rec.param("modified_time").parse().unwrap_or(0);
-        let Some((parent, name)) = split_child(&s.tree, &path) else { return Ok(envelope_err(1003)) };
+        let Some((parent, name)) = target else { return Ok(envelope_err(1003)) };
         let id = match s.tree.child(&parent, &name) {
             Some(existing) => {
                 let n = s.tree.nodes.get_mut(&existing).unwrap();

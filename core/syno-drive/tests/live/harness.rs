@@ -108,7 +108,7 @@ impl Sandbox {
         progress: &dyn Progress,
     ) -> Result<Item, DriveError> {
         self.assert_inside(&req.parent);
-        let item = self.client.upload(req, journal, progress).await?;
+        let item = self.client.upload(req, journal, progress, None).await?;
         self.adopt(&item.file_id);
         Ok(item)
     }
@@ -120,14 +120,14 @@ impl Sandbox {
 
     pub async fn create_folder(&self, parent: &FileId, name: &str) -> Item {
         self.assert_inside(parent);
-        let item = self.client.create_folder(parent, name).await.expect("create_folder");
+        let item = self.client.create_folder(parent, name, None).await.expect("create_folder");
         self.adopt(&item.file_id);
         item
     }
 
     pub async fn rename(&self, id: &FileId, name: &str) -> Item {
         self.assert_inside(id);
-        self.client.rename(id, name).await.expect("rename")
+        self.client.rename(id, name, None).await.expect("rename")
     }
 
     pub async fn move_to(&self, id: &FileId, parent: &FileId) -> TaskOutcome {
@@ -169,7 +169,7 @@ where
     let client = connect(&env, transport, cfg).await;
     let root = my_drive_root(&client).await;
     let folder_name = test_folder_name();
-    let folder = client.create_folder(&root, &folder_name).await.expect("create test folder");
+    let folder = client.create_folder(&root, &folder_name, None).await.expect("create test folder");
     let sandbox = Arc::new(Sandbox {
         client,
         root: root.clone(),

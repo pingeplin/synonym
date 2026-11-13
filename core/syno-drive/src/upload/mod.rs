@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
-use drive_model::{DriveError, Item, Progress, UploadJournal, UploadKey, UploadRequest};
+use drive_model::{DriveError, ExpiryDoubt, Item, Progress, UploadJournal, UploadKey, UploadRequest};
 use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::Value;
@@ -13,9 +13,9 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
 
 use crate::api_info::FILES_UPLOAD;
-use crate::auth::{Channel, OnExpiry, target};
+use crate::auth::{Channel, OnExpiry, Unsent, target};
 use crate::client::DriveClient;
-use crate::error::{is_session_expired, local_io, unexpected};
+use crate::error::{local_io, unexpected};
 use crate::files::{self, child_path};
 use crate::raw::{self, SliceRequest};
 
@@ -40,6 +40,14 @@ struct Attempt<'a> {
     lost_final_checked: bool,
     lock: Option<LockWait>,
     reauthenticated: bool,
+    doubt: Option<&'a dyn ExpiryDoubt>,
+}
+
+impl<'a> Attempt<'a> {
+    /// A data request that made the session log in again used the one re-login of this upload.
+    fn on_expiry(&self) -> OnExpiry<'a> {
+        if self.reauthenticated { OnExpiry::Fail } else { OnExpiry::asking(self.doubt) }
+    }
 }
 
 struct LockWait {
@@ -55,15 +63,6 @@ enum Step {
 fn new_tmp_id() -> String {
     let bytes: [u8; 16] = rand::random();
     bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// The original error of a data request that met an expired session and caused the re-login.
-fn is_expiry(e: &DriveError) -> bool {
-    match e {
-        DriveError::SessionExpired => true,
-        DriveError::Api { code, .. } => is_session_expired(FILES_UPLOAD, *code),
-        _ => false,
-    }
 }
 
 fn lock_delay(backoff: &[Duration], queries: usize, remaining: Duration) -> Duration {
@@ -83,6 +82,7 @@ impl DriveClient {
         req: UploadRequest,
         journal: &dyn UploadJournal,
         progress: &dyn Progress,
+        doubt: Option<&dyn ExpiryDoubt>,
     ) -> Result<Item, DriveError> {
         let size = tokio::fs::metadata(&req.local_path).await.map_err(local_io)?.len();
         let key =
@@ -105,6 +105,7 @@ impl DriveClient {
             lost_final_checked: false,
             lock: None,
             reauthenticated: false,
+            doubt,
         };
         loop {
             if let Step::Finished(item) = self.upload_step(&mut attempt, journal, progress).await? {
@@ -161,9 +162,9 @@ impl DriveClient {
                 let state: SliceState = serde_json::from_value(value).map_err(|e| unexpected(FILES_UPLOAD, e))?;
                 self.uploads.confirm(&a.key, &a.tmp_id, state.uploaded_size);
             }
-            Err(DriveError::UploadLocked) => return self.on_locked(a, journal, progress).await,
-            Err(e) if !a.reauthenticated && is_expiry(&e) => a.reauthenticated = true,
-            Err(e) => return Err(e),
+            Err(Unsent::Final(DriveError::UploadLocked)) => return self.on_locked(a, journal, progress).await,
+            Err(Unsent::LoggedInAgain) => a.reauthenticated = true,
+            Err(Unsent::Final(e)) => return Err(e),
         }
         if progress.is_cancelled() {
             return Err(DriveError::Cancelled);
@@ -171,8 +172,17 @@ impl DriveClient {
         Ok(Step::Continue)
     }
 
+    /// The size query: 0 bytes of data, so it is safe to resend after a re-login.
     async fn query(&self, a: &Attempt<'_>) -> Result<SliceState, DriveError> {
-        let value = self.slice(a, false, None).await?;
+        let path = self.session.paths().path(FILES_UPLOAD);
+        let request = &slice_request(a, false);
+        let value = self
+            .session
+            .send(FILES_UPLOAD, Channel::Transfer, a.on_expiry(), |channels, tokens| async move {
+                let target = target(&channels, Channel::Transfer, path, &tokens);
+                raw::slice_upload(target, FILES_UPLOAD.version, request, Bytes::new().into(), 0).await
+            })
+            .await?;
         serde_json::from_value(value).map_err(|e| unexpected(FILES_UPLOAD, e))
     }
 
@@ -183,11 +193,12 @@ impl DriveClient {
         length: u64,
         chunk_end: bool,
         progress: &dyn Progress,
-    ) -> Result<Value, DriveError> {
+    ) -> Result<Value, Unsent> {
         let sent = Arc::new(AtomicU64::new(0));
         let notify = Arc::new(tokio::sync::Notify::new());
-        let body = file_body(&a.req.local_path, offset, length, sent.clone(), notify.clone()).await?;
-        let request = self.slice(a, chunk_end, Some((body, length)));
+        let body =
+            file_body(&a.req.local_path, offset, length, sent.clone(), notify.clone()).await.map_err(Unsent::Final)?;
+        let request = self.data(a, chunk_end, body, length);
         let report = async {
             loop {
                 notify.notified().await;
@@ -200,37 +211,17 @@ impl DriveClient {
         }
     }
 
-    /// `data: None` is the size query, which is safe to resend after a re-login. A data request is
-    /// never resent: the NAS appends blindly (large-upload.md §3.3), so the caller queries again.
-    async fn slice(
-        &self,
-        a: &Attempt<'_>,
-        chunk_end: bool,
-        data: Option<(reqwest::Body, u64)>,
-    ) -> Result<Value, DriveError> {
+    /// A data request is never resent: the NAS appends blindly (large-upload.md §3.3), so the
+    /// caller queries again.
+    async fn data(&self, a: &Attempt<'_>, chunk_end: bool, body: reqwest::Body, length: u64) -> Result<Value, Unsent> {
         let path = self.session.paths().path(FILES_UPLOAD);
-        let request =
-            SliceRequest { target_path: &a.target, tmp_id: &a.tmp_id, modified_time: a.req.modified_time, chunk_end };
-        let request = &request;
-        let on_expiry = if a.reauthenticated { OnExpiry::Fail } else { OnExpiry::Relogin };
-        match data {
-            Some((body, length)) => {
-                self.session
-                    .send_once(FILES_UPLOAD, Channel::Transfer, on_expiry, |channels, tokens| async move {
-                        let target = target(&channels, Channel::Transfer, path, &tokens);
-                        raw::slice_upload(target, FILES_UPLOAD.version, request, body, length).await
-                    })
-                    .await
-            }
-            None => {
-                self.session
-                    .send(FILES_UPLOAD, Channel::Transfer, on_expiry, |channels, tokens| async move {
-                        let target = target(&channels, Channel::Transfer, path, &tokens);
-                        raw::slice_upload(target, FILES_UPLOAD.version, request, Bytes::new().into(), 0).await
-                    })
-                    .await
-            }
-        }
+        let request = &slice_request(a, chunk_end);
+        self.session
+            .send_once(FILES_UPLOAD, Channel::Transfer, a.on_expiry(), |channels, tokens| async move {
+                let target = target(&channels, Channel::Transfer, path, &tokens);
+                raw::slice_upload(target, FILES_UPLOAD.version, request, body, length).await
+            })
+            .await
     }
 
     /// 1054: wait with `lock_backoff`, or start over when re-sending is faster than waiting.
@@ -285,6 +276,10 @@ impl DriveClient {
         a.lock = None;
         Ok(())
     }
+}
+
+fn slice_request<'a>(a: &'a Attempt<'_>, chunk_end: bool) -> SliceRequest<'a> {
+    SliceRequest { target_path: &a.target, tmp_id: &a.tmp_id, modified_time: a.req.modified_time, chunk_end }
 }
 
 async fn file_body(

@@ -6,7 +6,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
-use drive_model::{DriveError, DriveQuota, DriveWrite, FileId, Item, ItemKind, TaskOutcome, UploadRequest};
+use drive_model::{
+    DriveError, DriveQuota, DriveWrite, ExpiryDoubt, FileId, Item, ItemKind, TaskOutcome, UploadRequest,
+};
 use sync_core::{Anchor, LocalMutation, Poller, ROOT_CONTAINER, StoreConfig, SyncError, SyncStore};
 use syno_drive::Credentials;
 
@@ -14,7 +16,7 @@ use crate::backend::{ConnectionState, Login};
 use crate::cancel::{CancelToken, ProgressSink, Transfer};
 use crate::error::{from_store, from_task_errors};
 use crate::mapping::{fp_item, fp_item_versioned, is_view_root, page, page_offset};
-use crate::permission::{Needs, may_be_permission};
+use crate::permission::{Needs, Question, may_be_permission};
 use crate::prefetch::{PrefetchConfig, Prefetcher};
 use crate::session::{CurrentClient, SessionKeeper};
 use crate::{
@@ -212,11 +214,17 @@ impl<D: DriveWrite + 'static> Core<D> {
         }
         let parent = FileId::new(parent);
         let transfer = Transfer { sink: progress, cancel };
+        let question = &Question::new(Needs::WriteInto(&parent));
         let created = cancel
             .run(async {
                 let created = if is_folder {
                     let parent = &parent;
-                    self.session.with_client(|c| async move { Ok(c.create_folder(parent, name).await?) }).await
+                    self.session
+                        .with_client(|c| async move {
+                            question.forget();
+                            Ok(c.create_folder(parent, name, Some(question)).await?)
+                        })
+                        .await
                 } else {
                     let local_path = content_path.ok_or_else(|| CoreError::internal("a new file needs content"))?;
                     let request = UploadRequest {
@@ -225,9 +233,9 @@ impl<D: DriveWrite + 'static> Core<D> {
                         name: name.to_owned(),
                         modified_time,
                     };
-                    self.upload(&request, &transfer).await
+                    self.upload(&request, &transfer, Some(question)).await
                 };
-                self.or_permission_denied(created, Needs::WriteInto(&parent)).await
+                self.or_permission_denied(created, question.needs(), question.granted()).await
             })
             .await?;
         self.record_local(LocalMutation::Upserted(created.clone()))?;
@@ -237,9 +245,23 @@ impl<D: DriveWrite + 'static> Core<D> {
         Ok(fp_item(&created))
     }
 
-    async fn upload(&self, request: &UploadRequest, transfer: &Transfer<'_>) -> Result<Item, CoreError> {
+    /// With a `question`, `syno-drive` asks it before its re-login.
+    async fn upload(
+        &self,
+        request: &UploadRequest,
+        transfer: &Transfer<'_>,
+        question: Option<&Question<'_>>,
+    ) -> Result<Item, CoreError> {
         let journal = &self.store;
-        self.session.with_client(|c| async move { Ok(c.upload(request.clone(), journal, transfer).await?) }).await
+        self.session
+            .with_client(|c| async move {
+                let doubt = question.map(|question| {
+                    question.forget();
+                    question as &dyn ExpiryDoubt
+                });
+                Ok(c.upload(request.clone(), journal, transfer, doubt).await?)
+            })
+            .await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -270,13 +292,19 @@ impl<D: DriveWrite + 'static> Core<D> {
                         self.session.with_client(|c| async move { Ok(c.move_to(id_ref, new_parent).await?) }).await?;
                     if let TaskOutcome::Failed { errors } = outcome {
                         let refused = Err(from_task_errors(&errors));
-                        return self.or_permission_denied(refused, Needs::WriteInto(new_parent)).await;
+                        return self.or_permission_denied(refused, Needs::WriteInto(new_parent), None).await;
                     }
                 }
                 if let Some(new_name) = &changes.new_name {
-                    let renamed =
-                        self.session.with_client(|c| async move { Ok(c.rename(id_ref, new_name).await?) }).await;
-                    self.or_permission_denied(renamed, Needs::Rename(id_ref)).await?;
+                    let question = &Question::new(Needs::Rename(id_ref));
+                    let renamed = self
+                        .session
+                        .with_client(|c| async move {
+                            question.forget();
+                            Ok(c.rename(id_ref, new_name, Some(question)).await?)
+                        })
+                        .await;
+                    self.or_permission_denied(renamed, question.needs(), question.granted()).await?;
                 }
                 if changes.content {
                     let local_path = content_path.ok_or_else(|| CoreError::internal("new content has no file"))?;
@@ -287,7 +315,7 @@ impl<D: DriveWrite + 'static> Core<D> {
                         name: current.name,
                         modified_time,
                     };
-                    self.upload(&request, &transfer).await?;
+                    self.upload(&request, &transfer, None).await?;
                 }
                 self.session.with_client(|c| async move { Ok(c.get(id_ref).await?) }).await
             })
@@ -316,16 +344,27 @@ impl<D: DriveWrite + 'static> Core<D> {
         self.record_local(LocalMutation::Deleted(id))
     }
 
-    /// A `Files` 1002 becomes `PermissionDenied` when the NAS says now that the account lacks the
-    /// capability the write needed. A `get` that fails keeps the original error.
-    async fn or_permission_denied<T>(&self, result: Result<T, CoreError>, needs: Needs<'_>) -> Result<T, CoreError> {
+    /// A `Files` 1002 becomes `PermissionDenied` when the NAS says that the account lacks the
+    /// capability the write needed. `granted` is the answer `syno-drive` got before its re-login;
+    /// without one, a `get` asks now, and a `get` that fails keeps the original error.
+    async fn or_permission_denied<T>(
+        &self,
+        result: Result<T, CoreError>,
+        needs: Needs<'_>,
+        granted: Option<bool>,
+    ) -> Result<T, CoreError> {
         let error = match result {
             Err(error) if may_be_permission(&error) => error,
             other => return other,
         };
-        let item = needs.item();
-        let asked = self.session.with_client(|c| async move { Ok(c.get(item).await?) }).await;
-        let denied = asked.is_ok_and(|fresh| !needs.granted_by(&fresh.capabilities));
+        let denied = match granted {
+            Some(granted) => !granted,
+            None => {
+                let item = needs.item();
+                let asked = self.session.with_client(|c| async move { Ok(c.get(item).await?) }).await;
+                asked.is_ok_and(|fresh| !needs.granted_by(&fresh.capabilities))
+            }
+        };
         Err(if denied { CoreError::PermissionDenied } else { error })
     }
 

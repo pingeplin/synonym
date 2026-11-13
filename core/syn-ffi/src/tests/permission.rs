@@ -1,12 +1,13 @@
-//! S63–S70: a `Files` 1002 on a write becomes `PermissionDenied` only when the NAS says now that
-//! the account lacks the capability (spec 2611.0006 "沒有寫入權限的判斷").
+//! S63–S76: a `Files` 1002 on a write becomes `PermissionDenied` only when the NAS says that the
+//! account lacks the capability, and it is asked before the re-login where the rule covers the
+//! write (spec 2611.0006 "沒有寫入權限的判斷", "先問，再重新登入").
 
 use std::time::Duration;
 
 use drive_model::{Capabilities, DriveError, FileId};
 use sync_core::ROOT_CONTAINER;
 
-use super::fake::{Method, Outcome};
+use super::fake::{Method, Outcome, Step};
 use super::{Env, sink, token};
 use crate::{CoreError, FpItem, FpModify};
 
@@ -122,6 +123,23 @@ fn stored_name(env: &Env, id: &FileId) -> Option<String> {
     env.store().item(id).unwrap().map(|(item, _)| item.name)
 }
 
+/// The write was refused, and the witness was read before any re-login.
+fn asked_first(write: Method) -> Vec<Step> {
+    vec![Step::Request(write), Step::Request(Method::Get)]
+}
+
+/// The witness did not end the write: one re-login, then one resend.
+fn asked_then_resent(write: Method) -> Vec<Step> {
+    vec![Step::Request(write), Step::Request(Method::Get), Step::Relogin, Step::Request(write)]
+}
+
+/// Like `asked_then_resent`, with the question asked again after the resend.
+fn asked_twice(write: Method) -> Vec<Step> {
+    let mut steps = asked_then_resent(write);
+    steps.push(Step::Request(Method::Get));
+    steps
+}
+
 #[tokio::test]
 async fn s63_a_refused_create_or_upload_into_a_read_only_folder_is_permission_denied() {
     for new in [New::Folder, New::File] {
@@ -131,8 +149,7 @@ async fn s63_a_refused_create_or_upload_into_a_read_only_folder_is_permission_de
         let created = create(&env, t.as_str(), new).await;
 
         assert_eq!(created, Err(CoreError::PermissionDenied));
-        assert_eq!(env.drive.calls(new.method()), 1);
-        assert_eq!(env.drive.calls(Method::Get), 1);
+        assert_eq!(env.drive.steps(), asked_first(new.method()));
         assert_eq!(env.store().children(&t).unwrap(), Some(Vec::new()));
     }
 }
@@ -145,8 +162,7 @@ async fn s64_a_refused_rename_of_an_item_that_cannot_be_renamed_is_permission_de
     let renamed = modify(&env, &a, rename_to("b.txt")).await;
 
     assert_eq!(renamed, Err(CoreError::PermissionDenied));
-    assert_eq!(env.drive.calls(Method::Rename), 1);
-    assert_eq!(env.drive.calls(Method::Get), 1);
+    assert_eq!(env.drive.steps(), asked_first(Method::Rename));
     assert_eq!(stored_name(&env, &a), Some("a.txt".to_owned()));
 }
 
@@ -161,8 +177,7 @@ async fn s65_a_refused_move_into_a_read_only_folder_is_permission_denied() {
     let moved = modify(&env, &a, move_to(&t)).await;
 
     assert_eq!(moved, Err(CoreError::PermissionDenied));
-    assert_eq!(env.drive.calls(Method::MoveTo), 1);
-    assert_eq!(env.drive.calls(Method::Get), 1);
+    assert_eq!(env.drive.steps(), asked_first(Method::MoveTo));
     assert_eq!(env.fake().item(&a).unwrap().parent_id, root);
 }
 
@@ -170,24 +185,24 @@ async fn s65_a_refused_move_into_a_read_only_folder_is_permission_denied() {
 async fn s66_a_refused_create_or_upload_into_a_writable_folder_stays_an_api_error() {
     for new in [New::Folder, New::File] {
         let (env, t) = env_with_team(no_rename()).await;
-        env.drive.fail_next(new.method(), new.refusal());
+        env.drive.keep_failing(new.method(), new.refusal());
 
         let created = create(&env, t.as_str(), new).await;
 
         assert_eq!(created, Err(api(1002)));
-        assert_eq!(env.drive.calls(Method::Get), 1);
+        assert_eq!(env.drive.steps(), asked_then_resent(new.method()));
     }
 }
 
 #[tokio::test]
 async fn s66_a_refused_rename_of_an_item_that_can_be_renamed_stays_an_api_error() {
     let (env, _t, a) = env_with_team_file(no_write(), no_write()).await;
-    env.drive.fail_next(Method::Rename, files_1002("update"));
+    env.drive.keep_failing(Method::Rename, files_1002("update"));
 
     let renamed = modify(&env, &a, rename_to("..")).await;
 
     assert_eq!(renamed, Err(api(1002)));
-    assert_eq!(env.drive.calls(Method::Get), 1);
+    assert_eq!(env.drive.steps(), asked_then_resent(Method::Rename));
 }
 
 #[tokio::test]
@@ -203,7 +218,7 @@ async fn s66_a_refused_move_into_a_writable_folder_stays_an_api_error() {
     let moved = modify(&env, &a, move_to(&t)).await;
 
     assert_eq!(moved, Err(api(1002)));
-    assert_eq!(env.drive.calls(Method::Get), 1);
+    assert_eq!(env.drive.steps(), asked_first(Method::MoveTo));
 }
 
 #[tokio::test]
@@ -225,6 +240,7 @@ async fn s67_other_codes_and_other_apis_are_not_asked_about() {
     assert_eq!(wrong_api, Err(CoreError::Api { code: 1002, api: other_api.into() }));
     assert!(matches!(network, Err(CoreError::ServerUnreachable { .. })), "{network:?}");
     assert_eq!(env.drive.calls(Method::Get), 0);
+    assert_eq!(env.drive.relogins(), 0);
 }
 
 #[tokio::test]
@@ -254,7 +270,7 @@ async fn s68_a_folder_that_lost_write_permission_after_the_sync_is_permission_de
     let created = create(&env, t.as_str(), New::Folder).await;
 
     assert_eq!(created, Err(CoreError::PermissionDenied));
-    assert_eq!(env.drive.calls(Method::Get), 1);
+    assert_eq!(env.drive.steps(), asked_first(Method::CreateFolder));
     assert!(stored.capabilities.can_write);
     assert_eq!(stored.parent_id.as_str(), ROOT_CONTAINER);
     assert_eq!(env.store().item(&t).unwrap().unwrap().0, stored);
@@ -265,12 +281,12 @@ async fn s68_a_folder_that_gained_write_permission_after_the_sync_stays_an_api_e
     let (env, t) = env_with_team(no_write()).await;
     let stored = env.store().item(&t).unwrap().unwrap().0;
     env.fake().set_capabilities(&t, all_but(|_| ()));
-    env.drive.fail_next(Method::CreateFolder, files_1002("create"));
+    env.drive.keep_failing(Method::CreateFolder, files_1002("create"));
 
     let created = create(&env, t.as_str(), New::Folder).await;
 
     assert_eq!(created, Err(api(1002)));
-    assert_eq!(env.drive.calls(Method::Get), 1);
+    assert_eq!(env.drive.steps(), asked_then_resent(Method::CreateFolder));
     assert!(!stored.capabilities.can_write);
     assert_eq!(env.store().item(&t).unwrap().unwrap().0, stored);
 }
@@ -288,34 +304,34 @@ async fn s68_a_read_only_folder_outside_the_store_is_permission_denied() {
 
     assert_eq!(env.store().item(&folder).unwrap(), None);
     assert_eq!(created, Err(CoreError::PermissionDenied));
-    assert_eq!(env.drive.calls(Method::Get), 1);
+    assert_eq!(env.drive.steps(), asked_first(Method::CreateFolder));
 }
 
 #[tokio::test]
-async fn s69_a_failed_question_keeps_the_original_error() {
+async fn s69_a_question_that_fails_twice_keeps_the_original_error() {
     let (env, t) = env_with_team(no_write()).await;
-    env.drive.fail_next(Method::CreateFolder, files_1002("create"));
-    env.drive.fail_next(Method::Get, DriveError::Network("down".into()));
+    env.drive.keep_failing(Method::CreateFolder, files_1002("create"));
+    env.drive.keep_failing(Method::Get, DriveError::Network("down".into()));
 
     let created = create(&env, t.as_str(), New::Folder).await;
 
     assert_eq!(created, Err(api(1002)));
-    assert_eq!(env.drive.calls(Method::Get), 1);
+    assert_eq!(env.drive.steps(), asked_twice(Method::CreateFolder));
 }
 
 #[tokio::test]
 async fn s69_a_folder_the_nas_does_not_know_keeps_the_original_error() {
     let (env, _t) = env_with_team(no_write()).await;
-    env.drive.fail_next(Method::CreateFolder, files_1002("create"));
+    env.drive.keep_failing(Method::CreateFolder, files_1002("create"));
 
     let created = create(&env, "no-such-folder", New::Folder).await;
 
     assert_eq!(created, Err(api(1002)));
-    assert_eq!(env.drive.calls(Method::Get), 1);
+    assert_eq!(env.drive.steps(), asked_twice(Method::CreateFolder));
 }
 
 #[tokio::test]
-async fn s69_a_cancel_during_the_question_returns_cancelled() {
+async fn s69_a_cancel_during_the_question_returns_cancelled_before_any_relogin() {
     let (env, t) = env_with_team(no_write()).await;
     env.drive.fail_next(Method::CreateFolder, files_1002("create"));
     let _never_released = env.drive.hold_next(Method::Get);
@@ -335,6 +351,7 @@ async fn s69_a_cancel_during_the_question_returns_cancelled() {
     .expect("create_item returned within 1 second");
 
     assert_eq!(created, Err(CoreError::Cancelled));
+    assert_eq!(env.drive.steps(), asked_first(Method::CreateFolder));
 }
 
 #[tokio::test]
@@ -346,37 +363,40 @@ async fn s70_a_refused_delete_is_not_asked_about() {
     let deleted = env.core.delete_item(a.as_str(), &token()).await;
 
     assert_eq!(deleted, Err(api(1002)));
-    assert_eq!(env.drive.calls(Method::Get), 0);
+    assert_eq!(env.drive.steps(), [Step::Request(Method::Delete)]);
     assert!(env.store().item(&a).unwrap().is_some());
 }
 
 #[tokio::test]
-async fn s70_a_move_call_that_fails_itself_is_not_asked_about() {
+async fn s70_a_move_call_that_fails_itself_keeps_the_old_order_and_is_not_asked_about() {
     let (env, t) = env_with_team(Capabilities::default()).await;
     let root = env.my_drive();
     let m = env.drive.add_file(&root, "m.txt", b"m");
     env.list_into_store(&root);
-    env.drive.fail_next(Method::MoveTo, files_1002("move"));
+    env.drive.keep_failing(Method::MoveTo, files_1002("move"));
 
     let moved = modify(&env, &m, move_to(&t)).await;
 
     assert_eq!(moved, Err(api(1002)));
-    assert_eq!(env.drive.calls(Method::Get), 0);
+    assert_eq!(env.drive.steps(), [Step::Request(Method::MoveTo), Step::Relogin, Step::Request(Method::MoveTo)]);
 }
 
 #[tokio::test]
-async fn s70_a_refused_new_version_is_not_asked_about() {
+async fn s70_a_refused_new_version_keeps_the_old_order_and_is_not_asked_about() {
     let none = Capabilities::default();
     let (env, _t, a) = env_with_team_file(none, none).await;
     let content = env.local_file("c", b"v2");
     let changes = FpModify { content: true, ..FpModify::default() };
-    env.drive.fail_next(Method::Upload, files_1002("upload"));
+    env.drive.keep_failing(Method::Upload, files_1002("upload"));
 
     let modified = env.core.modify_item(a.as_str(), &changes, Some(&content), 0, sink().as_ref(), &token()).await;
 
     assert_eq!(modified, Err(api(1002)));
-    assert_eq!(env.drive.calls(Method::Upload), 1);
-    assert_eq!(env.drive.calls(Method::Get), 1, "only the get before the upload");
+    let before_the_upload = Step::Request(Method::Get);
+    assert_eq!(
+        env.drive.steps(),
+        [before_the_upload, Step::Request(Method::Upload), Step::Relogin, Step::Request(Method::Upload)]
+    );
 }
 
 #[tokio::test]
@@ -391,4 +411,102 @@ async fn s70_a_refused_move_out_of_a_read_only_folder_asks_only_about_the_destin
     assert_eq!(moved, Err(api(1002)));
     assert_eq!(env.drive.calls(Method::Get), 1);
     assert_eq!(env.fake().item(&a).unwrap().parent_id, t);
+}
+
+#[tokio::test]
+async fn s71_an_expired_session_on_a_create_or_upload_is_renewed_after_the_question() {
+    for new in [New::Folder, New::File] {
+        let (env, t) = env_with_team(all_but(|_| ())).await;
+        env.drive.fail_next(new.method(), new.refusal());
+        env.drive.fail_next(Method::Get, files_1002("get"));
+
+        let created = create(&env, t.as_str(), new).await.unwrap();
+
+        assert_eq!(env.drive.steps(), asked_then_resent(new.method()));
+        let stored: Vec<String> = env.store().children(&t).unwrap().unwrap().into_iter().map(|c| c.name).collect();
+        assert_eq!(stored, [created.name]);
+    }
+}
+
+#[tokio::test]
+async fn s71_an_expired_session_on_a_rename_is_renewed_after_the_question() {
+    let (env, _t, a) = env_with_team_file(all_but(|_| ()), all_but(|_| ())).await;
+    env.drive.fail_next(Method::Rename, files_1002("update"));
+    env.drive.fail_next(Method::Get, files_1002("get"));
+
+    modify(&env, &a, rename_to("b.txt")).await.unwrap();
+
+    let read_back = Step::Request(Method::Get);
+    assert_eq!(env.drive.steps(), [asked_then_resent(Method::Rename), vec![read_back]].concat());
+    assert_eq!(stored_name(&env, &a), Some("b.txt".to_owned()));
+}
+
+#[tokio::test]
+async fn s72_an_expired_session_on_a_read_only_folder_is_asked_again_after_the_resend() {
+    let (env, t) = env_with_team(no_write()).await;
+    env.drive.keep_failing(Method::CreateFolder, files_1002("create"));
+    env.drive.fail_next(Method::Get, files_1002("get"));
+
+    let created = create(&env, t.as_str(), New::Folder).await;
+
+    assert_eq!(created, Err(CoreError::PermissionDenied));
+    assert_eq!(env.drive.steps(), asked_twice(Method::CreateFolder));
+}
+
+#[tokio::test]
+async fn s73_another_error_of_the_resend_is_returned_without_a_second_question() {
+    let (env, t) = env_with_team(all_but(|_| ())).await;
+    env.drive.fail_next(Method::CreateFolder, files_1002("create"));
+    env.drive
+        .fail_next(Method::CreateFolder, DriveError::Api { code: 1000, api: FILES.into(), method: "create".into() });
+
+    let created = create(&env, t.as_str(), New::Folder).await;
+
+    assert_eq!(created, Err(api(1000)));
+    assert_eq!(env.drive.steps(), asked_then_resent(Method::CreateFolder));
+}
+
+#[tokio::test]
+async fn s74_the_answer_of_a_run_on_a_replaced_session_is_not_reused() {
+    let (env, t) = env_with_team(all_but(|_| ())).await;
+    env.drive.fail_next(Method::CreateFolder, files_1002("create"));
+    env.drive.fail_next(Method::CreateFolder, DriveError::SessionExpired);
+    env.drive.keep_failing(Method::CreateFolder, files_1002("create"));
+    env.drive.pass_next(Method::Get);
+    env.drive.fail_next(Method::Get, files_1002("get"));
+
+    let created = create(&env, t.as_str(), New::Folder).await;
+
+    assert_eq!(created, Err(api(1002)));
+    let first_run = asked_then_resent(Method::CreateFolder);
+    let second_run = asked_twice(Method::CreateFolder);
+    assert_eq!(env.drive.steps(), [first_run, second_run].concat());
+    assert_eq!(env.login.logins(), 2);
+}
+
+#[tokio::test]
+async fn s75_a_write_that_succeeds_is_not_asked_about() {
+    let (env, t, a) = env_with_team_file(all_but(|_| ()), all_but(|_| ())).await;
+
+    create(&env, t.as_str(), New::Folder).await.unwrap();
+    create(&env, t.as_str(), New::File).await.unwrap();
+    modify(&env, &a, rename_to("b.txt")).await.unwrap();
+
+    let read_back = Step::Request(Method::Get);
+    assert_eq!(
+        env.drive.steps(),
+        [Step::Request(Method::CreateFolder), Step::Request(Method::Upload), Step::Request(Method::Rename), read_back]
+    );
+}
+
+#[tokio::test]
+async fn s76_a_read_keeps_the_old_order() {
+    let env = Env::new();
+    let file = env.drive.add_file(&env.my_drive(), "a.txt", b"a");
+    env.drive.fail_next(Method::Get, files_1002("get"));
+
+    let item = env.core.item(file.as_str()).await.unwrap();
+
+    assert_eq!(item.id, file.to_string());
+    assert_eq!(env.drive.steps(), [Step::Request(Method::Get), Step::Relogin, Step::Request(Method::Get)]);
 }

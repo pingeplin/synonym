@@ -144,7 +144,7 @@ async fn upload(
     let local_path = dir.join(format!("{name}-{}", rand_hex()));
     std::fs::write(&local_path, body).unwrap();
     let req = UploadRequest { local_path, parent: parent.clone(), name: name.into(), modified_time: now() };
-    client.upload(req, journal, &Silent).await.expect("upload")
+    client.upload(req, journal, &Silent, None).await.expect("upload")
 }
 
 fn rand_hex() -> String {
@@ -169,7 +169,7 @@ where
     let views = a.list_views().await.expect("list_views");
     let root = views.into_iter().find(|v| v.kind == ViewKind::MyDrive).expect("My Drive").root;
     let name = format!("hm-test-{}", rand_hex());
-    let folder = a.create_folder(&root, &name).await.expect("create test folder").file_id;
+    let folder = a.create_folder(&root, &name, None).await.expect("create test folder").file_id;
     eprintln!("test folder /mydrive/{name}");
 
     let outcome = tokio::spawn(body(a.clone(), b.clone(), root.clone(), folder.clone(), name.clone())).await;
@@ -203,7 +203,7 @@ async fn synced_tree(a: &Arc<DriveClient>, root: &FileId, folder: &FileId, files
     let ext = SyncStore::open(&db, StoreConfig::default()).unwrap();
     let mut levels = vec![folder.clone()];
     for n in 1..=5 {
-        let next = a.create_folder(levels.last().unwrap(), &n.to_string()).await.expect("create level");
+        let next = a.create_folder(levels.last().unwrap(), &n.to_string(), None).await.expect("create level");
         levels.push(next.file_id);
     }
     let mut ids = Vec::new();
@@ -338,7 +338,7 @@ async fn l2_auto_rename_by_a_new_session_is_found_by_one_poll() {
         let root_before = b.get(&root).await.unwrap().change_id;
 
         let c = connect(&LiveEnv::from_env()).await;
-        let renamed = c.rename(&file, NEW_NAME).await;
+        let renamed = c.rename(&file, NEW_NAME, None).await;
         let logout_c = Arc::try_unwrap(c).ok().expect("session C still shared").logout().await;
         renamed.expect("rename by session C");
         assert!(logout_c.is_ok(), "logout of session C failed: {logout_c:?}");

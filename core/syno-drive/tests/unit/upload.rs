@@ -34,7 +34,7 @@ async fn s7_small_upload_uses_one_slice_request() {
     let journal = MemJournal::default();
 
     let item = client
-        .upload(env.upload_request(&root, "small.bin", &content, MTIME), &journal, &TestProgress::default())
+        .upload(env.upload_request(&root, "small.bin", &content, MTIME), &journal, &TestProgress::default(), None)
         .await
         .unwrap();
 
@@ -66,6 +66,7 @@ async fn s8_chunks_are_sent_in_order_with_a_query_before_each() {
             env.upload_request(&root, "multi.bin", &content, MTIME),
             &MemJournal::default(),
             &TestProgress::default(),
+            None,
         )
         .await
         .unwrap();
@@ -96,14 +97,15 @@ async fn s15_interrupted_upload_resumes_after_the_lock_with_the_same_tmp_id() {
     }
     let first = env.client_with(chunked(MIB)).await;
 
-    let broken =
-        first.upload(env.upload_request(&root, "f.bin", &content, MTIME), &journal, &TestProgress::default()).await;
+    let broken = first
+        .upload(env.upload_request(&root, "f.bin", &content, MTIME), &journal, &TestProgress::default(), None)
+        .await;
     let tmp_id = journal.only_tmp_id().expect("tmp_id kept after the break");
     let before = uploads(&env).len();
     let fresh = env.client_with(chunked(MIB)).await;
     let started = env.clock.elapsed();
     fresh
-        .upload(env.upload_request(&root, "f.bin", &content, MTIME), &journal, &TestProgress::default())
+        .upload(env.upload_request(&root, "f.bin", &content, MTIME), &journal, &TestProgress::default(), None)
         .await
         .unwrap();
 
@@ -131,8 +133,9 @@ async fn interrupted_then_retried(
         s.faults.upload_drop = Some(drop_at(drop_request, 512 * KIB));
     }
     let client = Arc::new(env.client_with(cfg).await);
-    let broken =
-        client.upload(env.upload_request(&root, "f.bin", &content, MTIME), &journal, &TestProgress::default()).await;
+    let broken = client
+        .upload(env.upload_request(&root, "f.bin", &content, MTIME), &journal, &TestProgress::default(), None)
+        .await;
     assert!(matches!(broken, Err(DriveError::Network(_))), "{broken:?}");
     let old_tmp = journal.only_tmp_id().unwrap();
     let before = uploads(env).len();
@@ -144,7 +147,7 @@ async fn interrupted_then_retried(
     let req = env.upload_request(&root, "f.bin", &content, MTIME);
     let journal = Arc::new(journal);
     let j = journal.clone();
-    let retry = tokio::spawn(async move { uploader.upload(req, &*j, &TestProgress::default()).await });
+    let retry = tokio::spawn(async move { uploader.upload(req, &*j, &TestProgress::default(), None).await });
     if pause_during_lock {
         let deadline = Instant::now() + Duration::from_secs(5);
         while env.clock.sleep_count() == 0 {
@@ -212,9 +215,9 @@ async fn s18_lost_final_response_is_confirmed_with_get() {
     let client = env.client_with(chunked(MIB)).await;
     let req = || env.upload_request(&root, "f.bin", &content, MTIME);
 
-    let broken = client.upload(req(), &journal, &TestProgress::default()).await;
+    let broken = client.upload(req(), &journal, &TestProgress::default(), None).await;
     let before = uploads(&env).len();
-    let item = client.upload(req(), &journal, &TestProgress::default()).await.unwrap();
+    let item = client.upload(req(), &journal, &TestProgress::default(), None).await.unwrap();
 
     assert!(matches!(broken, Err(DriveError::Network(_))), "{broken:?}");
     let second = &uploads(&env)[before..];
@@ -235,11 +238,11 @@ async fn lost_final_response_then_remote_differs(change: impl FnOnce(&mut crate:
     let client = env.client_with(chunked(MIB)).await;
     let req = || env.upload_request(&root, "f.bin", &content, MTIME);
 
-    client.upload(req(), &journal, &TestProgress::default()).await.unwrap_err();
+    client.upload(req(), &journal, &TestProgress::default(), None).await.unwrap_err();
     let stored = env.nas.child(&root, "f.bin").unwrap();
     change(env.nas.state().tree.nodes.get_mut(&stored).unwrap());
     let before = uploads(&env).len();
-    client.upload(req(), &journal, &TestProgress::default()).await.unwrap();
+    client.upload(req(), &journal, &TestProgress::default(), None).await.unwrap();
 
     assert_eq!(env.nas.requests_to(FILES, "get").len(), 1);
     assert_eq!(data_bytes(&uploads(&env)[before..]), content.len());
@@ -268,11 +271,11 @@ async fn s18_lost_final_response_with_the_item_gone_uploads_again() {
     let client = env.client_with(chunked(MIB)).await;
     let req = || env.upload_request(&root, "f.bin", &content, MTIME);
 
-    client.upload(req(), &journal, &TestProgress::default()).await.unwrap_err();
+    client.upload(req(), &journal, &TestProgress::default(), None).await.unwrap_err();
     let stored = env.nas.child(&root, "f.bin").unwrap();
     env.nas.state().tree.nodes.remove(&stored);
     let before = uploads(&env).len();
-    let item = client.upload(req(), &journal, &TestProgress::default()).await.unwrap();
+    let item = client.upload(req(), &journal, &TestProgress::default(), None).await.unwrap();
 
     assert_eq!(env.nas.requests_to(FILES, "get").len(), 1);
     assert_eq!(data_bytes(&uploads(&env)[before..]), content.len());
@@ -290,7 +293,12 @@ async fn upload_with_session_ending_at(request: usize) -> String {
     let client = env.client_with(chunked(MIB)).await;
 
     client
-        .upload(env.upload_request(&root, "f.bin", &content, MTIME), &MemJournal::default(), &TestProgress::default())
+        .upload(
+            env.upload_request(&root, "f.bin", &content, MTIME),
+            &MemJournal::default(),
+            &TestProgress::default(),
+            None,
+        )
         .await
         .unwrap();
 
@@ -324,7 +332,7 @@ async fn cancel_during_a_lock_wait_stops_and_keeps_the_tmp_id() {
     let progress = TestProgress::default();
     progress.cancel();
 
-    let result = client.upload(env.upload_request(&root, "f.bin", b"abc", MTIME), &journal, &progress).await;
+    let result = client.upload(env.upload_request(&root, "f.bin", b"abc", MTIME), &journal, &progress, None).await;
 
     assert_eq!(result, Err(DriveError::Cancelled));
     assert_eq!(env.clock.sleep_count(), 0);
@@ -341,7 +349,7 @@ async fn s19_resumes_a_journaled_tmp_id_after_restart() {
     let client = env.client_with(chunked(MIB)).await;
 
     client
-        .upload(env.upload_request(&root, "f.bin", &content, MTIME), &journal, &TestProgress::default())
+        .upload(env.upload_request(&root, "f.bin", &content, MTIME), &journal, &TestProgress::default(), None)
         .await
         .unwrap();
 
@@ -359,7 +367,12 @@ async fn s24_journal_failure_stops_before_any_request() {
     let client = env.client().await;
 
     let result = client
-        .upload(env.upload_request(&env.nas.my_drive(), "f.bin", b"abc", MTIME), &journal, &TestProgress::default())
+        .upload(
+            env.upload_request(&env.nas.my_drive(), "f.bin", b"abc", MTIME),
+            &journal,
+            &TestProgress::default(),
+            None,
+        )
         .await;
 
     assert!(matches!(result, Err(DriveError::Journal(_))), "{result:?}");
@@ -373,7 +386,12 @@ async fn journal_load_failure_stops_before_any_request() {
     let client = env.client().await;
 
     let result = client
-        .upload(env.upload_request(&env.nas.my_drive(), "f.bin", b"abc", MTIME), &journal, &TestProgress::default())
+        .upload(
+            env.upload_request(&env.nas.my_drive(), "f.bin", b"abc", MTIME),
+            &journal,
+            &TestProgress::default(),
+            None,
+        )
         .await;
 
     assert!(matches!(result, Err(DriveError::Journal(_))), "{result:?}");
@@ -388,8 +406,9 @@ async fn journal_remove_failure_is_reported_after_the_upload() {
     let journal = MemJournal { fail_remove: true, ..MemJournal::default() };
     let client = env.client().await;
 
-    let result =
-        client.upload(env.upload_request(&root, "f.bin", b"abc", MTIME), &journal, &TestProgress::default()).await;
+    let result = client
+        .upload(env.upload_request(&root, "f.bin", b"abc", MTIME), &journal, &TestProgress::default(), None)
+        .await;
 
     assert!(matches!(result, Err(DriveError::Journal(_))), "{result:?}");
     assert_eq!(env.nas.content(&env.nas.child(&root, "f.bin").unwrap()), b"abc");
@@ -407,6 +426,7 @@ async fn s24_broken_first_query_sends_no_data() {
             env.upload_request(&env.nas.my_drive(), "f.bin", b"abc", MTIME),
             &MemJournal::default(),
             &TestProgress::default(),
+            None,
         )
         .await;
 
@@ -423,8 +443,9 @@ async fn s24_lock_that_never_clears_ends_with_upload_locked_at_lock_max_wait() {
     env.nas.preload_tmp(tmp_id, vec![1], Some(Duration::from_secs(36_000)));
     let client = env.client_with(DriveConfig { restart_on_lock: false, ..DriveConfig::default() }).await;
 
-    let result =
-        client.upload(env.upload_request(&root, "f.bin", b"abc", MTIME), &journal, &TestProgress::default()).await;
+    let result = client
+        .upload(env.upload_request(&root, "f.bin", b"abc", MTIME), &journal, &TestProgress::default(), None)
+        .await;
 
     assert_eq!(result, Err(DriveError::UploadLocked));
     let at: Vec<Duration> = uploads(&env).iter().map(|r| r.at).collect();
@@ -441,11 +462,11 @@ async fn s37_cancel_finishes_the_current_chunk_then_stops() {
     let client = env.client_with(chunked(MIB)).await;
     let req = || env.upload_request(&root, "f.bin", &content, MTIME);
 
-    let cancelled = client.upload(req(), &journal, &TestProgress::cancelling_after(MIB as u64 + 1)).await;
+    let cancelled = client.upload(req(), &journal, &TestProgress::cancelling_after(MIB as u64 + 1), None).await;
     let first: Vec<Recorded> = uploads(&env).into_iter().filter(Recorded::is_upload_data).collect();
     let tmp_id = journal.only_tmp_id().expect("tmp_id kept after cancel");
     let before = uploads(&env).len();
-    client.upload(req(), &journal, &TestProgress::default()).await.unwrap();
+    client.upload(req(), &journal, &TestProgress::default(), None).await.unwrap();
 
     assert_eq!(cancelled, Err(DriveError::Cancelled));
     assert_eq!(first.iter().map(|r| r.file_len).collect::<Vec<_>>(), [Some(MIB), Some(MIB)]);
@@ -464,7 +485,7 @@ async fn s38_changed_local_file_does_not_reuse_the_old_tmp_id() {
     let client = env.client().await;
 
     client
-        .upload(env.upload_request(&root, "f.bin", b"abc", MTIME + 1), &journal, &TestProgress::default())
+        .upload(env.upload_request(&root, "f.bin", b"abc", MTIME + 1), &journal, &TestProgress::default(), None)
         .await
         .unwrap();
 
@@ -480,7 +501,12 @@ async fn upload_progress_reaches_the_file_size() {
     let client = env.client_with(chunked(MIB)).await;
 
     client
-        .upload(env.upload_request(&env.nas.my_drive(), "f.bin", &content, MTIME), &MemJournal::default(), &progress)
+        .upload(
+            env.upload_request(&env.nas.my_drive(), "f.bin", &content, MTIME),
+            &MemJournal::default(),
+            &progress,
+            None,
+        )
         .await
         .unwrap();
 

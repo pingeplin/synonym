@@ -127,8 +127,8 @@ async fn s9_create_folder_then_rename() {
     let parent = FileId::from(env.nas.my_drive());
     let client = env.client().await;
 
-    let created = client.create_folder(&parent, "new").await.unwrap();
-    let renamed = client.rename(&created.file_id, "renamed").await.unwrap();
+    let created = client.create_folder(&parent, "new", None).await.unwrap();
+    let renamed = client.rename(&created.file_id, "renamed", None).await.unwrap();
 
     let create = &env.nas.requests_to(FILES, "create")[0];
     assert_eq!(create.param("type"), "\"folder\"");

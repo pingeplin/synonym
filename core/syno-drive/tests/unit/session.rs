@@ -53,7 +53,7 @@ async fn s2_pinned_upload_version_ignores_a_higher_max_version() {
 async fn client_upload(client: &DriveClient, req: drive_model::UploadRequest) {
     use drive_model::DriveWrite;
     let journal = crate::support::MemJournal::default();
-    client.upload(req, &journal, &crate::support::TestProgress::default()).await.unwrap();
+    client.upload(req, &journal, &crate::support::TestProgress::default(), None).await.unwrap();
 }
 
 #[tokio::test]

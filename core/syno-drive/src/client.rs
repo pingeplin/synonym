@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use drive_model::{
-    DriveError, DriveQuota, DriveRead, DriveWrite, FileId, Item, Progress, Quota, TaskOutcome, UploadJournal,
-    UploadRequest, View,
+    DriveError, DriveQuota, DriveRead, DriveWrite, ExpiryDoubt, FileId, Item, Progress, Quota, TaskOutcome,
+    UploadJournal, UploadRequest, View,
 };
 
 use crate::auth::Session;
@@ -75,16 +75,22 @@ impl DriveWrite for DriveClient {
         req: UploadRequest,
         journal: &dyn UploadJournal,
         progress: &dyn Progress,
+        doubt: Option<&dyn ExpiryDoubt>,
     ) -> Result<Item, DriveError> {
-        self.upload_impl(req, journal, progress).await
+        self.upload_impl(req, journal, progress, doubt).await
     }
 
-    async fn create_folder(&self, parent: &FileId, name: &str) -> Result<Item, DriveError> {
-        files::create_folder(&self.session, parent, name).await
+    async fn create_folder(
+        &self,
+        parent: &FileId,
+        name: &str,
+        doubt: Option<&dyn ExpiryDoubt>,
+    ) -> Result<Item, DriveError> {
+        files::create_folder(&self.session, parent, name, doubt).await
     }
 
-    async fn rename(&self, id: &FileId, name: &str) -> Result<Item, DriveError> {
-        files::rename(&self.session, id, name).await
+    async fn rename(&self, id: &FileId, name: &str, doubt: Option<&dyn ExpiryDoubt>) -> Result<Item, DriveError> {
+        files::rename(&self.session, id, name, doubt).await
     }
 
     async fn move_to(&self, id: &FileId, new_parent: &FileId) -> Result<TaskOutcome, DriveError> {

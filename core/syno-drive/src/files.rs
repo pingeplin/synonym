@@ -1,9 +1,10 @@
-use drive_model::{Capabilities, DriveError, FileId, Item, ItemKind, View, ViewKind};
+use drive_model::{Capabilities, DriveError, ExpiryDoubt, FileId, Item, ItemKind, View, ViewKind};
+use futures_util::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::api_info::{Endpoint, FILES_CREATE, FILES_GET, FILES_LIST, FILES_UPDATE, TEAM_FOLDERS_LIST};
-use crate::auth::Session;
+use crate::auth::{OnExpiry, Session};
 use crate::error::unexpected;
 use crate::raw::json_string;
 
@@ -145,6 +146,17 @@ pub(crate) async fn get(session: &Session, path: &str) -> Result<Item, DriveErro
     decode_live_item(FILES_GET, value)
 }
 
+/// Reads the doubt's witness with the tokens the session has now, never logging in again, and
+/// lets the doubt judge it. A read that fails explains nothing. Boxed: `Session::send` awaits it
+/// and it is itself a `send`.
+pub(crate) fn explained<'a>(session: &'a Session, doubt: &'a dyn ExpiryDoubt) -> BoxFuture<'a, bool> {
+    Box::pin(async move {
+        let params = [("path", json_string(&id_path(doubt.witness())))];
+        let read = session.control_on(FILES_GET, &params, OnExpiry::Fail).await;
+        read.and_then(|value| decode_live_item(FILES_GET, value)).is_ok_and(|witness| doubt.explains(&witness))
+    })
+}
+
 pub(crate) async fn list(session: &Session, page_size: u32, folder: &FileId) -> Result<Vec<Item>, DriveError> {
     let base = [
         ("path", json_string(&id_path(folder))),
@@ -167,12 +179,22 @@ pub(crate) async fn list_views(session: &Session, page_size: u32) -> Result<Vec<
     Ok(views)
 }
 
-pub(crate) async fn create_folder(session: &Session, parent: &FileId, name: &str) -> Result<Item, DriveError> {
+pub(crate) async fn create_folder(
+    session: &Session,
+    parent: &FileId,
+    name: &str,
+    doubt: Option<&dyn ExpiryDoubt>,
+) -> Result<Item, DriveError> {
     let params = [("path", json_string(&child_path(parent, name))), ("type", json_string("folder"))];
-    decode_item(FILES_CREATE, session.control(FILES_CREATE, &params).await?)
+    decode_item(FILES_CREATE, session.control_on(FILES_CREATE, &params, OnExpiry::asking(doubt)).await?)
 }
 
-pub(crate) async fn rename(session: &Session, id: &FileId, name: &str) -> Result<Item, DriveError> {
+pub(crate) async fn rename(
+    session: &Session,
+    id: &FileId,
+    name: &str,
+    doubt: Option<&dyn ExpiryDoubt>,
+) -> Result<Item, DriveError> {
     let params = [("path", json_string(&id_path(id))), ("name", json_string(name))];
-    decode_item(FILES_UPDATE, session.control(FILES_UPDATE, &params).await?)
+    decode_item(FILES_UPDATE, session.control_on(FILES_UPDATE, &params, OnExpiry::asking(doubt)).await?)
 }

@@ -117,7 +117,7 @@ async fn s46_missing_local_file_is_local_io_and_sends_nothing() {
         modified_time: 1,
     };
 
-    let result = client.upload(req, &MemJournal::default(), &TestProgress::default()).await;
+    let result = client.upload(req, &MemJournal::default(), &TestProgress::default(), None).await;
 
     assert!(matches!(result, Err(DriveError::LocalIo(_))), "{result:?}");
     assert_eq!(env.nas.requests().len(), before);
@@ -184,7 +184,7 @@ async fn s35_only_control_requests_report_connection_state() {
     env.nas.state().faults.upload_drop =
         Some(UploadDrop { data_request: 1, after_bytes: 100 * KIB, lock: Duration::from_secs(600) });
     let req = env.upload_request(root.as_str(), "a.bin", &pattern(MIB, 1), 1);
-    let upload = client.upload(req, &MemJournal::default(), &TestProgress::default()).await;
+    let upload = client.upload(req, &MemJournal::default(), &TestProgress::default(), None).await;
     assert!(matches!(upload, Err(DriveError::Network(_))), "{upload:?}");
     assert_eq!(env.transport.counts().1, 0);
 }
@@ -199,7 +199,7 @@ async fn s22_list_during_a_slow_upload_uses_another_connection() {
 
     let uploader = client.clone();
     let upload =
-        tokio::spawn(async move { uploader.upload(req, &MemJournal::default(), &TestProgress::default()).await });
+        tokio::spawn(async move { uploader.upload(req, &MemJournal::default(), &TestProgress::default(), None).await });
     let deadline = Instant::now() + Duration::from_secs(5);
     let is_data = |r: &crate::mock_nas::Recorded| r.header("x-file-chunk-end") == "true";
     while !env.nas.requests_to(FILES, "upload").iter().any(is_data) {
