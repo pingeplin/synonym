@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use drive_model::{Capabilities, DriveError, DriveWrite, ExpiryDoubt, FileId, Item};
 use syno_drive::DriveClient;
@@ -11,6 +12,7 @@ use crate::mock_nas::{AUTH, FILES, Recorded};
 use crate::support::{Env, MIB, MemJournal, TestProgress, chunked, env, pattern};
 
 const MTIME: i64 = 1_600_000_000;
+const UPLOAD_LIMIT: Duration = Duration::from_secs(10);
 
 /// Explains the code when the witness lacks the capability that `granted` reads.
 struct Doubt {
@@ -91,7 +93,9 @@ async fn upload_three_slices(
     doubt: Option<&dyn ExpiryDoubt>,
 ) -> Result<Item, DriveError> {
     let request = env.upload_request(folder, "f.bin", &pattern(3 * MIB, 10), MTIME);
-    client.upload(request, journal, &TestProgress::default(), doubt).await
+    let progress = TestProgress::default();
+    let upload = client.upload(request, journal, &progress, doubt);
+    tokio::time::timeout(UPLOAD_LIMIT, upload).await.expect("the upload ends: it logs in again at most once")
 }
 
 fn data_requests(env: &Env) -> usize {
