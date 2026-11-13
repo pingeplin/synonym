@@ -2,6 +2,7 @@
 mod mock_nas;
 
 mod files;
+mod quota;
 mod session;
 mod support;
 mod tasks;

@@ -7,7 +7,10 @@ use serde_json::{Value, json};
 
 pub const FILE_TEMPLATE: &str = include_str!("../fixtures/files_get_file.json");
 pub const LOGIN_TEMPLATE: &str = include_str!("../fixtures/login.json");
+/// The `SYNO.SynologyDrive.Info` entry (path, version range) is assumed, not captured (spec 2611.0004).
 pub const API_INFO: &str = include_str!("../fixtures/api_info.json");
+/// The home entry of `Info quota` v2 as measured on 2026-11-13; `name` is a placeholder.
+pub const INFO_QUOTA: &str = include_str!("../fixtures/info_quota.json");
 pub const TASK_IN_PROGRESS: &str = include_str!("../fixtures/tasks_get_move_in_progress.json");
 pub const TASK_MOVE_FINISHED: &str = include_str!("../fixtures/tasks_get_move_finished.json");
 pub const TASK_MOVE_CONFLICT: &str = include_str!("../fixtures/tasks_get_move_conflict_finished.json");

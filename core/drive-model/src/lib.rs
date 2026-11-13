@@ -4,6 +4,7 @@ mod api;
 mod error;
 mod id;
 mod item;
+mod quota;
 mod task;
 mod upload;
 
@@ -11,5 +12,6 @@ pub use api::{DriveRead, DriveWrite};
 pub use error::DriveError;
 pub use id::FileId;
 pub use item::{Capabilities, Item, ItemKind, View, ViewKind};
+pub use quota::{DriveQuota, Quota};
 pub use task::{TaskError, TaskOutcome, TaskTarget};
 pub use upload::{Progress, UploadJournal, UploadKey, UploadRequest};

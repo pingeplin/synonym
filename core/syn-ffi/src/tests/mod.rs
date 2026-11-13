@@ -7,6 +7,7 @@ mod fake;
 mod happy;
 mod other;
 mod prefetch;
+mod quota;
 mod relay;
 mod transport;
 

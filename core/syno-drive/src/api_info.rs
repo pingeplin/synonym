@@ -36,6 +36,8 @@ pub(crate) const FILES_MOVE: Endpoint = ep(FILES, "move", 2);
 pub(crate) const FILES_DELETE: Endpoint = ep(FILES, "delete", 2);
 pub(crate) const TEAM_FOLDERS_LIST: Endpoint = ep(TEAM_FOLDERS, "list", 1);
 pub(crate) const TASKS_GET: Endpoint = ep(TASKS, "get", 1);
+/// Not pinned at `connect`: a NAS without it still syncs. Version 1 answers 103 (measured 2026-11-13).
+pub(crate) const INFO_QUOTA: Endpoint = ep("SYNO.SynologyDrive.Info", "quota", 2);
 
 const PINNED: [Endpoint; 12] = [
     AUTH_LOGIN,
@@ -52,13 +54,20 @@ const PINNED: [Endpoint; 12] = [
     TASKS_GET,
 ];
 
-/// CGI path of each pinned API, as reported by `SYNO.API.Info`.
+const OPTIONAL: [Endpoint; 1] = [INFO_QUOTA];
+
+/// CGI path of each pinned API, and of each optional API the NAS supports, as reported by `SYNO.API.Info`.
 #[derive(Debug, Clone)]
 pub(crate) struct ApiPaths(HashMap<&'static str, String>);
 
 impl ApiPaths {
     pub fn path(&self, endpoint: Endpoint) -> &str {
         &self.0[endpoint.api]
+    }
+
+    /// `None` when the NAS does not list the API or not this version of it.
+    pub fn optional_path(&self, endpoint: Endpoint) -> Option<&str> {
+        self.0.get(endpoint.api).map(String::as_str)
     }
 }
 
@@ -76,6 +85,12 @@ pub(crate) fn check_versions(info: &HashMap<String, ApiInfo>) -> Result<ApiPaths
                 max,
             });
         }
+        if let Some(i) = supported {
+            paths.insert(endpoint.api, i.path.clone());
+        }
+    }
+    for endpoint in OPTIONAL {
+        let supported = info.get(endpoint.api).filter(|i| (i.min_version..=i.max_version).contains(&endpoint.version));
         if let Some(i) = supported {
             paths.insert(endpoint.api, i.path.clone());
         }

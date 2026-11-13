@@ -104,6 +104,15 @@ impl Session {
         .await
     }
 
+    /// A control request without parameters, sent as a `GET` (`raw::call_get`), with session handling.
+    pub(crate) async fn control_get(&self, endpoint: Endpoint, path: &str) -> Result<Value, DriveError> {
+        self.send(endpoint, Channel::Control, OnExpiry::Relogin, |channels, tokens| async move {
+            let target = target(&channels, Channel::Control, path, &tokens);
+            raw::call_get(target, endpoint.api, endpoint.method, endpoint.version).await
+        })
+        .await
+    }
+
     /// Runs `op` with the current address and tokens. Only the control channel reports to the
     /// `Transport`. A session-expired code triggers one shared re-login and at most one resend;
     /// if the code comes back, the original error is returned (`still_expired`).

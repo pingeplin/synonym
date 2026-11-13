@@ -9,6 +9,7 @@ mod download;
 mod error;
 mod files;
 mod login;
+mod quota;
 pub mod raw;
 mod tasks;
 mod transport;

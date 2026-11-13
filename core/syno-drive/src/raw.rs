@@ -134,6 +134,21 @@ pub async fn call(
     read_envelope(response).await
 }
 
+/// A control request without parameters, as a `GET` without a body. `SYNO.SynologyDrive.Info`
+/// answers 101 to the `POST` of `call` with an empty form body (measured 2026-11-13).
+pub async fn call_get(t: Target<'_>, api: &str, method: &str, version: u32) -> Result<Value, RawError> {
+    let Target { client, base_url: base, path, tokens } = t;
+    let version = version.to_string();
+    let response = client
+        .get(webapi_url(base, path)?)
+        .query(&[("api", api), ("method", method), ("version", version.as_str()), ("_sid", tokens.sid.expose_secret())])
+        .header("X-SYNO-TOKEN", tokens.synotoken.expose_secret())
+        .send()
+        .await
+        .map_err(network)?;
+    read_envelope(response).await
+}
+
 /// `Files download` v2 for `files=["<item_path>"]`, optionally from byte `from` (large-upload.md, live-probe §3).
 pub async fn download(
     t: Target<'_>,

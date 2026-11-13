@@ -4,6 +4,11 @@
     "minVersion": 1,
     "path": "entry.cgi"
   },
+  "SYNO.SynologyDrive.Info": {
+    "maxVersion": 2,
+    "minVersion": 1,
+    "path": "entry.cgi"
+  },
   "SYNO.SynologyDrive.Files": {
     "maxVersion": 11,
     "minVersion": 1,

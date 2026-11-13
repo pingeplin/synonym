@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
-use drive_model::{DriveError, DriveWrite, FileId, Item, ItemKind, TaskOutcome, UploadRequest};
+use drive_model::{DriveError, DriveQuota, DriveWrite, FileId, Item, ItemKind, TaskOutcome, UploadRequest};
 use sync_core::{Anchor, LocalMutation, Poller, ROOT_CONTAINER, StoreConfig, SyncError, SyncStore};
 use syno_drive::Credentials;
 
@@ -16,7 +16,10 @@ use crate::error::{from_store, from_task_errors};
 use crate::mapping::{fp_item, fp_item_versioned, is_view_root, page, page_offset};
 use crate::prefetch::{PrefetchConfig, Prefetcher};
 use crate::session::{CurrentClient, SessionKeeper};
-use crate::{ConnectionRoute, CoreError, FpChanges, FpItem, FpModify, FpPage, PollSummary, RelayChoice, SignInResult};
+use crate::{
+    ConnectionRoute, CoreError, FpChanges, FpItem, FpModify, FpPage, PollSummary, RelayChoice, SignInResult,
+    StorageQuota,
+};
 
 const LOGOUT_LIMIT: Duration = Duration::from_secs(2);
 
@@ -379,5 +382,12 @@ impl<D: DriveWrite + 'static> Core<D> {
     #[cfg(test)]
     pub(crate) async fn prefetch_idle(&self) {
         self.prefetcher.idle().await;
+    }
+}
+
+impl<D: DriveWrite + DriveQuota + 'static> Core<D> {
+    pub(crate) async fn storage_quota(&self) -> Result<Option<StorageQuota>, CoreError> {
+        let quota = self.session.with_client(|c| async move { Ok(c.quota().await?) }).await?;
+        Ok(quota.map(StorageQuota::from))
     }
 }

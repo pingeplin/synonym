@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use drive_model::{
-    DriveError, DriveRead, DriveWrite, FileId, Item, Progress, TaskError, TaskOutcome, TaskTarget, UploadJournal,
-    UploadKey, UploadRequest, View,
+    DriveError, DriveQuota, DriveRead, DriveWrite, FileId, Item, Progress, Quota, TaskError, TaskOutcome, TaskTarget,
+    UploadJournal, UploadKey, UploadRequest, View,
 };
 use sync_core::testing::FakeDrive;
 use syno_connect::{ConnectError, RelayPolicy, Route};
@@ -29,6 +29,7 @@ pub enum Method {
     Rename,
     MoveTo,
     Delete,
+    Quota,
 }
 
 /// How the next `move_to` or `delete` ends.
@@ -118,6 +119,7 @@ struct WriteState {
     contents: HashMap<FileId, Vec<u8>>,
     partial_download: Option<usize>,
     connection: Option<Arc<FakeConnection>>,
+    quota: Option<Quota>,
 }
 
 /// `DriveWrite` over `sync_core::testing::FakeDrive` (orphan rule: a newtype, not an impl on `FakeDrive`).
@@ -158,6 +160,11 @@ impl FakeWrite {
     pub fn replace_content(&self, id: &FileId, content: &[u8]) {
         self.drive.modify(id, &String::from_utf8_lossy(content));
         self.state().contents.insert(id.clone(), content.to_vec());
+    }
+
+    /// What `quota` returns; `None` until set.
+    pub fn set_quota(&self, quota: Option<Quota>) {
+        self.state().quota = quota;
     }
 
     pub fn fail_next(&self, method: Method, error: DriveError) {
@@ -315,6 +322,14 @@ impl DriveRead for FakeWrite {
     async fn get(&self, id: &FileId) -> Result<Item, DriveError> {
         self.enter(Method::Get).await?;
         self.drive.get(id).await
+    }
+}
+
+#[async_trait]
+impl DriveQuota for FakeWrite {
+    async fn quota(&self) -> Result<Option<Quota>, DriveError> {
+        self.enter(Method::Quota).await?;
+        Ok(self.state().quota)
     }
 }
 

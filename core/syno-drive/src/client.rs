@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use drive_model::{
-    DriveError, DriveRead, DriveWrite, FileId, Item, Progress, TaskOutcome, UploadJournal, UploadRequest, View,
+    DriveError, DriveQuota, DriveRead, DriveWrite, FileId, Item, Progress, Quota, TaskOutcome, UploadJournal,
+    UploadRequest, View,
 };
 
 use crate::auth::Session;
@@ -53,6 +54,13 @@ impl DriveRead for DriveClient {
 
     async fn get(&self, id: &FileId) -> Result<Item, DriveError> {
         files::get(&self.session, &id_path(id)).await
+    }
+}
+
+#[async_trait]
+impl DriveQuota for DriveClient {
+    async fn quota(&self) -> Result<Option<Quota>, DriveError> {
+        crate::quota::quota(&self.session).await
     }
 }
 

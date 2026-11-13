@@ -26,7 +26,7 @@ pub use mapping::root_item;
 pub use transport::{ConnectorTransport, SessionLogin};
 pub use types::{
     ConnectTarget, ConnectionRoute, CoreConfig, Fetched, FpCapabilities, FpChanges, FpItem, FpModify, FpPage,
-    PollSummary, RelayChoice, RelayTarget, Secrets, SignInResult,
+    PollSummary, RelayChoice, RelayTarget, Secrets, SignInResult, StorageQuota,
 };
 
 use crate::core::{Core, CoreParts};
@@ -135,6 +135,11 @@ impl SynCore {
     /// The number of discrepancies when a reconcile ran; `None` when none was due.
     pub async fn reconcile_if_due(&self) -> Result<Option<u32>, CoreError> {
         self.core.reconcile_if_due().await
+    }
+
+    /// The quota of the account's home; `None` when the NAS does not report one.
+    pub async fn storage_quota(&self) -> Result<Option<StorageQuota>, CoreError> {
+        self.core.storage_quota().await
     }
 
     pub fn set_relay_policy(&self, choice: RelayChoice) {

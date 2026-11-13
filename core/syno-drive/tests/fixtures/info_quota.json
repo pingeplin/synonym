@@ -1,0 +1,13 @@
+{
+  "share_list": [
+    {
+      "is_home": true,
+      "name": "homes",
+      "quota": 1024,
+      "share_quota": 0,
+      "share_used": 592093.25,
+      "support_per_share_quota": true,
+      "used": 0
+    }
+  ]
+}

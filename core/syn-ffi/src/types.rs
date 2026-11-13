@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use drive_model::Quota;
 use secrecy::SecretString;
 use syno_connect::{RelayPolicy, Route, Sha256, Target};
 use syno_drive::{Credentials, DEFAULT_DEVICE_NAME, DeviceToken};
@@ -207,6 +208,20 @@ pub struct PollSummary {
     pub failed_views: u32,
     /// The route of the latest successful `endpoint()` in this poll.
     pub route: Option<ConnectionRoute>,
+}
+
+/// What the NAS administrator allows this account and what it uses, in megabytes (spec 2611.0004).
+#[derive(uniffi::Record, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StorageQuota {
+    /// 0 means that no quota is set.
+    pub quota_mb: u64,
+    pub used_mb: u64,
+}
+
+impl From<Quota> for StorageQuota {
+    fn from(quota: Quota) -> Self {
+        StorageQuota { quota_mb: quota.quota_mb, used_mb: quota.used_mb }
+    }
 }
 
 #[derive(uniffi::Record, Clone, PartialEq, Eq)]

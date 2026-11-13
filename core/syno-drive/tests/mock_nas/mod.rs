@@ -111,6 +111,8 @@ pub struct Faults {
 pub struct State {
     pub tree: Tree,
     pub api_info: Value,
+    /// `data` of `Info quota`.
+    pub quota: Value,
     pub sessions: HashMap<String, String>,
     pub logins: Vec<HashMap<String, String>>,
     /// Every session is answered as logged out (S20).
@@ -134,6 +136,7 @@ pub const FILES: &str = "SYNO.SynologyDrive.Files";
 pub const TASKS: &str = "SYNO.SynologyDrive.Tasks";
 pub const TEAM_FOLDERS: &str = "SYNO.SynologyDrive.TeamFolders";
 pub const AUTH: &str = "SYNO.API.Auth";
+pub const INFO: &str = "SYNO.SynologyDrive.Info";
 const ERROR_TEMPLATE: &str = include_str!("../fixtures/error_envelope.json");
 
 pub struct MockNas {
@@ -147,6 +150,7 @@ impl MockNas {
         let state = State {
             tree: Tree::new(),
             api_info: serde_json::from_str(state::API_INFO).unwrap(),
+            quota: serde_json::from_str(state::INFO_QUOTA).unwrap(),
             sessions: HashMap::new(),
             logins: Vec::new(),
             reject_sessions: false,
@@ -396,6 +400,7 @@ impl Ctx {
             (TASKS, "get") => Ok(self.tasks_get(&rec)),
             (TEAM_FOLDERS, "list") => Ok(self.team_folders(&rec)),
             (TASKS, "list") => Ok(envelope_ok(json!({"items": [], "total": 0}))),
+            (INFO, _) => Ok(self.info(&rec)),
             _ => {
                 self.state().violations.push(format!("unknown request {} {}", rec.api, rec.method));
                 Ok(envelope_err(102))
@@ -435,6 +440,21 @@ impl Ctx {
                 envelope_err(102)
             }
         }
+    }
+
+    /// Measured 2026-11-13: only `quota` v2 as a `GET` without a body is answered; a `POST` with an
+    /// empty form body is 101, version 1 and other method names are 103.
+    fn info(&self, rec: &Recorded) -> Response<Body> {
+        let mut s = self.state();
+        if rec.http_method != "GET" || !rec.body.is_empty() {
+            s.violations.push(format!("Info {} as {} with body {:?}", rec.method, rec.http_method, rec.body));
+            return envelope_err(101);
+        }
+        if rec.method != "quota" || rec.version != "2" {
+            s.violations.push(format!("Info {} v{} is not supported", rec.method, rec.version));
+            return envelope_err(103);
+        }
+        envelope_ok(s.quota.clone())
     }
 
     fn json_param(&self, rec: &Recorded, name: &str) -> Option<String> {
