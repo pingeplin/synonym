@@ -191,7 +191,7 @@ async fn s23_unknown_code_and_not_found_are_not_retried() {
 }
 
 #[tokio::test]
-#[ignore = "BLOCKED: Auth codes 400/403/404/406 are from the DSM guide [L] and not measured (S33, S44 not run); the mock may only use measured codes"]
+#[ignore = "BLOCKED: Auth codes 400/406 are from the DSM guide [L] and not measured (S44 not run); the mock may only use measured codes"]
 async fn s23_login_error_codes_map_without_retry() {
     for (code, expected) in
         [(400, DriveError::InvalidCredentials), (404, DriveError::OtpInvalid), (406, DriveError::OtpEnforced)]
@@ -207,7 +207,6 @@ async fn s23_login_error_codes_map_without_retry() {
 }
 
 #[tokio::test]
-#[ignore = "BLOCKED: 2FA codes (403/404) and the OTP device-token flow are not measured (S33 needs a 2FA account)"]
 async fn s21_otp_and_device_token() {
     let env = env().await;
     env.nas.state().faults.login_error = Some(403);
