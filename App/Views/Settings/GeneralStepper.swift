@@ -27,7 +27,7 @@ struct GeneralStepper: View {
     }
 
     private func half(_ direction: GeneralChevron.Direction, label: String, target: Int) -> some View {
-        Button { onChange(target) } label: {
+        Button { onChange(clamp(target)) } label: {
             GeneralChevron(direction: direction)
                 .stroke(Palette.text, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
                 .frame(width: 6, height: 3)
@@ -35,8 +35,12 @@ struct GeneralStepper: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(GeneralStepperButtonStyle())
-        .disabled(!range.contains(target))
+        .disabled(clamp(target) == value)
         .accessibilityLabel(label)
+    }
+
+    private func clamp(_ target: Int) -> Int {
+        min(max(target, range.lowerBound), range.upperBound)
     }
 }
 
