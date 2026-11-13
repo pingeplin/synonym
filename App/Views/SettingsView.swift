@@ -41,6 +41,7 @@ struct SettingsView: View {
                     .contentShape(RoundedRectangle(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
+                .focusEffectDisabled()
                 .accessibilityAddTraits(navigation.tab == tab ? .isSelected : [])
             }
             Spacer(minLength: 0)
