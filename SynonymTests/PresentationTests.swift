@@ -59,9 +59,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertNil(h.controller.accountSummary)
 
         await h.signedIn()
-        let config = h.accounts.loadConfig()
-        XCTAssertEqual(h.controller.accountSummary, config.map { AccountSummary(account: $0.account, target: $0.target.displayName) })
-        XCTAssertNotNil(h.controller.accountSummary)
+        XCTAssertEqual(h.controller.accountSummary, AccountSummary(account: "tester", target: "qc"))
 
         await h.controller.signOut()
         XCTAssertNil(h.controller.accountSummary)
@@ -83,5 +81,59 @@ final class PresentationTests: XCTestCase {
     func testH47RouteNameIsTheStatusLineWithoutItsLabel() {
         XCTAssertEqual(ConnectionRoute.lanIp.name, "區域網路直連")
         XCTAssertEqual(ConnectionRoute.relay.statusLine, "連線方式：Synology 中繼")
+    }
+
+    func testH45StatusTitleOfEveryState() {
+        let titles = Self.states.map { MenuModel(state: $0, route: nil, menuIsOpen: false, trafficRate: nil).title }
+        XCTAssertEqual(titles, [
+            "尚未登入", "正在設定", "需要啟用延伸功能", "已連線", "離線", "請重新登入",
+            "需要你的同意", "憑證需要確認", "正在登出",
+            "無法連線", "無法完成設定", "無法完成登出",
+        ])
+    }
+
+    func testH45ControllerMenuModelCarriesTheRouteAndTheRate() async {
+        let h = Harness()
+        h.core.pollResults = [.success(summary(route: .lanIp))]
+        await h.signedIn()
+        h.controller.menuOpened()
+        h.traffic.current = TrafficTotals(up: 500_000, down: 2_500_000)
+        await h.clock.advance(to: 1)
+
+        let model = h.controller.menuModel
+        XCTAssertEqual(model.body, .sync)
+        XCTAssertEqual(model.details, ["連線方式：區域網路直連", "下載：2.5 MB/s　上傳：500 KB/s"])
+        XCTAssertEqual(model.details, Array(h.controller.statusLines.dropFirst()))
+    }
+
+    func testH46RemoveFailedWithOtpShowsTheOtpPane() {
+        XCTAssertEqual(AccountPane(state: .error(.removeFailed(recoveries: 1, waited: 2)), needsOtp: true), .otp)
+    }
+
+    func testH46ControllerAccountPaneFollowsTheState() async {
+        let h = Harness()
+        XCTAssertEqual(h.controller.accountPane, .signIn(reauthenticate: false))
+        await h.signedIn()
+        XCTAssertEqual(h.controller.accountPane, .signedIn)
+    }
+
+    func testH46Headline() {
+        func headline(_ pane: AccountPane, hasAccount: Bool, isSigningIn: Bool = false) -> String {
+            AccountHeadline(pane: pane, hasAccount: hasAccount, isSigningIn: isSigningIn).title
+        }
+        XCTAssertEqual(headline(.signedIn, hasAccount: true), "已登入")
+        XCTAssertEqual(headline(.signingOut, hasAccount: true), "正在登出")
+        XCTAssertEqual(headline(.signIn(reauthenticate: false), hasAccount: false), "尚未登入")
+        XCTAssertEqual(headline(.signIn(reauthenticate: false), hasAccount: false, isSigningIn: true), "正在登入")
+        XCTAssertEqual(headline(.signIn(reauthenticate: true), hasAccount: true), "需要處理")
+        XCTAssertEqual(headline(.certificate(expected: "E", actual: "A"), hasAccount: true), "需要處理")
+        XCTAssertEqual(headline(.certificate(expected: nil, actual: "A"), hasAccount: false), "尚未登入")
+        XCTAssertEqual(headline(.relayConsent, hasAccount: true), "需要處理")
+        XCTAssertEqual(AccountHeadline(pane: .relayConsent, hasAccount: true, isSigningIn: false).tone, .warning)
+    }
+
+    func testH47ExtensionStatusTitles() {
+        let all: [ExtensionStatus] = [.running, .needsEnable, .preparing, .failed, .signedOut]
+        XCTAssertEqual(all.map(\.title), ["執行中", "需要啟用", "正在設定", "無法完成設定", "未登入"])
     }
 }

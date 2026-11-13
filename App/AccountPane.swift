@@ -21,6 +21,28 @@ enum AccountPane: Equatable {
     }
 }
 
+/// The status at the right of the 帳號 page title.
+struct AccountHeadline: Equatable {
+    let tone: StatusTone
+    let title: String
+
+    /// `hasAccount`: an account is stored. `isSigningIn`: a sign-in call is running.
+    init(pane: AccountPane, hasAccount: Bool, isSigningIn: Bool) {
+        switch pane {
+        case .signedIn: (tone, title) = (.ok, "已登入")
+        case .signingOut: (tone, title) = (.busy, "正在登出")
+        case .signIn, .otp, .certificate, .relayConsent:
+            if isSigningIn {
+                (tone, title) = (.busy, "正在登入")
+            } else if hasAccount {
+                (tone, title) = (.warning, "需要處理")
+            } else {
+                (tone, title) = (.idle, "尚未登入")
+            }
+        }
+    }
+}
+
 /// The signed-in account as the Settings window shows it.
 struct AccountSummary: Equatable {
     let account: String

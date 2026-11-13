@@ -8,12 +8,16 @@ struct RelayConsentPane: View {
     var body: some View {
         AccountPaneColumn {
             AccountPaneHeading(title: "需要你的同意")
-            Text("無法直接連到 NAS。可以透過 Synology 的 QuickConnect relay 連線。Synology 的伺服器會結束 TLS 連線，所以 Synology 可以看到傳輸的內容。")
+            Text(HostStatusText.relayConsent)
                 .fixedSize(horizontal: false, vertical: true)
             Text("你可以之後在「連線」分頁改變這個選擇。")
                 .foregroundStyle(Palette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             AccountPaneActions {
+                if controller.accountSummary != nil {
+                    Button("登出") { Task { await controller.signOut() } }
+                        .buttonStyle(.synonymSecondary)
+                }
                 Button("不允許") { answer(allow: false) }
                     .buttonStyle(.synonymSecondary)
                 Button("允許") { answer(allow: true) }

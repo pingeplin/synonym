@@ -6,7 +6,11 @@ struct AccountTab: View {
 
     var body: some View {
         SettingsPage(title: SettingsTab.account.title) {
-            AccountStatus(pane: controller.accountPane, isSigningIn: isSigningIn)
+            AccountStatus(headline: AccountHeadline(
+                pane: controller.accountPane,
+                hasAccount: controller.accountSummary != nil,
+                isSigningIn: isSigningIn
+            ))
         } content: {
             pane
         }
@@ -24,9 +28,7 @@ struct AccountTab: View {
         case .signingOut:
             EmptyView()
         case .signedIn:
-            if let summary = controller.accountSummary {
-                SignedInPane(summary: summary) { Task { await controller.signOut() } }
-            }
+            SignedInPane(summary: controller.accountSummary) { Task { await controller.signOut() } }
         }
     }
 

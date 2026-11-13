@@ -30,6 +30,8 @@ enum HostStatusText {
         return lines
     }
 
+    static let relayConsent = "無法直接連到 NAS。可以透過 Synology 的 QuickConnect relay 連線。Synology 的伺服器會結束 TLS 連線，所以 Synology 可以看到傳輸的內容。"
+
     static func signInError(_ error: Error) -> String {
         guard let core = error as? CoreError else {
             return "發生錯誤（\(reasonName(error))）"

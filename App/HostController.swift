@@ -663,8 +663,7 @@ final class HostController: ObservableObject {
     }
 
     var accountSummary: AccountSummary? {
-        guard isSignedIn, let config = deps.accounts.loadConfig() else { return nil }
-        return AccountSummary(account: config.account, target: config.target.displayName)
+        deps.accounts.loadConfig().map { AccountSummary(account: $0.account, target: $0.target.displayName) }
     }
 
     private func setState(_ new: HostState) {

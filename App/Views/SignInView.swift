@@ -36,6 +36,10 @@ struct SignInView: View {
                 AccountErrorMessage(message: message)
             }
             AccountPaneActions {
+                if reauthenticate {
+                    Button("登出") { Task { await controller.signOut() } }
+                        .buttonStyle(.synonymSecondary)
+                }
                 if controller.needsOtp {
                     Button("確認", action: submitOtp)
                 } else {
