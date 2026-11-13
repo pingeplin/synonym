@@ -7,6 +7,8 @@ protocol CoreFacade: AnyObject, Sendable {
     func signIn(otp: String?) async throws -> SignInResult
     func pollOnce() async throws -> PollSummary
     func reconcileIfDue() async throws -> UInt32?
+    /// The quota of the account's home; nil when the NAS does not report one.
+    func storageQuota() async throws -> StorageQuota?
     func setRelayPolicy(_ choice: RelayChoice)
     func networkChanged()
     func shutdown() async

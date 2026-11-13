@@ -42,6 +42,7 @@ final class HostController: ObservableObject {
     @Published private(set) var pollInterval: Int
     @Published private(set) var relayChoice: RelayChoice
     @Published private(set) var launchAtLogin = false
+    @Published private(set) var storage: StorageUsage?
 
     private(set) var lastRegisterReport: RegisterReport?
     private(set) var lastRemoveFailure: DomainRegistrar.RemoveFailure?
@@ -53,6 +54,7 @@ final class HostController: ObservableObject {
     private let domainOps: DomainOperations
     private let scheduler: PollScheduler
     private let meter: TrafficMeter
+    private let storageMonitor: StorageMonitor
     private var core: CoreFacade?
     private var lastSync: Date?
     private var registrationPending = false
@@ -75,12 +77,14 @@ final class HostController: ObservableObject {
         let config = deps.accounts.loadConfig()
         scheduler = PollScheduler(sleeper: deps.sleeper, interval: config?.pollIntervalSeconds ?? PollScheduler.defaultInterval)
         meter = TrafficMeter(traffic: deps.traffic, sleeper: deps.sleeper)
+        storageMonitor = StorageMonitor(sleeper: deps.sleeper, log: deps.log)
         pollInterval = scheduler.interval
         relayChoice = config?.relayChoice ?? .ask
         launchAtLogin = config != nil
         scheduler.poll = { [weak self] in await self?.performPoll() }
         scheduler.mayRunPending = { [weak self] in self?.state.pollsOnNetworkChange ?? false }
         meter.rateChanged = { [weak self] in self?.trafficRate = $0 }
+        storageMonitor.changed = { [weak self] in self?.showStorage($0) }
         listenToSystem()
     }
 
@@ -304,6 +308,7 @@ final class HostController: ObservableObject {
         let old = core
         core = new
         if let old, old !== new {
+            storageMonitor.reset()
             Task { await old.shutdown() }
         }
     }
@@ -505,6 +510,9 @@ final class HostController: ObservableObject {
     private func pollSucceeded(_ summary: PollSummary, core: CoreFacade, epoch: Int) async {
         lastSync = deps.sleeper.now
         route = summary.route
+        if mode == .interactive {
+            storageMonitor.refreshIfDue(core)
+        }
         let domainReady = !registrationPending
         if domainReady {
             setState(.running(lastSync: lastSync))
@@ -582,6 +590,7 @@ final class HostController: ObservableObject {
     func signOut() async {
         guard state != .signingOut else { return }
         epoch += 1
+        storageMonitor.reset()
         enableWatch?.cancel()
         setState(.signingOut)
         await scheduler.waitForInFlight()
@@ -664,6 +673,18 @@ final class HostController: ObservableObject {
             deps.log.info("login item: \(reasonName(error))")
         }
         launchAtLogin = enabled
+    }
+
+    /// 帳號 tab: the view appeared, so the storage row is read again.
+    func accountTabAppeared() {
+        guard mode == .interactive, accountPane == .signedIn, let core else { return }
+        storageMonitor.refresh(core)
+    }
+
+    private func showStorage(_ usage: StorageUsage?) {
+        if storage != usage {
+            storage = usage
+        }
     }
 
     /// 進階 tab: shows the Synonym folder in Finder.

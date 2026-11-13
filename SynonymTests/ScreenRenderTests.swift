@@ -44,6 +44,19 @@ final class ScreenRenderTests: XCTestCase {
         }
     }
 
+    func testAccountTabWithEachStorageRow() async throws {
+        let states: [ScreenState] = [
+            .storage("quota", quotaMb: 4_194_304, usedMb: 1_258_291),
+            .storage("quota-unused", quotaMb: 1024, usedMb: 0),
+            .storage("quota-full", quotaMb: 1024, usedMb: 2048),
+            .storage("unlimited", quotaMb: 0, usedMb: 1_258_291),
+            .storage("unlimited-unknown", quotaMb: 0, usedMb: 0),
+        ]
+        for state in states {
+            try await renderSettings(state, tab: .account, name: "settings-account-\(state.name)")
+        }
+    }
+
     func testAdvancedTabWhenSignedOut() async throws {
         try await renderSettings(.signedOut, tab: .advanced, name: "settings-advanced-signedOut")
     }

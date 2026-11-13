@@ -14,6 +14,7 @@ struct AccountTab: View {
         } content: {
             pane
         }
+        .onAppear { controller.accountTabAppeared() }
     }
 
     @ViewBuilder
@@ -28,7 +29,7 @@ struct AccountTab: View {
         case .signingOut:
             EmptyView()
         case .signedIn:
-            SignedInPane(summary: controller.accountSummary) { Task { await controller.signOut() } }
+            SignedInPane(summary: controller.accountSummary, storage: controller.storage) { Task { await controller.signOut() } }
         }
     }
 

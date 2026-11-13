@@ -24,6 +24,15 @@ struct ScreenState {
         await h.controller.answerRelay(allow: true)
     }
 
+    /// Signed in, with the storage row for one quota answer.
+    static func storage(_ name: String, quotaMb: UInt64, usedMb: UInt64) -> ScreenState {
+        ScreenState(name: "storage-\(name)") { h in
+            h.core.quota = StorageQuota(quotaMb: quotaMb, usedMb: usedMb)
+            h.core.pollResults = [.success(summary(route: .lanIp))]
+            await h.signedIn()
+        }
+    }
+
     static let needsSignIn = ScreenState(name: "needsSignIn") { h in
         await h.signedIn()
         h.core.pollResults = [.failure(CoreError.NotAuthenticated)]

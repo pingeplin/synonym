@@ -157,6 +157,11 @@ final class FakeCore: CoreFacade, @unchecked Sendable {
     var reconcileResults: [Result<UInt32?, Error>] = []
     /// What `relayTargets` returns.
     var relayTargetList: [RelayTarget] = []
+    /// The next `storageQuota` results; `quota` when this is empty.
+    var quotaResults: [Result<StorageQuota?, Error>] = []
+    var quota: StorageQuota?
+    /// Fast-forwarded seconds each `storageQuota` takes.
+    var quotaDuration: Double = 0
     /// Fast-forwarded seconds each `pollOnce` takes.
     var pollDuration: Double = 0
     /// Fast-forwarded seconds each `signIn` takes.
@@ -168,6 +173,9 @@ final class FakeCore: CoreFacade, @unchecked Sendable {
     private(set) var pollStarts: [Double] = []
     private(set) var pollEnds: [Double] = []
     private(set) var maxConcurrentPolls = 0
+    private(set) var quotaStarts: [Double] = []
+    private(set) var maxConcurrentQuotas = 0
+    private var runningQuotas = 0
     private(set) var relayPolicies: [RelayChoice] = []
     private(set) var networkChanges = 0
     private(set) var shutdowns = 0
@@ -211,6 +219,19 @@ final class FakeCore: CoreFacade, @unchecked Sendable {
     func reconcileIfDue() async throws -> UInt32? {
         log.record("reconcileIfDue")
         let result = reconcileResults.isEmpty ? .success(nil) : reconcileResults.removeFirst()
+        return try result.get()
+    }
+
+    @MainActor
+    func storageQuota() async throws -> StorageQuota? {
+        quotaStarts.append(clock.seconds)
+        runningQuotas += 1
+        maxConcurrentQuotas = max(maxConcurrentQuotas, runningQuotas)
+        defer { runningQuotas -= 1 }
+        let result = quotaResults.isEmpty ? .success(quota) : quotaResults.removeFirst()
+        if quotaDuration > 0 {
+            try await clock.sleep(seconds: quotaDuration)
+        }
         return try result.get()
     }
 

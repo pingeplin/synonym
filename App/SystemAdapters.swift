@@ -18,6 +18,7 @@ final class SynCoreFacade: CoreFacade, @unchecked Sendable {
     func signIn(otp: String?) async throws -> SignInResult { try await core.signIn(otp: otp) }
     func pollOnce() async throws -> PollSummary { try await core.pollOnce() }
     func reconcileIfDue() async throws -> UInt32? { try await core.reconcileIfDue() }
+    func storageQuota() async throws -> StorageQuota? { try await core.storageQuota() }
     func setRelayPolicy(_ choice: RelayChoice) { core.setRelayPolicy(choice: choice) }
     func networkChanged() { core.networkChanged() }
     func shutdown() async { await core.shutdown() }
