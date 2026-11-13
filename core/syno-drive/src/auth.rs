@@ -4,9 +4,9 @@ use std::sync::{Arc, RwLock};
 use drive_model::DriveError;
 use serde_json::Value;
 
-use crate::api_info::{API_INFO, AUTH_LOGIN, AUTH_LOGOUT, ApiPaths, Endpoint, check_versions};
-use crate::error::{from_raw, is_session_expired, still_expired, unexpected};
-use crate::login::{Credentials, DeviceToken, device_name, login};
+use crate::api_info::{API_INFO, AUTH_LOGOUT, ApiPaths, Endpoint, check_versions};
+use crate::error::{from_raw, is_session_expired, still_expired};
+use crate::login::{Credentials, DeviceToken, login};
 use crate::raw::{self, RawError, Target, Tokens};
 use crate::transport::{Channels, Transport, reported};
 
@@ -75,12 +75,7 @@ impl Session {
         let info = reported(&*t, raw::api_info(&channels.control, &channels.base_url).await)
             .map_err(|e| from_raw(API_INFO, e))?;
         let paths = check_versions(&info)?;
-        let (tokens, did) = login(&*t, &paths, &cred, otp.as_deref()).await?;
-        let device = match (otp, did) {
-            (Some(_), Some(did)) => Some(DeviceToken { device_name: device_name(&cred), did }),
-            (Some(_), None) => return Err(unexpected(AUTH_LOGIN, "no did after an OTP login")),
-            (None, _) => None,
-        };
+        let (tokens, device) = login(&*t, &paths, &cred, otp.as_deref()).await?;
         let session = Session {
             transport: t,
             credentials: cred,

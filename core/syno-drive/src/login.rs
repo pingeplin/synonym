@@ -23,16 +23,13 @@ pub struct Credentials {
     pub device: Option<DeviceToken>,
 }
 
-pub(crate) fn device_name(cred: &Credentials) -> String {
-    cred.device.as_ref().map_or_else(|| DEFAULT_DEVICE_NAME.to_owned(), |d| d.device_name.clone())
-}
-
+/// Returns a new `DeviceToken` when `otp` is given.
 pub(crate) async fn login(
     t: &dyn Transport,
     paths: &ApiPaths,
     cred: &Credentials,
     otp: Option<&str>,
-) -> Result<(Tokens, Option<SecretString>), DriveError> {
+) -> Result<(Tokens, Option<DeviceToken>), DriveError> {
     let version = AUTH_LOGIN.version.to_string();
     let mut form: Vec<(&str, &str)> = vec![
         ("api", AUTH_LOGIN.api),
@@ -44,7 +41,7 @@ pub(crate) async fn login(
         ("format", "sid"),
         ("enable_syno_token", "yes"),
     ];
-    let name = device_name(cred);
+    let name = cred.device.as_ref().map_or_else(|| DEFAULT_DEVICE_NAME.to_owned(), |d| d.device_name.clone());
     match (otp, &cred.device) {
         (Some(code), _) => {
             form.extend([("otp_code", code), ("enable_device_token", "yes"), ("device_name", &name)]);
@@ -67,5 +64,10 @@ pub(crate) async fn login(
         sid: secret("sid").ok_or_else(|| unexpected(AUTH_LOGIN, "no sid"))?,
         synotoken: secret("synotoken").ok_or_else(|| unexpected(AUTH_LOGIN, "no synotoken"))?,
     };
-    Ok((tokens, secret("did")))
+    let device = match (otp, secret("did")) {
+        (Some(_), Some(did)) => Some(DeviceToken { device_name: name, did }),
+        (Some(_), None) => return Err(unexpected(AUTH_LOGIN, "no did after an OTP login")),
+        (None, _) => None,
+    };
+    Ok((tokens, device))
 }
