@@ -103,7 +103,7 @@ targets:
     sources:
       - SynonymTests
       - path: App
-        excludes: ["HostAppEntry.swift", "SynonymApp.swift", "Views/**", "Info.plist", "*.entitlements"]
+        excludes: ["HostAppEntry.swift", "SynonymApp.swift", "Info.plist", "*.entitlements"]
       - Extension/FileProviderItem.swift
       - Extension/ErrorMapping.swift
     dependencies:

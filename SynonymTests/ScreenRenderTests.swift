@@ -1,0 +1,59 @@
+import SwiftUI
+import XCTest
+
+/// Writes PNG renders of the real menu and Settings views, light and dark, to `SYNONYM_RENDER_DIR`.
+/// Skipped without that variable. `xcodebuild` passes it to the tests only with a prefix:
+/// `TEST_RUNNER_SYNONYM_RENDER_DIR=<folder> xcodebuild test -only-testing:SynonymTests/ScreenRenderTests …`
+@MainActor
+final class ScreenRenderTests: XCTestCase {
+    private static let directoryVariable = "SYNONYM_RENDER_DIR"
+
+    private var renderer: ScreenRenderer!
+
+    override func setUpWithError() throws {
+        guard let path = ProcessInfo.processInfo.environment[Self.directoryVariable], !path.isEmpty else {
+            throw XCTSkip("Set \(Self.directoryVariable) to render the screens.")
+        }
+        renderer = try ScreenRenderer(directory: URL(fileURLWithPath: path, isDirectory: true))
+    }
+
+    func testMenuInEachState() async throws {
+        let states: [ScreenState] = [
+            .signedOut, .running, .needsSignIn, .needsEnable, .needsRelayConsent, .needsCertificateTrust,
+            .registering, .unreachable, .registerFailed, .offline,
+        ]
+        for state in states {
+            let h = Harness()
+            await state.arrange(h)
+            try await render(MenuContent(controller: h.controller, navigation: SettingsNavigation()), name: "menu-\(state.name)")
+        }
+    }
+
+    func testEachSettingsTabWhenSignedIn() async throws {
+        for tab in SettingsTab.allCases {
+            try await renderSettings(.relayAllowed, tab: tab, name: "settings-\(tab.rawValue)")
+        }
+    }
+
+    func testAccountTabInEachState() async throws {
+        let states: [ScreenState] = [
+            .signedOut, .signInFailed, .otp, .certificatePrompt, .needsRelayConsent, .needsSignIn, .needsCertificateTrust,
+        ]
+        for state in states {
+            try await renderSettings(state, tab: .account, name: "settings-account-\(state.name)")
+        }
+    }
+
+    private func renderSettings(_ state: ScreenState, tab: SettingsTab, name: String) async throws {
+        let h = Harness()
+        await state.arrange(h)
+        let navigation = SettingsNavigation()
+        navigation.tab = tab
+        try await render(SettingsView(controller: h.controller, navigation: navigation), name: name)
+    }
+
+    private func render(_ view: some View, name: String) async throws {
+        let files = try await renderer.render(view, name: name)
+        XCTAssertNotEqual(files[.light], files[.dark], "\(name): the light and dark renders are the same")
+    }
+}
