@@ -191,6 +191,19 @@ async fn s23_unknown_code_and_not_found_are_not_retried() {
 }
 
 #[tokio::test]
+async fn s55_files_1054_is_upload_locked_for_every_method_and_is_not_retried() {
+    let env = env().await;
+    let client = env.client().await;
+    let root = FileId::from(env.nas.my_drive());
+    env.nas.state().faults.api_error = Some((FILES, "list", 1054));
+
+    let locked = client.list(&root).await;
+
+    assert_eq!(locked, Err(DriveError::UploadLocked));
+    assert_eq!(env.nas.requests_to(FILES, "list").len(), 1);
+}
+
+#[tokio::test]
 #[ignore = "BLOCKED: Auth code 406 is from the DSM guide [L] and not measured (S47 not run); the mock may only use measured codes"]
 async fn s23_login_error_codes_map_without_retry() {
     for (code, expected) in

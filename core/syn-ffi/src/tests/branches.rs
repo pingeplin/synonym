@@ -79,5 +79,5 @@ fn a_recorded_connection_error_explains_only_network_errors() {
     assert_eq!(from_drive(&DriveError::NotFound, Some(&cause)), CoreError::NotFound);
     assert_eq!(from_drive(&DriveError::OtpRequired, Some(&cause)), CoreError::OtpRequired);
     assert_eq!(from_drive(&api, Some(&cause)), CoreError::Api { code: 1002, api: "SYNO.SynologyDrive.Files".into() });
-    assert!(matches!(from_drive(&DriveError::UploadLocked, Some(&cause)), CoreError::ServerUnreachable { .. }));
+    assert_eq!(from_drive(&DriveError::UploadLocked, Some(&cause)), CoreError::UploadLocked);
 }

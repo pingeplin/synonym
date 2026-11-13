@@ -9,7 +9,7 @@ use url::Url;
 use super::fake::{FakeConnection, Method};
 use super::{Env, Options, sink, token};
 use crate::error::{from_connect, from_drive, from_sync};
-use crate::{ConnectionRoute, CoreError, Secrets};
+use crate::{ConnectionRoute, CoreError, FpModify, Secrets};
 
 fn is_lower_hex_64(s: &str) -> bool {
     s.len() == 64 && s.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
@@ -133,6 +133,10 @@ enum Kind {
     AnchorExpired,
     InvalidAnchor,
     Cancelled,
+    QuotaExceeded,
+    IllegalName,
+    PermissionDenied,
+    UploadLocked,
     Api(i64, String),
     Internal,
 }
@@ -150,6 +154,10 @@ fn kind(e: CoreError) -> Kind {
         CoreError::AnchorExpired => Kind::AnchorExpired,
         CoreError::InvalidAnchor => Kind::InvalidAnchor,
         CoreError::Cancelled => Kind::Cancelled,
+        CoreError::QuotaExceeded => Kind::QuotaExceeded,
+        CoreError::IllegalName => Kind::IllegalName,
+        CoreError::PermissionDenied => Kind::PermissionDenied,
+        CoreError::UploadLocked => Kind::UploadLocked,
         CoreError::Api { code, api } => Kind::Api(code, api),
         CoreError::Internal { .. } => Kind::Internal,
         CoreError::NotAFile | CoreError::NotPermitted => panic!("no lower-layer error maps to {e:?}"),
@@ -163,7 +171,11 @@ fn expected_for_drive(e: &DriveError) -> Kind {
         DriveError::OtpRequired => Kind::OtpRequired,
         DriveError::OtpInvalid => Kind::OtpInvalid,
         DriveError::NotFound => Kind::NotFound,
-        DriveError::UploadLocked | DriveError::Network(_) => Kind::ServerUnreachable,
+        DriveError::Network(_) => Kind::ServerUnreachable,
+        DriveError::UploadLocked => Kind::UploadLocked,
+        DriveError::QuotaExceeded => Kind::QuotaExceeded,
+        DriveError::IllegalName => Kind::IllegalName,
+        DriveError::PermissionDenied => Kind::PermissionDenied,
         DriveError::Cancelled => Kind::Cancelled,
         DriveError::Api { .. } => Kind::Api(1002, "SYNO.SynologyDrive.Files".into()),
         DriveError::UnsupportedVersion { .. } | DriveError::Journal(_) | DriveError::LocalIo(_) => Kind::Internal,
@@ -211,6 +223,9 @@ fn all_drive_errors() -> Vec<DriveError> {
         DriveError::SessionExpired,
         DriveError::UnsupportedVersion { api: "a".into(), method: "m".into(), required: 2, min: 0, max: 0 },
         DriveError::UploadLocked,
+        DriveError::QuotaExceeded,
+        DriveError::IllegalName,
+        DriveError::PermissionDenied,
         DriveError::Api { code: 1002, api: "SYNO.SynologyDrive.Files".into(), method: "move".into() },
         DriveError::Network("reset".into()),
         DriveError::Cancelled,
@@ -260,6 +275,60 @@ fn s28_every_lower_layer_error_maps_as_the_table_says() {
     for e in sync_errors {
         assert_eq!(kind(from_sync(&e, None)), expected_for_sync(&e), "SyncError::{e:?}");
     }
+}
+
+fn nas_refusals() -> [(DriveError, CoreError); 4] {
+    [
+        (DriveError::QuotaExceeded, CoreError::QuotaExceeded),
+        (DriveError::IllegalName, CoreError::IllegalName),
+        (DriveError::PermissionDenied, CoreError::PermissionDenied),
+        (DriveError::UploadLocked, CoreError::UploadLocked),
+    ]
+}
+
+#[tokio::test]
+async fn s61_a_refused_upload_reaches_the_caller_under_its_own_name() {
+    for (refusal, expected) in nas_refusals() {
+        let env = Env::new();
+        let root = env.my_drive();
+        env.sync().await;
+        env.list_into_store(&root);
+        let content = env.local_file("c", b"content");
+        env.drive.fail_next(Method::Upload, refusal);
+
+        let created =
+            env.core.create_item(root.as_str(), "new.txt", false, Some(&content), 0, sink().as_ref(), &token()).await;
+
+        assert_eq!(created, Err(expected));
+        assert_eq!(env.drive.calls(Method::Upload), 1);
+        assert_eq!(env.store().children(&root).unwrap(), Some(Vec::new()));
+    }
+}
+
+#[tokio::test]
+async fn s61_a_refused_name_leaves_the_stored_name() {
+    let env = Env::new();
+    let root = env.my_drive();
+    let file = env.drive.add_file(&root, "a.txt", b"a");
+    env.sync().await;
+    env.list_into_store(&root);
+    env.drive.fail_next(Method::Rename, DriveError::IllegalName);
+    let rename = FpModify { new_name: Some("b?.txt".into()), ..FpModify::default() };
+
+    let renamed = env.core.modify_item(file.as_str(), &rename, None, 0, sink().as_ref(), &token()).await;
+
+    assert_eq!(renamed, Err(CoreError::IllegalName));
+    assert_eq!(env.store().item(&file).unwrap().map(|(item, _)| item.name), Some("a.txt".to_owned()));
+}
+
+#[test]
+fn s62_a_recorded_connection_error_does_not_replace_a_nas_refusal() {
+    let cause = ConnectError::RelayConsentRequired { attempts: Vec::new() };
+
+    for (refusal, expected) in nas_refusals() {
+        assert_eq!(from_drive(&refusal, Some(&cause)), expected);
+    }
+    assert_eq!(from_drive(&DriveError::Network("x".into()), Some(&cause)), CoreError::RelayConsentRequired);
 }
 
 #[tokio::test]

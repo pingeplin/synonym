@@ -35,6 +35,14 @@ pub enum CoreError {
     InvalidAnchor,
     #[error("cancelled")]
     Cancelled,
+    #[error("the NAS has no space left for this account")]
+    QuotaExceeded,
+    #[error("the NAS does not accept this name")]
+    IllegalName,
+    #[error("the account has no permission for this operation")]
+    PermissionDenied,
+    #[error("upload temporary file is still locked")]
+    UploadLocked,
     #[error("NAS error {code} from {api}")]
     Api { code: i64, api: String },
     #[error("internal error: {detail}")]
@@ -61,7 +69,10 @@ pub(crate) fn from_drive(e: &DriveError, cause: Option<&ConnectError>) -> CoreEr
             Some(cause) => from_connect(cause),
             None => CoreError::ServerUnreachable { detail: e.to_string() },
         },
-        DriveError::UploadLocked => CoreError::ServerUnreachable { detail: e.to_string() },
+        DriveError::UploadLocked => CoreError::UploadLocked,
+        DriveError::QuotaExceeded => CoreError::QuotaExceeded,
+        DriveError::IllegalName => CoreError::IllegalName,
+        DriveError::PermissionDenied => CoreError::PermissionDenied,
         DriveError::Cancelled => CoreError::Cancelled,
         DriveError::Api { code, api, .. } => CoreError::Api { code: *code, api: api.clone() },
         DriveError::UnsupportedVersion { .. } | DriveError::Journal(_) | DriveError::LocalIo(_) => {
@@ -81,6 +92,9 @@ pub(crate) fn drive_error_name(e: &DriveError) -> &'static str {
         DriveError::SessionExpired => "SessionExpired",
         DriveError::UnsupportedVersion { .. } => "UnsupportedVersion",
         DriveError::UploadLocked => "UploadLocked",
+        DriveError::QuotaExceeded => "QuotaExceeded",
+        DriveError::IllegalName => "IllegalName",
+        DriveError::PermissionDenied => "PermissionDenied",
         DriveError::Api { .. } => "Api",
         DriveError::Network(_) => "Network",
         DriveError::Cancelled => "Cancelled",

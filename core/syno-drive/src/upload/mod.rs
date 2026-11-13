@@ -15,7 +15,7 @@ use tokio_util::io::ReaderStream;
 use crate::api_info::FILES_UPLOAD;
 use crate::auth::{Channel, OnExpiry, target};
 use crate::client::DriveClient;
-use crate::error::{UPLOAD_LOCKED, is_session_expired, local_io, unexpected};
+use crate::error::{is_session_expired, local_io, unexpected};
 use crate::files::{self, child_path};
 use crate::raw::{self, SliceRequest};
 
@@ -124,7 +124,7 @@ impl DriveClient {
         progress: &dyn Progress,
     ) -> Result<Step, DriveError> {
         let state = match self.query(a).await {
-            Err(DriveError::Api { code: UPLOAD_LOCKED, .. }) => return self.on_locked(a, journal, progress).await,
+            Err(DriveError::UploadLocked) => return self.on_locked(a, journal, progress).await,
             other => other?,
         };
         a.lock = None;
@@ -161,7 +161,7 @@ impl DriveClient {
                 let state: SliceState = serde_json::from_value(value).map_err(|e| unexpected(FILES_UPLOAD, e))?;
                 self.uploads.confirm(&a.key, &a.tmp_id, state.uploaded_size);
             }
-            Err(DriveError::Api { code: UPLOAD_LOCKED, .. }) => return self.on_locked(a, journal, progress).await,
+            Err(DriveError::UploadLocked) => return self.on_locked(a, journal, progress).await,
             Err(e) if !a.reauthenticated && is_expiry(&e) => a.reauthenticated = true,
             Err(e) => return Err(e),
         }

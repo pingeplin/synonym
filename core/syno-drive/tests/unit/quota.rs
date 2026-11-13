@@ -126,6 +126,20 @@ async fn s52_unreadable_home_entry_is_an_error_and_never_zero() {
 }
 
 #[tokio::test]
+async fn s55_codes_measured_for_files_mean_nothing_for_another_api() {
+    let env = env().await;
+    let client = env.client().await;
+
+    for code in [1054, 1003] {
+        env.nas.state().faults.api_error = Some((INFO, "quota", code));
+
+        let result = client.quota().await;
+
+        assert_eq!(result, Err(DriveError::Api { code, api: INFO.into(), method: "quota".into() }));
+    }
+}
+
+#[tokio::test]
 async fn s53_api_error_is_returned_without_a_retry() {
     let env = env().await;
     let client = env.client().await;

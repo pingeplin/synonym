@@ -19,6 +19,12 @@ pub enum DriveError {
     UnsupportedVersion { api: String, method: String, required: u32, min: u32, max: u32 },
     #[error("upload temporary file is still locked")]
     UploadLocked,
+    #[error("the NAS has no space left for this account")]
+    QuotaExceeded,
+    #[error("the NAS does not accept this name")]
+    IllegalName,
+    #[error("the account has no permission for this operation")]
+    PermissionDenied,
     #[error("NAS error {code} from {api} {method}")]
     Api { code: i64, api: String, method: String },
     #[error("network error: {0}")]
