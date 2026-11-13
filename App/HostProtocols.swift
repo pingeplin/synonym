@@ -95,6 +95,11 @@ protocol LocalNetworkChecking: Sendable {
     func isDenied(host: String, port: UInt16) async -> Bool
 }
 
+/// Shows a folder in Finder.
+protocol FolderRevealing: Sendable {
+    func reveal(_ folder: URL)
+}
+
 protocol LocalDataCleaning: Sendable {
     func deleteStoreFiles() throws
     func deleteSpikeKeychainItem() throws

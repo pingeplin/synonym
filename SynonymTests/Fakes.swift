@@ -159,6 +159,10 @@ final class FakeCore: CoreFacade, @unchecked Sendable {
     var relayTargetList: [RelayTarget] = []
     /// Fast-forwarded seconds each `pollOnce` takes.
     var pollDuration: Double = 0
+    /// Fast-forwarded seconds each `signIn` takes.
+    var signInDuration: Double = 0
+    /// Runs at the end of each `signIn`, before it returns or throws.
+    var beforeSignInReturns: (() -> Void)?
 
     private(set) var signInOtps: [String?] = []
     private(set) var pollStarts: [Double] = []
@@ -178,6 +182,10 @@ final class FakeCore: CoreFacade, @unchecked Sendable {
     func signIn(otp: String?) async throws -> SignInResult {
         log.record("signIn")
         signInOtps.append(otp)
+        if signInDuration > 0 {
+            try await clock.sleep(seconds: signInDuration)
+        }
+        beforeSignInReturns?()
         let result = signInResults.isEmpty ? .success(SignInResult(deviceName: nil, did: nil)) : signInResults.removeFirst()
         return try result.get()
     }
@@ -475,6 +483,14 @@ final class FakeTraffic: TrafficCounting, @unchecked Sendable {
     }
 }
 
+final class FakeRevealer: FolderRevealing, @unchecked Sendable {
+    private(set) var revealed: [URL] = []
+
+    func reveal(_ folder: URL) {
+        revealed.append(folder)
+    }
+}
+
 final class FakeLocalNetwork: LocalNetworkChecking, @unchecked Sendable {
     var denied = false
     private(set) var checks: [String] = []
@@ -530,6 +546,7 @@ final class Harness {
     let localNetwork = FakeLocalNetwork()
     let relay: FakeRelay
     let traffic = FakeTraffic()
+    let revealer = FakeRevealer()
     /// Replaces `clock` as the controller's `Sleeper`; set it before the first use of `controller`.
     var sleeper: Sleeper?
     let mode: HostMode
@@ -562,7 +579,8 @@ final class Harness {
             storePath: "/tmp/synonym-tests/sync.sqlite",
             localNetwork: localNetwork,
             relay: relay,
-            traffic: traffic
+            traffic: traffic,
+            revealer: revealer
         )
     }
 

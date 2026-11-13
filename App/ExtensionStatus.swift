@@ -22,6 +22,11 @@ enum ExtensionStatus: Equatable {
         }
     }
 
+    /// The folder of the domain is in Finder only while the extension runs.
+    var canRevealFolder: Bool {
+        self == .running
+    }
+
     var tone: StatusTone {
         switch self {
         case .running: .ok

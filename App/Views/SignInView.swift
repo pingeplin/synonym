@@ -36,20 +36,34 @@ struct SignInView: View {
                 AccountErrorMessage(message: message)
             }
             AccountPaneActions {
-                if reauthenticate {
-                    Button("登出") { Task { await controller.signOut() } }
-                        .buttonStyle(.synonymSecondary)
-                }
-                if controller.needsOtp {
-                    Button("確認", action: submitOtp)
-                } else {
-                    Button("登入", action: submitForm)
+                ForEach(actions, id: \.self) { action in
+                    if action.isPrimary {
+                        Button(action.title) { perform(action) }.buttonStyle(.synonymPrimary)
+                    } else {
+                        Button(action.title) { perform(action) }.buttonStyle(.synonymSecondary)
+                    }
                 }
             }
-            .buttonStyle(.synonymPrimary)
-            .disabled(busy)
         }
         .onDisappear { password = "" }
+    }
+
+    private var actions: [SignInAction] {
+        SignInAction.available(needsOtp: controller.needsOtp, reauthenticate: reauthenticate, busy: busy)
+    }
+
+    private func perform(_ action: SignInAction) {
+        switch action {
+        case .signOut: Task { await controller.signOut() }
+        case .cancel: cancel()
+        case .confirm: submitOtp()
+        case .signIn: submitForm()
+        }
+    }
+
+    private func cancel() {
+        otp = ""
+        controller.cancelSignIn()
     }
 
     private func submitForm() {

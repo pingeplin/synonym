@@ -30,6 +30,32 @@ enum HostStatusText {
         return lines
     }
 
+    /// Why the menu shows this state, below the title. It never names the NAS (H39).
+    static func reason(for state: HostState) -> String? {
+        switch state {
+        case .error(.unreachable):
+            "連不到 NAS。網路恢復後會自動重試。"
+        case .offline:
+            "沒有網路。連上網路後會自動同步。"
+        case .error(.registerFailed(let retries, let waited)):
+            effort(attempts: retries, waited: waited) + "沒有加入 Synonym。"
+        case .error(.removeFailed(let recoveries, let waited)):
+            effort(attempts: recoveries, waited: waited) + "沒有移除 Synonym。"
+        default:
+            nil
+        }
+    }
+
+    private static func effort(attempts: Int, waited: Int) -> String {
+        if attempts > 0 {
+            "重試了 \(attempts) 次（\(waited) 秒），Finder 還是"
+        } else if waited > 0 {
+            "等了 \(waited) 秒，Finder 還是"
+        } else {
+            "Finder "
+        }
+    }
+
     static let relayConsent = "無法直接連到 NAS。可以透過 Synology 的 QuickConnect relay 連線。Synology 的伺服器會結束 TLS 連線，所以 Synology 可以看到傳輸的內容。"
 
     static func signInError(_ error: Error) -> String {

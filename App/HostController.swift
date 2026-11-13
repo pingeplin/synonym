@@ -24,6 +24,7 @@ struct HostDependencies {
     let localNetwork: LocalNetworkChecking
     let relay: RelayHosting
     let traffic: TrafficCounting
+    let revealer: FolderRevealing
 }
 
 /// The HostApp state machine (spec 2611.0007, Data Flow). Views only read it and call its methods.
@@ -63,6 +64,7 @@ final class HostController: ObservableObject {
     private var prompt: PromptOrigin = .running
     private var signInOrigin: HostState = .signedOut
     private var otpAttempt: (draft: SignInDraft, core: CoreFacade)?
+    private var signInCall: SignInCall?
     private var trustDevice = true
 
     init(deps: HostDependencies, mode: HostMode = .interactive) {
@@ -209,10 +211,15 @@ final class HostController: ObservableObject {
                 return
             }
         }
-        do {
-            let result = try await candidate.signIn(otp: otp)
+        let call = SignInCall(core: candidate)
+        signInCall = call
+        let outcome = await call.run(otp: otp)
+        guard signInCall === call, let outcome else { return }
+        signInCall = nil
+        switch outcome {
+        case .success(let result):
             await completeSignIn(draft, core: candidate, result: result)
-        } catch let error as CoreError {
+        case .failure(let error as CoreError):
             lastFailure = error
             switch error {
             case .OtpRequired where otp == nil:
@@ -227,9 +234,25 @@ final class HostController: ObservableObject {
                     failSignIn(error)
                 }
             }
-        } catch {
+        case .failure(let error):
             failSignIn(error)
         }
+    }
+
+    /// Leaves the code step, or abandons the `signIn` call that is running: back to the state
+    /// where the sign-in started, with nothing written. Does nothing at any other time.
+    func cancelSignIn() {
+        if let call = signInCall {
+            signInCall = nil
+            call.abandon()
+        } else if let pending = otpAttempt {
+            Task { await pending.core.shutdown() }
+        } else {
+            return
+        }
+        otpAttempt = nil
+        needsOtp = false
+        setState(signInOrigin)
     }
 
     private func config(for draft: SignInDraft) -> AccountConfig {
@@ -641,6 +664,16 @@ final class HostController: ObservableObject {
             deps.log.info("login item: \(reasonName(error))")
         }
         launchAtLogin = enabled
+    }
+
+    /// 進階 tab: shows the Synonym folder in Finder.
+    func revealFolder() async {
+        guard ExtensionStatus(state).canRevealFolder else { return }
+        do {
+            deps.revealer.reveal(try await deps.domains.userVisibleURL(Identifiers.domainID))
+        } catch {
+            deps.log.warn("cannot find the sync folder: \(reasonName(error))")
+        }
     }
 
     // MARK: State

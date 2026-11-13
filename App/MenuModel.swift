@@ -13,14 +13,27 @@ enum MenuBody: Equatable {
 struct MenuModel: Equatable {
     let tone: StatusTone
     let title: String
+    /// Why the state is what it is; shown below the title.
+    let reason: String?
     let details: [String]
     let body: MenuBody
+    /// The Settings tab that a second button beside the action opens.
+    let settingsShortcut: SettingsTab?
 
     init(state: HostState, route: ConnectionRoute?, menuIsOpen: Bool, trafficRate: TrafficRate?) {
         let lines = HostStatusText.lines(state: state, route: route, menuIsOpen: menuIsOpen, trafficRate: trafficRate)
         title = lines.first ?? ""
         details = Array(lines.dropFirst())
         (tone, body) = Self.presentation(of: state)
+        reason = HostStatusText.reason(for: state)
+        settingsShortcut = Self.settingsShortcut(of: state)
+    }
+
+    private static func settingsShortcut(of state: HostState) -> SettingsTab? {
+        switch state {
+        case .error(.registerFailed), .error(.removeFailed): .advanced
+        default: nil
+        }
     }
 
     private static func presentation(of state: HostState) -> (StatusTone, MenuBody) {

@@ -20,7 +20,7 @@ final class ScreenRenderTests: XCTestCase {
     func testMenuInEachState() async throws {
         let states: [ScreenState] = [
             .signedOut, .running, .needsSignIn, .needsEnable, .needsRelayConsent, .needsCertificateTrust,
-            .registering, .unreachable, .registerFailed, .offline,
+            .registering, .unreachable, .registerFailed, .removeFailed, .offline,
         ]
         for state in states {
             let h = Harness()
@@ -42,6 +42,21 @@ final class ScreenRenderTests: XCTestCase {
         for state in states {
             try await renderSettings(state, tab: .account, name: "settings-account-\(state.name)")
         }
+    }
+
+    func testAdvancedTabWhenSignedOut() async throws {
+        try await renderSettings(.signedOut, tab: .advanced, name: "settings-advanced-signedOut")
+    }
+
+    func testSignInPaneWhileASignInRuns() async throws {
+        let h = Harness()
+        let pane = SignInView(controller: h.controller, reauthenticate: false, busy: .constant(true))
+            .font(.system(size: 13))
+            .foregroundStyle(Palette.text)
+            .padding(24)
+            .frame(width: 392)
+            .background(Palette.surface)
+        try await render(pane, name: "signin-busy")
     }
 
     private func renderSettings(_ state: ScreenState, tab: SettingsTab, name: String) async throws {

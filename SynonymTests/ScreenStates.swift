@@ -70,6 +70,14 @@ struct ScreenState {
         await h.clock.advance(to: 200)
     }
 
+    /// A sign-out whose domain stays in the list of `fileproviderd`.
+    static let removeFailed = ScreenState(name: "error-removeFailed") { h in
+        await h.signedIn()
+        h.domains.stuckForRecoveries = .max
+        h.launch { await h.controller.signOut() }
+        await h.clock.advance(to: 400)
+    }
+
     static let offline = ScreenState(name: "offline") { h in
         await h.signedIn()
         h.network.send(false)

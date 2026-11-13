@@ -15,10 +15,21 @@ struct MenuContent: View {
                     quit: { NSApplication.shared.terminate(nil) }
                 )
             }
+            if let reason = model.reason {
+                Text(reason)
+                    .foregroundStyle(Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if !model.details.isEmpty {
                 MenuDetailLines(lines: model.details)
             }
-            content(for: model.body)
+            HStack(alignment: .top, spacing: 8) {
+                content(for: model.body)
+                if let tab = model.settingsShortcut {
+                    Button("開啟設定") { navigation.show(tab, with: openSettings, closing: dismiss) }
+                        .buttonStyle(.synonymSecondary)
+                }
+            }
         }
         .font(.system(size: 13))
         .foregroundStyle(Palette.text)

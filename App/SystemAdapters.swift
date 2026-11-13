@@ -165,6 +165,18 @@ struct AppLoginItem: LoginItemManaging {
     }
 }
 
+/// Selects the folder in a Finder window. The folder URL of a domain is security-scoped, as in
+/// `FileFolderProbe`.
+struct FinderRevealer: FolderRevealing {
+    func reveal(_ folder: URL) {
+        let started = folder.startAccessingSecurityScopedResource()
+        defer {
+            if started { folder.stopAccessingSecurityScopedResource() }
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([folder])
+    }
+}
+
 struct LocalData: LocalDataCleaning {
     let storeURL: URL
 
@@ -217,7 +229,8 @@ extension HostDependencies {
             storePath: store.path,
             localNetwork: LocalNetworkCheck(),
             relay: relay,
-            traffic: relay
+            traffic: relay,
+            revealer: FinderRevealer()
         )
     }
 }

@@ -5,8 +5,14 @@ struct AdvancedTab: View {
 
     var body: some View {
         SettingsPage(title: SettingsTab.advanced.title) {
-            SettingsRow(title: "檔案提供者延伸功能", note: "Finder 經由這個延伸功能讀寫檔案。", isLast: true) {
-                ExtensionStatusView(status: ExtensionStatus(controller.state))
+            let status = ExtensionStatus(controller.state)
+            SettingsRow(title: "檔案提供者延伸功能", note: "Finder 經由這個延伸功能讀寫檔案。") {
+                ExtensionStatusView(status: status)
+            }
+            SettingsRow(title: "同步資料夾", isLast: true) {
+                Button("在 Finder 中顯示") { Task { await controller.revealFolder() } }
+                    .buttonStyle(.synonymSecondary)
+                    .disabled(!status.canRevealFolder)
             }
         }
     }
