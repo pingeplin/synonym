@@ -111,7 +111,7 @@ private struct RecorderBench {
         store = RecordingStore(existing: existing)
         recorder = ActivityRecorder(
             writer: writer, store: store, timing: timing,
-            classify: { $0 is QuotaError ? IssueVerdict(errorClass: .quota, nasCode: 77, action: .retry) : IssueVerdict.provisional($0) },
+            classify: { $0 is QuotaError ? IssueVerdict(errorClass: .quota, nasCode: 77, action: .retry) : IssueVerdict.classify($0) },
             log: { [log] in log.add($0) }
         )
         await recorder.flush()
@@ -568,17 +568,20 @@ final class ActivityRecorderTests: XCTestCase {
         }
     }
 
-    func testA26TheProvisionalClassification() {
+    func testA26TheClassification() {
         let other = IssueVerdict(errorClass: .other, nasCode: nil, action: .reveal)
 
-        XCTAssertEqual(IssueVerdict.provisional(api1002), IssueVerdict(errorClass: .other, nasCode: 1002, action: .reveal))
-        for error: Error in [CoreError.NotFound, CoreError.NotAFile, CoreError.NotPermitted, CoreError.Internal(detail: "d"),
-                             CoreError.AnchorExpired, CoreError.InvalidAnchor, NSError(domain: "other.domain", code: 7),
-                             NSFileProviderError(.noSuchItem)] {
-            XCTAssertEqual(IssueVerdict.provisional(error), other, "\(error)")
+        XCTAssertEqual(IssueVerdict.classify(api1002), IssueVerdict(errorClass: .other, nasCode: 1002, action: .reveal))
+        XCTAssertEqual(IssueVerdict.classify(CoreError.QuotaExceeded), IssueVerdict(errorClass: .quota, action: .retry))
+        XCTAssertEqual(IssueVerdict.classify(CoreError.IllegalName), IssueVerdict(errorClass: .illegalName, action: .rename))
+        XCTAssertEqual(IssueVerdict.classify(CoreError.PermissionDenied), IssueVerdict(errorClass: .permission, action: .reveal))
+        XCTAssertEqual(IssueVerdict.classify(CoreError.UploadLocked), IssueVerdict(errorClass: .locked, action: .reveal))
+        for error: Error in [CoreError.NotAFile, CoreError.NotPermitted, CoreError.Internal(detail: "d"),
+                             NSError(domain: "other.domain", code: 7), NSFileProviderError(.noSuchItem)] {
+            XCTAssertEqual(IssueVerdict.classify(error), other, "\(error)")
         }
-        for error in notIssues {
-            XCTAssertNil(IssueVerdict.provisional(error), "\(error)")
+        for error: Error in notIssues + [CoreError.NotFound, CoreError.AnchorExpired, CoreError.InvalidAnchor] {
+            XCTAssertNil(IssueVerdict.classify(error), "\(error)")
         }
     }
 

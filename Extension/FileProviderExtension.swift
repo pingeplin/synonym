@@ -16,7 +16,7 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
         ActivityRecorder(
             store: ActivityFile(url: Identifiers.activityURL(in: container)),
             timing: SystemActivityTiming(),
-            classify: { IssueVerdict.provisional($0) },
+            classify: { IssueVerdict.classify($0) },
             log: { message in log.notice("\(message, privacy: .public)") }
         )
     }

@@ -71,10 +71,11 @@ struct IssueVerdict: Equatable, Sendable {
 typealias ErrorClassifier = @Sendable (Error) -> IssueVerdict?
 
 extension IssueVerdict {
-    /// Until `Shared/ActivityErrorClass.swift` (design 2611.0009, track T1) is merged.
-    static func provisional(_ error: Error) -> IssueVerdict? {
+    /// A `CoreError` is classified by `IssueClassification` (shared with the HostApp). Other
+    /// errors: a cancel or a connection-level system error is not an issue; the rest is `other`.
+    static func classify(_ error: Error) -> IssueVerdict? {
         if let core = error as? CoreError {
-            return provisional(core)
+            return IssueClassification(core).map { IssueVerdict(errorClass: $0.errorClass, nasCode: $0.nasCode, action: $0.action) }
         }
         if error is CancellationError {
             return nil
@@ -87,19 +88,6 @@ extension IssueVerdict {
             return nil
         default:
             return IssueVerdict(errorClass: .other, action: .reveal)
-        }
-    }
-
-    /// No wildcard: a new `CoreError` variant must be classified here or by T1's function.
-    private static func provisional(_ error: CoreError) -> IssueVerdict? {
-        switch error {
-        case .Cancelled, .NotAuthenticated, .OtpRequired, .OtpInvalid, .RelayConsentRequired, .ServerUnreachable,
-             .CertificateUntrusted, .CertificateChanged:
-            nil
-        case .Api(let code, _):
-            IssueVerdict(errorClass: .other, nasCode: code, action: .reveal)
-        case .NotFound, .NotAFile, .NotPermitted, .AnchorExpired, .InvalidAnchor, .Internal:
-            IssueVerdict(errorClass: .other, action: .reveal)
         }
     }
 }
