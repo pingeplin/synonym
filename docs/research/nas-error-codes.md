@@ -152,6 +152,7 @@
 - **1002 不是權限專用的錯誤碼。** 同一個錯誤碼也出現在：已登出或沒有 session（[live-probe-2026-11-09.md](live-probe-2026-11-09.md) §7.3b）、把檔案改名成 `\`、`.`、`..`（§2.1）。
 - 只有 `errors.message` 不同：上傳是 `… 'no write permission'`，`move` 是 `no permission`。`create` 和 `update` 的訊息是通用的（`create folder failed`、`update file information failed`），和其他原因的訊息相同。`raw.rs` 目前只保留 `code`，不保留 `errors.message`。
 - `syno-drive` 現在把 `Files` 1002 當作 session 過期：先重新登入一次，再重送一次，之後回傳 `Api { code: 1002 }`。所以對唯讀資料夾的每一次寫入，都會多一次登入。可以用 capabilities（`can_write`、`can_rename`、`can_delete`）在送出請求前就擋下，這是比較可靠的判斷。
+- 2026-11-13 的決定（專案負責人：「用資料夾權限判斷」）：`syn-ffi` 在寫入得到 `Files` 1002 以後，用一次 `get` 讀取資料夾（改名時是項目自己）的 capabilities，沒有權限時回報 `PermissionDenied`。規則和每個操作的表格在 spec 2611.0006「沒有寫入權限的判斷」。
 - 對既有項目的**刪除**沒有測試（如果意外成功會損壞真實資料）。
 
 ## 4. 其他情況（帳號 A）
