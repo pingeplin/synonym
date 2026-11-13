@@ -10,8 +10,12 @@ enum ErrorMapping {
         switch core {
         case .NotAuthenticated, .OtpRequired, .OtpInvalid:
             return NSFileProviderError(.notAuthenticated) as NSError
-        case .RelayConsentRequired, .ServerUnreachable, .CertificateUntrusted, .CertificateChanged:
+        case .RelayConsentRequired, .ServerUnreachable, .CertificateUntrusted, .CertificateChanged, .UploadLocked:
             return NSFileProviderError(.serverUnreachable) as NSError
+        case .QuotaExceeded:
+            return NSFileProviderError(.insufficientQuota) as NSError
+        case .IllegalName, .PermissionDenied:
+            return NSFileProviderError(.cannotSynchronize) as NSError
         case .NotFound:
             return NSFileProviderError(.noSuchItem) as NSError
         case .AnchorExpired, .InvalidAnchor:

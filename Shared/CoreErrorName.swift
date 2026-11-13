@@ -15,6 +15,10 @@ extension CoreError {
         case .AnchorExpired: "AnchorExpired"
         case .InvalidAnchor: "InvalidAnchor"
         case .Cancelled: "Cancelled"
+        case .QuotaExceeded: "QuotaExceeded"
+        case .IllegalName: "IllegalName"
+        case .PermissionDenied: "PermissionDenied"
+        case .UploadLocked: "UploadLocked"
         case .Api: "Api"
         case .Internal: "Internal"
         }
