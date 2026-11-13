@@ -117,6 +117,8 @@ targets:
         excludes: ["HostAppEntry.swift", "SynonymApp.swift", "Resources/**", "Info.plist", "*.entitlements"]
       - Extension/FileProviderItem.swift
       - Extension/ErrorMapping.swift
+      - Extension/ProgressBridge.swift
+      - Extension/ActivityRecorder.swift
     dependencies:
       - target: Shared
     settings:
