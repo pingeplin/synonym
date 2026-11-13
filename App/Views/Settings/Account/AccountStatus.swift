@@ -15,20 +15,20 @@ struct AccountStatus: View {
     }
 
     private var tone: StatusTone {
-        if isSigningIn { return .busy }
         switch pane {
-        case .signedIn: return .ok
-        case .signingOut: return .busy
-        case .signIn, .otp, .certificate, .relayConsent: return .idle
+        case .signedIn: .ok
+        case .signingOut: .busy
+        case .signIn, .otp: isSigningIn ? .busy : .idle
+        case .certificate, .relayConsent: .idle
         }
     }
 
     private var title: String {
-        if isSigningIn { return "正在登入" }
         switch pane {
-        case .signedIn: return "已登入"
-        case .signingOut: return "正在登出"
-        case .signIn, .otp, .certificate, .relayConsent: return "尚未登入"
+        case .signedIn: "已登入"
+        case .signingOut: "正在登出"
+        case .signIn, .otp: isSigningIn ? "正在登入" : "尚未登入"
+        case .certificate, .relayConsent: "尚未登入"
         }
     }
 }
