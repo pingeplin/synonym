@@ -59,6 +59,17 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.core.maxConcurrentQuotas, 1)
     }
 
+    func testH62TheWindowCountsFromTheStartOfTheRead() async {
+        let h = Harness()
+        h.core.quota = quota
+        h.core.quotaDuration = 45
+        await h.signedIn()
+
+        await h.clock.advance(to: 605)
+
+        XCTAssertEqual(h.core.quotaStarts, [0, 600])
+    }
+
     // MARK: H63
 
     func testH63TheAccountTabReadsAtOnceAndRestartsTheWindow() async {
@@ -187,6 +198,18 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.core.quotaStarts, [0])
         XCTAssertNil(h.controller.storage)
         XCTAssertEqual(h.controller.state, .signedOut)
+    }
+
+    func testH65AReadThatHasNotStartedAtSignOutNeverCallsTheCore() async {
+        let h = await signedIn(quota: quota)
+        await h.clock.advance(to: 100)
+
+        h.controller.accountTabAppeared()
+        await h.controller.signOut()
+        await h.clock.settle()
+
+        XCTAssertEqual(h.core.shutdowns, 1)
+        XCTAssertEqual(h.core.quotaStarts, [0])
     }
 
     func testH65SigningInAgainAfterSignOutReadsAtOnce() async {
