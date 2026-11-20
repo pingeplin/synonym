@@ -13,8 +13,8 @@ final class SignInTests: XCTestCase {
         await h.clock.advance(to: 10)
 
         XCTAssertEqual(h.factory.configs.first?.target, .quickConnect(id: "qc"))
-        XCTAssertTrue(h.log.contains(inOrder: ["signIn", "saveSecrets", "pollOnce", "add(synonym,Synonym)"]))
-        XCTAssertTrue(h.log.contains(inOrder: ["signIn", "saveConfig", "pollOnce", "add(synonym,Synonym)"]))
+        XCTAssertTrue(h.log.contains(inOrder: ["signIn", "saveSecrets", "pollOnce", "add(synonym,\(Identifiers.domainDisplayName))"]))
+        XCTAssertTrue(h.log.contains(inOrder: ["signIn", "saveConfig", "pollOnce", "add(synonym,\(Identifiers.domainDisplayName))"]))
         XCTAssertEqual(h.controller.state, .running(lastSync: h.clock.date(3)))
     }
 
@@ -117,7 +117,7 @@ final class SignInTests: XCTestCase {
             XCTAssertTrue(h.accounts.savedSecrets.isEmpty, "\(error)")
             XCTAssertTrue(h.accounts.savedConfigs.isEmpty, "\(error)")
             XCTAssertEqual(h.log.count("pollOnce"), 0, "\(error)")
-            XCTAssertEqual(h.log.count("add(synonym,Synonym)"), 0, "\(error)")
+            XCTAssertEqual(h.log.count("add(synonym,\(Identifiers.domainDisplayName))"), 0, "\(error)")
             XCTAssertEqual(h.controller.state, .signedOut, "\(error)")
             XCTAssertFalse(h.controller.signInError?.isEmpty ?? true, "\(error)")
         }
@@ -142,7 +142,7 @@ final class SignInTests: XCTestCase {
             XCTAssertEqual(h.accounts.secrets["tester"]?.password, "new-pw", "\(error)")
             XCTAssertEqual(h.log.count("remove(synonym)"), 0, "\(error)")
             XCTAssertEqual(h.core.pollStarts, [0, 30, 150], "\(error)")
-            XCTAssertEqual(h.log.count("add(synonym,Synonym)"), 2, "\(error)")
+            XCTAssertEqual(h.log.count("add(synonym,\(Identifiers.domainDisplayName))"), 2, "\(error)")
             XCTAssertEqual(h.controller.state, .running(lastSync: h.clock.date(150)), "\(error)")
         }
     }
@@ -216,14 +216,14 @@ final class SignInTests: XCTestCase {
         await h.controller.signIn(Harness.form)
         await h.clock.settle()
         let state = h.controller.state
-        let adds = h.log.count("add(synonym,Synonym)")
+        let adds = h.log.count("add(synonym,\(Identifiers.domainDisplayName))")
         await h.clock.advance(to: 30)
 
         XCTAssertEqual(state, .error(.unreachable))
         XCTAssertEqual(adds, 0)
         XCTAssertNotNil(h.accounts.config)
         XCTAssertNotNil(h.accounts.secrets["tester"])
-        XCTAssertEqual(h.log.count("add(synonym,Synonym)"), 1)
+        XCTAssertEqual(h.log.count("add(synonym,\(Identifiers.domainDisplayName))"), 1)
         XCTAssertEqual(h.controller.state, .running(lastSync: h.clock.date(30)))
     }
 
@@ -258,7 +258,7 @@ final class SignInTests: XCTestCase {
 
         await h.signedIn()
         let state = h.controller.state
-        let adds = h.log.count("add(synonym,Synonym)")
+        let adds = h.log.count("add(synonym,\(Identifiers.domainDisplayName))")
         await h.clock.advance(to: 30)
 
         XCTAssertEqual(state, .registering)

@@ -3,7 +3,7 @@ import XCTest
 
 @MainActor
 final class RegistrationTests: XCTestCase {
-    private let add = "add(synonym,Synonym)"
+    private let add = "add(synonym,\(Identifiers.domainDisplayName))"
 
     func testH8ProviderNotFoundIsRetriedAfterRemoving() async {
         let h = Harness()

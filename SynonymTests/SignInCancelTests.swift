@@ -111,7 +111,7 @@ final class SignInCancelTests: XCTestCase {
         XCTAssertTrue(h.accounts.savedSecrets.isEmpty)
         XCTAssertTrue(h.accounts.savedConfigs.isEmpty)
         XCTAssertEqual(h.log.count("pollOnce"), 0)
-        XCTAssertEqual(h.log.count("add(synonym,Synonym)"), 0)
+        XCTAssertEqual(h.log.count("add(synonym,\(Identifiers.domainDisplayName))"), 0)
         XCTAssertEqual(h.log.count("loginItem.register"), 0)
         XCTAssertEqual(h.controller.state, .signedOut)
     }
@@ -202,7 +202,7 @@ final class SignInCancelTests: XCTestCase {
         XCTAssertTrue(h.accounts.savedSecrets.isEmpty)
         XCTAssertTrue(h.accounts.savedConfigs.isEmpty)
         XCTAssertEqual(h.log.count("pollOnce"), 0)
-        XCTAssertEqual(h.log.count("add(synonym,Synonym)"), 0)
+        XCTAssertEqual(h.log.count("add(synonym,\(Identifiers.domainDisplayName))"), 0)
         XCTAssertEqual(h.controller.state, .signedOut)
         XCTAssertEqual(h.log.times("shutdown"), [10])
     }
