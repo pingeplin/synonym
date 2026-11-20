@@ -12,6 +12,10 @@ settings:
     # Notarization needs the hardened runtime.
     ENABLE_HARDENED_RUNTIME: YES
     MARKETING_VERSION: 0.1.0
+    # The Debug build is a separate app (bundle ids, App Group, keychain group), so it never
+    # shares an account or a sync state with the release. Shared/Identifiers.swift matches it.
+    SYNONYM_ID: tech.radiw.synonym
+    APP_DISPLAY_NAME: Synonym
     CURRENT_PROJECT_VERSION: 1
     SWIFT_VERSION: "5.0"
     # The Rust core is built for arm64 only (scripts/build-core.sh).
@@ -19,6 +23,10 @@ settings:
     # The generated binding in Shared imports the C module syn_ffiFFI. Xcode copies its module map
     # to $(BUILT_PRODUCTS_DIR)/include for Shared; every importer of Shared needs to find it too.
     SWIFT_INCLUDE_PATHS: "$(inherited) $(BUILT_PRODUCTS_DIR)/include"
+  configs:
+    Debug:
+      SYNONYM_ID: tech.radiw.synonym.dev
+      APP_DISPLAY_NAME: Synonym Dev
 
 targets:
   Synonym:
@@ -33,7 +41,7 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Synonym
+        CFBundleDisplayName: $(APP_DISPLAY_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleIconFile: $(APP_ICON_NAME)
@@ -48,14 +56,14 @@ targets:
       path: App/Synonym.entitlements
       properties:
         com.apple.security.app-sandbox: true
-        com.apple.security.application-groups: [5Q458ND242.tech.radiw.synonym]
+        com.apple.security.application-groups: [5Q458ND242.$(SYNONYM_ID)]
         com.apple.security.network.client: true
         # The extension's relay listens on 127.0.0.1 (spec 2611.0008).
         com.apple.security.network.server: true
-        keychain-access-groups: [5Q458ND242.tech.radiw.synonym.shared]
+        keychain-access-groups: [5Q458ND242.$(SYNONYM_ID).shared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: tech.radiw.synonym
+        PRODUCT_BUNDLE_IDENTIFIER: $(SYNONYM_ID)
         APP_ICON_NAME: AppIcon
       configs:
         # The Debug build wears the DEV strip (scripts/make-app-icon.swift dev).
@@ -77,13 +85,13 @@ targets:
     info:
       path: Extension/Info.plist
       properties:
-        CFBundleDisplayName: Synonym
+        CFBundleDisplayName: $(APP_DISPLAY_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.fileprovider-nonui
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FileProviderExtension
-          NSExtensionFileProviderDocumentGroup: 5Q458ND242.tech.radiw.synonym
+          NSExtensionFileProviderDocumentGroup: 5Q458ND242.$(SYNONYM_ID)
           NSExtensionFileProviderSupportsEnumeration: true
           NSFileProviderDecorations:
             - Identifier: tech.radiw.synonym.fileprovider.read-only
@@ -94,12 +102,12 @@ targets:
       path: Extension/FileProviderExtension.entitlements
       properties:
         com.apple.security.app-sandbox: true
-        com.apple.security.application-groups: [5Q458ND242.tech.radiw.synonym]
+        com.apple.security.application-groups: [5Q458ND242.$(SYNONYM_ID)]
         com.apple.security.network.client: true
-        keychain-access-groups: [5Q458ND242.tech.radiw.synonym.shared]
+        keychain-access-groups: [5Q458ND242.$(SYNONYM_ID).shared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: tech.radiw.synonym.fileprovider
+        PRODUCT_BUNDLE_IDENTIFIER: $(SYNONYM_ID).fileprovider
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks"
 
   Shared:

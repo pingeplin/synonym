@@ -6,13 +6,13 @@
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>5Q458ND242.tech.radiw.synonym</string>
+		<string>5Q458ND242.$(SYNONYM_ID)</string>
 	</array>
 	<key>com.apple.security.network.client</key>
 	<true/>
 	<key>keychain-access-groups</key>
 	<array>
-		<string>5Q458ND242.tech.radiw.synonym.shared</string>
+		<string>5Q458ND242.$(SYNONYM_ID).shared</string>
 	</array>
 </dict>
 </plist>

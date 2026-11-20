@@ -1,8 +1,14 @@
 import FileProvider
 
 public enum Identifiers {
-    public static let appGroup = "5Q458ND242.tech.radiw.synonym"
-    public static let keychainAccessGroup = "5Q458ND242.tech.radiw.synonym.shared"
+    /// `SYNONYM_ID` in project.yml: the Debug build is the separate app `tech.radiw.synonym.dev`.
+    #if DEBUG
+    static let synonymID = "tech.radiw.synonym.dev"
+    #else
+    static let synonymID = "tech.radiw.synonym"
+    #endif
+    public static let appGroup = "5Q458ND242.\(synonymID)"
+    public static let keychainAccessGroup = "5Q458ND242.\(synonymID).shared"
     public static let keychainService = "tech.radiw.synonym.account"
     public static let logSubsystem = "tech.radiw.synonym"
     public static let errorDomain = "tech.radiw.synonym"

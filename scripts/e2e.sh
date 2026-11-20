@@ -2,11 +2,13 @@
 # End-to-end test of spec 2611.0006 (L1–L6) and spec 2611.0008 (E0–E4) through the
 # command-line actions of spec 2611.0007.
 #
-# It changes the real environment: it installs ~/Applications/Synonym.app, registers the File
-# Provider domain "synonym" with the test account, and writes one folder /mydrive/hm-test-<16 hex>/
-# on the NAS. From E1b to E4 a `--serve` instance of the app runs the extension's relay. Before it
-# exits it stops that instance, deletes the folder (NAS recycle bin) and signs out, which removes
-# the domain, the keychain item and the store. Other File Provider domains are only compared.
+# It changes the real environment: it installs the Debug app (Synonym Dev, tech.radiw.synonym.dev,
+# its own App Group and keychain group) as ~/Applications/Synonym.app, registers its File Provider
+# domain "synonym" with the test account, and writes one folder /mydrive/hm-test-<16 hex>/ on the
+# NAS. The release app in /Applications and its account are not touched. From E1b to E4 a
+# `--serve` instance of the app runs the extension's relay. Before it exits it stops that instance,
+# deletes the folder (NAS recycle bin) and signs out, which removes the domain, the keychain item
+# and the store. Other File Provider domains are only compared.
 #
 # Credentials: HM_TEST_ENV_FILE (default: .env in the repository root), a mode-600 file with
 # HM_TEST_ACCOUNT, HM_TEST_PASSWORD, HM_TEST_BASE_URL and HM_TEST_CERT_SHA256. They are never
@@ -16,7 +18,7 @@ set -uo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 env_file="${HM_TEST_ENV_FILE:-$repo/.env}"
 team=5Q458ND242
-host_id=tech.radiw.synonym
+host_id=tech.radiw.synonym.dev
 extension_id="$host_id.fileprovider"
 app_group="$team.$host_id"
 group="$HOME/Library/Group Containers/$app_group"
@@ -28,7 +30,8 @@ cloud="$HOME/Library/CloudStorage"
 derived="$repo/build/DerivedData"
 built_app="$derived/Build/Products/Debug/Synonym.app"
 app="$HOME/Applications/Synonym.app"
-serve_pattern="Synonym.app/Contents/MacOS/Synonym --serve"
+executable="$app/Contents/MacOS/Synonym"
+serve_pattern="^$executable --serve"
 helper="$repo/core/target/release/e2e-drive"
 lsregister=/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister
 work="$repo/build/e2e"
@@ -136,9 +139,10 @@ hostapp() {
   cat "$result_file" 2>/dev/null
 }
 
-# Pids of Synonym processes other than the `--serve` instance.
+# Pids of the installed Debug app's processes other than the `--serve` instance. The release app
+# in /Applications has the same executable name, so the match is on the full path.
 other_app_pids() {
-  pgrep -x Synonym | grep -vx "${serve_pid:-none}"
+  pgrep -f "^$executable" | grep -vx "${serve_pid:-none}"
 }
 
 wait_for_app_exit() {
@@ -152,7 +156,7 @@ wait_for_app_exit() {
 other_domains() {
   {
     fileproviderctl dump 2>/dev/null | grep -E 'file-provider-domain-id:' | sed -E 's/^[[:space:]]+//' | grep -v "$host_id"
-    find "$cloud" -mindepth 1 -maxdepth 1 ! -name 'Synonym-*' 2>/dev/null
+    find "$cloud" -mindepth 1 -maxdepth 1 ! -name 'Synonym*' 2>/dev/null
   } | LC_ALL=C sort -u
 }
 
@@ -291,8 +295,8 @@ scenario_e0() {
 install_app() {
   local installed_id
   stop_any_serve "left by an earlier run"
-  if pgrep -x Synonym > /dev/null; then
-    osascript -e 'quit app "Synonym"' > /dev/null 2>&1
+  if pgrep -f "^$executable" > /dev/null; then
+    osascript -e "quit app id \"$host_id\"" > /dev/null 2>&1
     wait_for_app_exit
   fi
   if [[ -e $app ]]; then
@@ -304,7 +308,7 @@ install_app() {
   ditto "$built_app" "$app" || fail install "cannot copy Synonym.app to $app"
   "$lsregister" -u "$built_app"
   "$lsregister" -f "$app" || fail install "lsregister -f $app failed"
-  pgrep -x Synonym > /dev/null && fail install "a Synonym process is still running"
+  pgrep -f "^$executable" > /dev/null && fail install "a Synonym Dev process is still running"
   rm -f "$relay_file" "$serve_log"
 }
 
@@ -338,7 +342,7 @@ sign_in() {
 BLOCKED user-disabled
 macOS registered the domain "synonym" as disabled. The domain and the test account stay in place so
 that the switch is visible. To continue:
-  1. Turn on "Synonym" in System Settings > General > Login Items & Extensions > File Providers.
+  1. Turn on "Synonym Dev" in System Settings > General > Login Items & Extensions > File Providers.
   2. Check that "fileproviderctl dump $extension_id/synonym" no longer shows user-disabled.
   3. Run this script again (it signs out the leftover first).
 To undo instead: open -n -a "$app" --args --sign-out
@@ -348,7 +352,7 @@ EOF
     "ERROR dev-sign-in LocalNetworkDenied")
       cat <<EOF
 BLOCKED local-network
-macOS denies Synonym the local network. Allow it in System Settings > Privacy & Security >
+macOS denies Synonym Dev the local network. Allow it in System Settings > Privacy & Security >
 Local Network, then run this script again.
 EOF
       exit 2

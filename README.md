@@ -20,6 +20,7 @@ Early development. Done: the core Rust crates (`syno-connect`, `syno-drive`, `dr
 - A paid Apple Developer team. File Provider extensions need provisioning profiles with an app group and a keychain access group. The build uses `-allowProvisioningUpdates`, and your Mac must be a registered device of the team.
 - The app must be in `~/Applications` or `/Applications`. System Settings does not show the extension when the app is in a hidden folder.
 - One-time manual step: after the first domain registration, turn on "Synonym" in System Settings → General → Login Items & Extensions → File Providers.
+- The Debug build is a separate app, "Synonym Dev" (`tech.radiw.synonym.dev`, `SYNONYM_ID` in `project.yml`), with its own App Group, keychain group, account and icon. It can run next to the release app, and it needs its own sign-in and its own File Providers switch.
 
 ## Tests
 
