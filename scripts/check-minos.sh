@@ -2,11 +2,11 @@
 # Fails when an object in a library needs a newer macOS than the app supports, such as a
 # standard library that Homebrew's Rust built for the macOS it was bottled on.
 #
-# usage: check-minos.sh <library> [minimum]
+# usage: MACOSX_DEPLOYMENT_TARGET=<minimum> check-minos.sh <library>
 set -euo pipefail
 
-library="${1:?usage: check-minos.sh LIBRARY [MINIMUM]}"
-minimum="${2:-${MACOSX_DEPLOYMENT_TARGET:?set MACOSX_DEPLOYMENT_TARGET or pass MINIMUM}}"
+library="$1"
+minimum="${MACOSX_DEPLOYMENT_TARGET:?set MACOSX_DEPLOYMENT_TARGET}"
 
 newest="$(otool -l "$library" | awk '/LC_BUILD_VERSION/ { found = 1 } found && /minos/ { print $2; found = 0 }' | sort -V | tail -1)"
 

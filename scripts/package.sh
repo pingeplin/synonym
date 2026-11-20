@@ -10,11 +10,10 @@
 set -euo pipefail
 
 DMGBUILD_VERSION=1.6.7
-IDENTITY="Developer ID Application: YingPing Lin (5Q458ND242)"
+IDENTITY="Developer ID Application"
 
 profile="${1:-}"
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-here="$repo/scripts"
 work="$repo/build/package"
 log="$work/build.log"
 archive="$work/Synonym.xcarchive"
@@ -31,15 +30,16 @@ mkdir -p "$work" "$repo/dist"
 
 # The core comes first: the target's pre-build script refreshes the headers only after Xcode has
 # copied the old ones.
-"$here/build-core.sh" > "$log" 2>&1
+"$repo/scripts/build-core.sh" > "$log" 2>&1
 (cd "$repo" && xcodegen generate --quiet)
 xcodebuild archive -project "$repo/Synonym.xcodeproj" -scheme Synonym -configuration Release \
-  -archivePath "$archive" -allowProvisioningUpdates DEVELOPMENT_TEAM=5Q458ND242 >> "$log" 2>&1
-xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$here/export-options.plist" \
+  -archivePath "$archive" -allowProvisioningUpdates >> "$log" 2>&1
+xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$repo/scripts/export-options.plist" \
   -exportPath "$exported" -allowProvisioningUpdates >> "$log" 2>&1
 
 codesign --verify --deep --strict "$app"
-"$here/check-no-debug-actions.sh" "$app"
+"$repo/scripts/check-no-debug-actions.sh" "$app"
+# Only the archived app is stripped; an unstripped build keeps the object file paths.
 if grep -rlF "$HOME" "$app"; then
   echo "package: the app contains the home directory $HOME" >&2
   exit 1
@@ -56,7 +56,7 @@ fi
 
 rm -f "$dmg"
 uvx --from "dmgbuild==$DMGBUILD_VERSION" dmgbuild \
-  -s "$here/dmg.settings.py" -D app="$app" -D background="$here/dmg-background.tiff" Synonym "$dmg" >> "$log" 2>&1
+  -s "$repo/scripts/dmg.settings.py" -D app="$app" -D background="$repo/scripts/dmg-background.tiff" Synonym "$dmg" >> "$log" 2>&1
 codesign --timestamp --sign "$IDENTITY" "$dmg"
 
 if [[ -n "$profile" ]]; then
