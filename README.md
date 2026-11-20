@@ -16,7 +16,7 @@ Early development. Done: the core Rust crates (`syno-connect`, `syno-drive`, `dr
 
 - macOS 26 and Xcode, with the command-line tools.
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
-- A Rust toolchain from rustup at `/opt/homebrew/opt/rustup/bin` (`brew install rustup`), with the target `aarch64-apple-darwin`.
+- Rust from rustup at `/opt/homebrew/opt/rustup/bin` (`brew install rustup`), not Homebrew's `rust`, whose standard library needs a newer macOS (`scripts/check-minos.sh` stops the build). `rust-toolchain.toml` pins the version, the components and the target; rustup installs them on first use.
 - A paid Apple Developer team. File Provider extensions need provisioning profiles with an app group and a keychain access group. The build uses `-allowProvisioningUpdates`, and your Mac must be a registered device of the team.
 - The app must be in `~/Applications` or `/Applications`. System Settings does not show the extension when the app is in a hidden folder.
 - One-time manual step: after the first domain registration, turn on "Synonym" in System Settings → General → Login Items & Extensions → File Providers.
@@ -41,6 +41,8 @@ scripts/check-release-no-dev-credentials.sh
 scripts/package.sh            # dist/Synonym-<version>.dmg, signed with Developer ID, not notarized
 scripts/package.sh <profile>  # the same, notarized and stapled (notarytool keychain profile)
 ```
+
+The version is `MARKETING_VERSION` in `project.yml`. Notarization needs a notarytool keychain profile for team 5Q458ND242, stored once with `xcrun notarytool store-credentials <profile>`; the `sublate` profile on the owner's Mac works. The script also fails if the app contains the home directory; `scripts/build-core.sh` removes it from the Rust library.
 
 The script archives the Release build and exports it with the Developer ID method (`scripts/export-options.plist`); Xcode makes the Developer ID provisioning profiles that the app group and keychain group need. It fails if the app contains a Debug-only action (`scripts/check-no-debug-actions.sh`). [uv](https://docs.astral.sh/uv/) (`brew install uv`) runs the pinned [dmgbuild](https://dmgbuild.readthedocs.io); `scripts/dmg.settings.py` is the drag-to-Applications window layout. Gatekeeper rejects an image that is not notarized on other Macs.
 

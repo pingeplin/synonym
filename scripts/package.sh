@@ -40,6 +40,10 @@ xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$here/exp
 
 codesign --verify --deep --strict "$app"
 "$here/check-no-debug-actions.sh" "$app"
+if grep -rlF "$HOME" "$app"; then
+  echo "package: the app contains the home directory $HOME" >&2
+  exit 1
+fi
 
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
 dmg="$repo/dist/Synonym-$version.dmg"

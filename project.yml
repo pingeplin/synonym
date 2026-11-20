@@ -9,6 +9,10 @@ settings:
   base:
     DEVELOPMENT_TEAM: 5Q458ND242
     CODE_SIGN_STYLE: Automatic
+    # Notarization needs the hardened runtime.
+    ENABLE_HARDENED_RUNTIME: YES
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
     SWIFT_VERSION: "5.0"
     # The Rust core is built for arm64 only (scripts/build-core.sh).
     ARCHS: arm64
@@ -30,6 +34,8 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Synonym
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleIconFile: AppIcon
         NSLocalNetworkUsageDescription: Synonym connects to your Synology NAS on the local network.
         # The badge image of the read-only decoration (the extension's NSFileProviderDecorations).
@@ -64,6 +70,8 @@ targets:
       path: Extension/Info.plist
       properties:
         CFBundleDisplayName: Synonym
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.fileprovider-nonui
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FileProviderExtension

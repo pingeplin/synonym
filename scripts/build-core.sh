@@ -16,7 +16,10 @@ swift_out="$repo/Generated/SynCore"
 xcframework="$repo/Frameworks/SynCore.xcframework"
 
 cd "$core"
-cargo build -p syn-ffi --release --target "$target"
+# Panic messages name the source file of each dependency, which sits in the home directory.
+# The remap keeps that directory, and so the account name, out of the app.
+RUSTFLAGS="--remap-path-prefix=$HOME=~" cargo build -p syn-ffi --release --target "$target"
+"$repo/scripts/check-minos.sh" "$library"
 
 bindgen() {
   cargo run --quiet -p syn-ffi --features bindgen --bin uniffi-bindgen-swift -- "$@"
