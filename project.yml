@@ -36,7 +36,7 @@ targets:
         CFBundleDisplayName: Synonym
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        CFBundleIconFile: AppIcon
+        CFBundleIconFile: $(APP_ICON_NAME)
         NSLocalNetworkUsageDescription: Synonym connects to your Synology NAS on the local network.
         # The badge image of the read-only decoration (the extension's NSFileProviderDecorations).
         UTExportedTypeDeclarations:
@@ -56,6 +56,14 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tech.radiw.synonym
+        APP_ICON_NAME: AppIcon
+      configs:
+        # The Debug build wears the DEV strip (scripts/make-app-icon.swift dev).
+        Debug:
+          APP_ICON_NAME: AppIcon-Dev
+          EXCLUDED_SOURCE_FILE_NAMES: AppIcon.icns
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: AppIcon-Dev.icns
 
   FileProviderExtension:
     type: app-extension

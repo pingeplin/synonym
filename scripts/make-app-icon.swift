@@ -1,8 +1,33 @@
 // Draws the app icon of the design (navy tile, sky tilde, light bar) into an .iconset folder.
+// With "dev", it adds the amber DEV strip across the bottom-right corner (the Debug build's icon);
+// below 64 px only the strip shows.
 // Usage: swift scripts/make-app-icon.swift /tmp/AppIcon.iconset
 //        iconutil -c icns /tmp/AppIcon.iconset -o App/Resources/AppIcon.icns
+//        swift scripts/make-app-icon.swift /tmp/AppIcon-Dev.iconset dev
+//        iconutil -c icns /tmp/AppIcon-Dev.iconset -o App/Resources/AppIcon-Dev.icns
 import AppKit
 let out = CommandLine.arguments[1]
+let dev = CommandLine.arguments.dropFirst(2).first == "dev"
+let navy = CGColor(srgbRed: 0x0F/255, green: 0x1D/255, blue: 0x40/255, alpha: 1)
+func drawDevStrip(_ ctx: CGContext, tile: CGRect, px: Int) {
+    let unit = tile.width / 100
+    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: tile.minX + x * unit, y: tile.minY + y * unit) }
+    ctx.saveGState()
+    ctx.addPath(CGPath(roundedRect: tile, cornerWidth: 185, cornerHeight: 185, transform: nil)); ctx.clip()
+    ctx.addLines(between: [point(44, 100), point(100, 44), point(100, 62), point(62, 100)]); ctx.closePath()
+    ctx.setFillColor(CGColor(srgbRed: 0xF5/255, green: 0xA5/255, blue: 0x24/255, alpha: 1)); ctx.fillPath()
+    if px >= 64 {
+        let font = NSFont.systemFont(ofSize: 8.5 * unit, weight: .heavy)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: "DEV", attributes: [
+            .font: font, .foregroundColor: NSColor(cgColor: navy)!]))
+        let width = CTLineGetTypographicBounds(line, nil, nil, nil)
+        let centre = point(76.5, 76.5)
+        ctx.translateBy(x: centre.x, y: centre.y); ctx.rotate(by: -.pi / 4); ctx.scaleBy(x: 1, y: -1)
+        ctx.textPosition = CGPoint(x: -width / 2, y: -font.capHeight / 2)
+        CTLineDraw(line, ctx)
+    }
+    ctx.restoreGState()
+}
 func render(_ px: Int) -> Data {
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4,
                                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
@@ -12,7 +37,8 @@ func render(_ px: Int) -> Data {
     ctx.translateBy(x: 0, y: 1024); ctx.scaleBy(x: 1, y: -1)
     let tile = CGRect(x: 100, y: 100, width: 824, height: 824)
     ctx.addPath(CGPath(roundedRect: tile, cornerWidth: 185, cornerHeight: 185, transform: nil))
-    ctx.setFillColor(CGColor(srgbRed: 0x0F/255, green: 0x1D/255, blue: 0x40/255, alpha: 1)); ctx.fillPath()
+    ctx.setFillColor(navy); ctx.fillPath()
+    if dev { drawDevStrip(ctx, tile: tile, px: px) }
     let k: CGFloat = 536 / 24
     ctx.translateBy(x: 512 - 12 * k, y: 512 - 12.25 * k); ctx.scaleBy(x: k, y: k)
     ctx.setLineWidth(px <= 64 ? 2.9 : 2.3); ctx.setLineCap(.round); ctx.setLineJoin(.round)
