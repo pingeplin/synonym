@@ -56,7 +56,7 @@ fi
 
 rm -f "$dmg"
 uvx --from "dmgbuild==$DMGBUILD_VERSION" dmgbuild \
-  -s "$here/dmg.settings.py" -D app="$app" Synonym "$dmg" >> "$log" 2>&1
+  -s "$here/dmg.settings.py" -D app="$app" -D background="$here/dmg-background.tiff" Synonym "$dmg" >> "$log" 2>&1
 codesign --timestamp --sign "$IDENTITY" "$dmg"
 
 if [[ -n "$profile" ]]; then
