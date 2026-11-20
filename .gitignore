@@ -4,3 +4,5 @@
 /Synonym.xcodeproj/
 /Frameworks/
 /Generated/
+.DS_Store
+/dist/

@@ -35,6 +35,15 @@ shellcheck scripts/*.sh
 scripts/check-release-no-dev-credentials.sh
 ```
 
+## Installer
+
+```sh
+scripts/package.sh            # dist/Synonym-<version>.dmg, signed with Developer ID, not notarized
+scripts/package.sh <profile>  # the same, notarized and stapled (notarytool keychain profile)
+```
+
+The script archives the Release build and exports it with the Developer ID method (`scripts/export-options.plist`); Xcode makes the Developer ID provisioning profiles that the app group and keychain group need. It fails if the app contains a Debug-only action (`scripts/check-no-debug-actions.sh`). [uv](https://docs.astral.sh/uv/) (`brew install uv`) runs the pinned [dmgbuild](https://dmgbuild.readthedocs.io); `scripts/dmg.settings.py` is the drag-to-Applications window layout. Gatekeeper rejects an image that is not notarized on other Macs.
+
 `scripts/e2e.sh` is the end-to-end test against a NAS and Finder (spec 2611.0006, L1–L6; spec 2611.0008, E0–E4). It changes the real environment: it installs `~/Applications/Synonym.app`, registers the File Provider domain `synonym` with the test account from `HM_TEST_ENV_FILE` (default `.env`), runs a Debug-only `--serve` instance of the app for the extension's relay, and writes one `/mydrive/hm-test-<16 hex>/` folder, which it deletes before it signs out. E3 moves 200 MiB several times to compare the relay with a direct connection.
 
 ## License
