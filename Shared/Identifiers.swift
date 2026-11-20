@@ -1,10 +1,10 @@
 import FileProvider
 
 public enum Identifiers {
-    /// `SYNONYM_ID` in project.yml: the Debug build is the separate app `tech.radiw.synonym.dev`.
+    /// `SYNONYM_ID` in project.yml; its Debug config also sets `SYNONYM_DEV`.
     /// Its domain needs its own display name too: the CloudStorage folder is
     /// `<bundle name>-<domain display name>`, and both builds have the bundle name "Synonym".
-    #if DEBUG
+    #if SYNONYM_DEV
     static let synonymID = "tech.radiw.synonym.dev"
     public static let domainDisplayName = "Synonym Dev"
     #else
@@ -14,7 +14,7 @@ public enum Identifiers {
     public static let appGroup = "5Q458ND242.\(synonymID)"
     public static let keychainAccessGroup = "5Q458ND242.\(synonymID).shared"
     public static let keychainService = "tech.radiw.synonym.account"
-    public static let logSubsystem = "tech.radiw.synonym"
+    public static let logSubsystem = synonymID
     public static let errorDomain = "tech.radiw.synonym"
     public static let domainID = "synonym"
     public static let spikeDomainID = "spike"

@@ -54,9 +54,9 @@ final class RemovalTests: XCTestCase {
         let outcome = await remove(h, until: 200)
 
         XCTAssertEqual(outcome, .removed(RemoveReport(recoveries: 1, waited: 120)))
-        let calls = h.log.names.filter { ["userVisibleURL", "remove(synonym)", "add(synonym,\(Identifiers.domainDisplayName))"].contains($0) }
-        XCTAssertEqual(calls, ["userVisibleURL", "remove(synonym)", "add(synonym,\(Identifiers.domainDisplayName))", "remove(synonym)"])
-        XCTAssertEqual(h.log.times("add(synonym,\(Identifiers.domainDisplayName))"), [120])
+        let calls = h.log.names.filter { ["userVisibleURL", "remove(synonym)", FakeDomains.addCall].contains($0) }
+        XCTAssertEqual(calls, ["userVisibleURL", "remove(synonym)", FakeDomains.addCall, "remove(synonym)"])
+        XCTAssertEqual(h.log.times(FakeDomains.addCall), [120])
     }
 
     func testH13RemovalGivesUpAfterTwoRecoveries() async {
@@ -67,7 +67,7 @@ final class RemovalTests: XCTestCase {
         let outcome = await remove(h, until: 500)
 
         XCTAssertEqual(outcome, .failed(DomainRegistrar.RemoveFailure(recoveries: 2, waited: 360, listed: true, folder: false)))
-        XCTAssertEqual(h.log.count("add(synonym,\(Identifiers.domainDisplayName))"), 2)
+        XCTAssertEqual(h.log.count(FakeDomains.addCall), 2)
     }
 
     func testH13FailedRemovalStillDeletesTheAccountAndRetryOnlyRemoves() async {
@@ -112,7 +112,7 @@ final class RemovalTests: XCTestCase {
         let outcome = await remove(h, until: 500)
 
         XCTAssertEqual(outcome, .failed(DomainRegistrar.RemoveFailure(recoveries: 2, waited: 360, listed: false, folder: true)))
-        XCTAssertEqual(h.log.count("add(synonym,\(Identifiers.domainDisplayName))"), 2)
+        XCTAssertEqual(h.log.count(FakeDomains.addCall), 2)
     }
 
     func testRemovalWithoutAFolderURLChecksOnlyTheDomainList() async {

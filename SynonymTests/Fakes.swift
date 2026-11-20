@@ -279,6 +279,8 @@ final class FakeFactory: CoreFactory, @unchecked Sendable {
 }
 
 final class FakeDomains: DomainManaging, @unchecked Sendable {
+    /// What `add` records for the app's own domain.
+    static let addCall = "add(\(Identifiers.domainID),\(Identifiers.domainDisplayName))"
     private let log: CallLog
     private let clock: FakeClock
     var ids: [String] = []

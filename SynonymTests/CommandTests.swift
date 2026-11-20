@@ -176,7 +176,7 @@ final class CommandTests: XCTestCase {
 
             XCTAssertEqual(h.log.count("remove(spike)"), 0, "\(arguments)")
             XCTAssertEqual(h.log.count("deleteSpikeKeychainItem"), 0, "\(arguments)")
-            XCTAssertEqual(h.log.count("add(synonym,\(Identifiers.domainDisplayName))"), 0, "\(arguments)")
+            XCTAssertEqual(h.log.count(FakeDomains.addCall), 0, "\(arguments)")
         }
     }
 

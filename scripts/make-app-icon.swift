@@ -8,12 +8,13 @@
 import AppKit
 let out = CommandLine.arguments[1]
 let dev = CommandLine.arguments.dropFirst(2).first == "dev"
+func tilePath(_ tile: CGRect) -> CGPath { CGPath(roundedRect: tile, cornerWidth: 185, cornerHeight: 185, transform: nil) }
 let navy = CGColor(srgbRed: 0x0F/255, green: 0x1D/255, blue: 0x40/255, alpha: 1)
 func drawDevStrip(_ ctx: CGContext, tile: CGRect, px: Int) {
     let unit = tile.width / 100
     func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: tile.minX + x * unit, y: tile.minY + y * unit) }
     ctx.saveGState()
-    ctx.addPath(CGPath(roundedRect: tile, cornerWidth: 185, cornerHeight: 185, transform: nil)); ctx.clip()
+    ctx.addPath(tilePath(tile)); ctx.clip()
     ctx.addLines(between: [point(44, 100), point(100, 44), point(100, 62), point(62, 100)]); ctx.closePath()
     ctx.setFillColor(CGColor(srgbRed: 0xF5/255, green: 0xA5/255, blue: 0x24/255, alpha: 1)); ctx.fillPath()
     if px >= 64 {
@@ -36,7 +37,7 @@ func render(_ px: Int) -> Data {
     ctx.scaleBy(x: s, y: s)
     ctx.translateBy(x: 0, y: 1024); ctx.scaleBy(x: 1, y: -1)
     let tile = CGRect(x: 100, y: 100, width: 824, height: 824)
-    ctx.addPath(CGPath(roundedRect: tile, cornerWidth: 185, cornerHeight: 185, transform: nil))
+    ctx.addPath(tilePath(tile))
     ctx.setFillColor(navy); ctx.fillPath()
     if dev { drawDevStrip(ctx, tile: tile, px: px) }
     let k: CGFloat = 536 / 24

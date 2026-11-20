@@ -27,6 +27,7 @@ settings:
     Debug:
       SYNONYM_ID: tech.radiw.synonym.dev
       APP_DISPLAY_NAME: Synonym Dev
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG SYNONYM_DEV
 
 targets:
   Synonym:

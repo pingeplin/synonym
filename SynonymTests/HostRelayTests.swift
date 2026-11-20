@@ -52,7 +52,7 @@ final class HostRelayTests: XCTestCase {
 
         XCTAssertEqual(h.log.count("relay.start"), 1)
         let start = h.log.index(of: "relay.start") ?? .max
-        XCTAssertLessThan(start, h.log.index(of: "add(synonym,\(Identifiers.domainDisplayName))") ?? -1)
+        XCTAssertLessThan(start, h.log.index(of: FakeDomains.addCall) ?? -1)
         XCTAssertLessThan(start, h.log.index(of: "pollOnce") ?? -1)
         XCTAssertTrue(h.relay.sources.first === h.controller)
     }
@@ -222,7 +222,7 @@ final class HostRelayTests: XCTestCase {
         XCTAssertEqual(h.relay.stops, 1)
         XCTAssertEqual(h.core.shutdowns, 1)
         XCTAssertEqual(result, "OK poll journal_added=0")
-        for call in ["add(synonym,\(Identifiers.domainDisplayName))", "remove(synonym)", "pollOnce", "signalWorkingSet(synonym)"] {
+        for call in [FakeDomains.addCall, "remove(synonym)", "pollOnce", "signalWorkingSet(synonym)"] {
             XCTAssertEqual(h.log.count(call), 0, call)
         }
     }

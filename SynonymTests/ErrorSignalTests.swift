@@ -32,7 +32,7 @@ final class ErrorSignalTests: XCTestCase {
         await h.clock.advance(to: 65)
 
         XCTAssertTrue(h.log.contains(inOrder: [
-            "relay.start", "add(synonym,\(Identifiers.domainDisplayName))", "signalWorkingSet(synonym)", unreachable, cannotSynchronize,
+            "relay.start", FakeDomains.addCall, "signalWorkingSet(synonym)", unreachable, cannotSynchronize,
         ]))
         XCTAssertEqual(signals(h), [unreachable, cannotSynchronize])
         XCTAssertEqual(h.core.pollStarts, [30, 60])

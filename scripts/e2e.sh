@@ -156,7 +156,7 @@ wait_for_app_exit() {
 other_domains() {
   {
     fileproviderctl dump 2>/dev/null | grep -E 'file-provider-domain-id:' | sed -E 's/^[[:space:]]+//' | grep -v "$host_id"
-    find "$cloud" -mindepth 1 -maxdepth 1 ! -name 'Synonym*' 2>/dev/null
+    find "$cloud" -mindepth 1 -maxdepth 1 ! -name 'Synonym-SynonymDev' 2>/dev/null
   } | LC_ALL=C sort -u
 }
 
@@ -380,7 +380,7 @@ scenario_l1() {
 start_extension_log() {
   : > "$extension_log"
   log stream --style compact --level info \
-    --predicate 'subsystem == "tech.radiw.synonym" AND category == "extension"' > "$extension_log" 2>&1 &
+    --predicate "subsystem == \"$host_id\" AND category == \"extension\"" > "$extension_log" 2>&1 &
   log_pid=$!
   sleep 2
 }

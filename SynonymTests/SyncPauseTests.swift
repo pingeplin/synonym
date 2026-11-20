@@ -5,7 +5,7 @@ import XCTest
 /// 「暫停同步」 and 「繼續同步」 (spec 2611.0007, H67–H73).
 @MainActor
 final class SyncPauseTests: XCTestCase {
-    private let add = "add(synonym,\(Identifiers.domainDisplayName))"
+    private let add = FakeDomains.addCall
     private let disconnect = "disconnect(synonym,同步已暫停)"
     private let reconnect = "reconnect(synonym)"
     private let failure = NSFileProviderError(.noSuchItem)
