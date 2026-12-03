@@ -89,18 +89,20 @@ def glyph(variant, weight):
     middle = -CAP_HEIGHT / 2
     if variant == "plain":
         scale, stroke = 4.3, 6.8 * factor + 0.6
-        center_x = 8 * scale + stroke / 2 + 3
+        side = 3.0
+        center_x = 8 * scale + stroke / 2 + side
         contours = []
     else:
         scale, stroke = 2.3, 5.2 * factor + 0.6
         size = 34.0 if variant == "rounded" else 36.0
         corner = 10.0 if variant == "rounded" else size
-        center_x = size + stroke / 2 + 3
+        side = 6.75
+        center_x = size + stroke / 2 + side
         contours = ring((center_x, middle), size, size, corner, stroke)
     mark = stroke_outline(tilde_points(), stroke / scale) + stroke_outline(bar_points(), stroke / scale)
     mark = transform(mark, scale, center_x - 12 * scale, middle - 12.6 * scale)
     contours = contours + mark
-    advance = max(x for c in contours for x, _ in c) + 3
+    advance = max(x for c in contours for x, _ in c) + side
     return contours, advance
 
 
