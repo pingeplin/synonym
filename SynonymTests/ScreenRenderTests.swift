@@ -101,12 +101,37 @@ final class ScreenRenderTests: XCTestCase {
         try await render(pane, name: "signin-busy")
     }
 
-    private func renderSettings(_ state: ScreenState, tab: SettingsTab, name: String) async throws {
+    func testAboutTabInEachUpdateState() async throws {
+        let release = UpdateRelease(version: "0.2.0", page: URL(string: "https://example.com"))
+        let steps: [(String, (UpdateModel) -> Void)] = [
+            ("dev", { _ in }),
+            ("checking", { $0.check() }),
+            ("up-to-date", { $0.check(); $0.notFound() }),
+            ("available", { $0.check(); $0.found(release, downloaded: false) { _ in } }),
+            ("downloading", { m in
+                m.check(); m.found(release, downloaded: false) { _ in }
+                m.downloadStarted {}; m.expectedLength(100); m.received(42)
+            }),
+            ("ready", { $0.check(); $0.found(release, downloaded: true) { _ in } }),
+            ("failed", { $0.check(); $0.failed("找不到更新來源。") }),
+        ]
+        for (name, arrange) in steps {
+            let updates = UpdateModel(engine: name == "dev" ? nil : FakeUpdateEngine(), currentVersion: "0.1.0")
+            arrange(updates)
+            try await renderSettings(.relayAllowed, tab: .about, name: "settings-about-\(name)", updates: updates)
+        }
+    }
+
+    private func renderSettings(
+        _ state: ScreenState, tab: SettingsTab, name: String,
+        updates: UpdateModel? = nil
+    ) async throws {
         let h = Harness()
         await state.arrange(h)
         let navigation = SettingsNavigation()
         navigation.tab = tab
-        try await render(SettingsView(controller: h.controller, navigation: navigation), name: name)
+        let updates = updates ?? UpdateModel(engine: nil, currentVersion: "0.1.0")
+        try await render(SettingsView(controller: h.controller, navigation: navigation, updates: updates), name: name)
     }
 
     private func render(_ view: some View, name: String) async throws {

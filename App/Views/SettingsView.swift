@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var controller: HostController
     @ObservedObject var navigation: SettingsNavigation
+    let updates: UpdateModel
 
     var body: some View {
         HStack(spacing: 0) {
@@ -66,7 +67,7 @@ struct SettingsView: View {
         case .connection: ConnectionTab(controller: controller)
         case .advanced: AdvancedTab(controller: controller)
         case .issues: IssuesTab(controller: controller)
-        case .about: AboutTab()
+        case .about: AboutTab(updates: updates)
         }
     }
 }

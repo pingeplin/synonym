@@ -31,9 +31,10 @@ scripts/check-no-trust-all.sh
 
 scripts/build-core.sh
 xcodegen generate
-xcodebuild test -project Synonym.xcodeproj -scheme Synonym -allowProvisioningUpdates DEVELOPMENT_TEAM=5Q458ND242
+xcodebuild test -project Synonym.xcodeproj -scheme Synonym -allowProvisioningUpdates -packageAuthorizationProvider netrc DEVELOPMENT_TEAM=5Q458ND242
 shellcheck scripts/*.sh
 scripts/check-release-no-dev-credentials.sh
+scripts/test-release-lib.sh
 ```
 
 ## Installer
@@ -46,6 +47,19 @@ scripts/package.sh <profile>  # the same, notarized and stapled (notarytool keyc
 The version is `MARKETING_VERSION` in `project.yml`. Notarization needs a notarytool keychain profile for team 5Q458ND242, stored once with `xcrun notarytool store-credentials <profile>`; the `sublate` profile on the owner's Mac works. `scripts/build-core.sh` removes the home directory from the Rust library.
 
 The script archives the Release build and exports it with the Developer ID method (`scripts/export-options.plist`); Xcode makes the Developer ID provisioning profiles that the app group and keychain group need. It fails if the app contains a Debug-only action (`scripts/check-no-debug-actions.sh`) or the home directory. [uv](https://docs.astral.sh/uv/) (`brew install uv`) runs the pinned [dmgbuild](https://dmgbuild.readthedocs.io); `scripts/dmg.settings.py` is the drag-to-Applications window layout, and `scripts/dmg-background.tiff` its background, drawn by `scripts/make-dmg-background.swift`. Gatekeeper rejects an image that is not notarized on other Macs.
+
+## Release and updates
+
+```sh
+scripts/release.sh 1.2.3               # tests, bump, notarized DMG, appcast, tag v1.2.3, GitHub release
+scripts/release.sh 1.2.3 --skip-tests
+```
+
+The version is `major.minor.revision`, and the tag is `v<version>`. Only `scripts/release.sh` changes `MARKETING_VERSION`: it commits `chore: Bump version to <version>` and tags that commit, so the tag and the app always agree. `CFBundleVersion` is the same string, because Sparkle compares it. The script stops before it pushes anything when a check fails: not on `main`, changes in the tree, `main` differs from `origin/main`, the tag exists, the version is not newer than the last tag, or the app's version keys differ from the tag. The notarytool profile is `$SYNONYM_NOTARY_PROFILE` (default `sublate`).
+
+The About tab checks for, downloads and installs updates with [Sparkle](https://sparkle-project.org) 2 (spec 2612.0001). The app is sandboxed, so it cannot replace its own bundle; Sparkle's installer service does. Each release uploads `appcast.xml` beside the DMG, and the app reads `https://github.com/pingeplin/synonym/releases/latest/download/appcast.xml`. The Debug build never checks for updates.
+
+Sparkle checks the DMG against an EdDSA key. The private key is in the owner's login keychain (`generate_keys` of `scripts/sparkle-tools.sh`); the public key is `SPARKLE_PUBLIC_KEY` in `project.yml`. If the private key is lost, installed copies can no longer update, so keep a backup: `build/sparkle-tools/bin/generate_keys -x <file>`. `scripts/test-release-lib.sh` tests the version and appcast functions.
 
 `scripts/e2e.sh` is the end-to-end test against a NAS and Finder (spec 2611.0006, L1–L6; spec 2611.0008, E0–E4). It changes the real environment: it installs `~/Applications/Synonym.app`, registers the File Provider domain `synonym` with the test account from `HM_TEST_ENV_FILE` (default `.env`), runs a Debug-only `--serve` instance of the app for the extension's relay, and writes one `/mydrive/hm-test-<16 hex>/` folder, which it deletes before it signs out. E3 moves 200 MiB several times to compare the relay with a direct connection.
 

@@ -5,18 +5,29 @@ options:
     macOS: "26.0"
   createIntermediateGroups: true
 
+packages:
+  # Keep scripts/sparkle-tools.sh on the same version.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
+
 settings:
   base:
     DEVELOPMENT_TEAM: 5Q458ND242
     CODE_SIGN_STYLE: Automatic
     # Notarization needs the hardened runtime.
     ENABLE_HARDENED_RUNTIME: YES
+    # Only scripts/release.sh changes the version; its commit is the one tagged v<version>.
     MARKETING_VERSION: 0.1.0
     # The Debug build is a separate app (bundle ids, App Group, keychain group), so it never
     # shares an account or a sync state with the release. Shared/Identifiers.swift matches it.
     SYNONYM_ID: tech.radiw.synonym
     APP_DISPLAY_NAME: Synonym
-    CURRENT_PROJECT_VERSION: 1
+    # Sparkle compares CFBundleVersion, so it carries the same major.minor.revision.
+    CURRENT_PROJECT_VERSION: $(MARKETING_VERSION)
+    SPARKLE_FEED_URL: https://github.com/pingeplin/synonym/releases/latest/download/appcast.xml
+    # The private key is in the login keychain (scripts/sparkle-tools.sh, generate_keys -x).
+    SPARKLE_PUBLIC_KEY: 3K7vtab6Jl6Inw9wM9PhbAXE31L9MlkRtggcALavSLg=
     SWIFT_VERSION: "5.0"
     # The Rust core is built for arm64 only (scripts/build-core.sh).
     ARCHS: arm64
@@ -39,6 +50,7 @@ targets:
     dependencies:
       - target: FileProviderExtension
       - target: Shared
+      - package: Sparkle
     info:
       path: App/Info.plist
       properties:
@@ -47,6 +59,11 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleIconFile: $(APP_ICON_NAME)
         NSLocalNetworkUsageDescription: Synonym connects to your Synology NAS on the local network.
+        SUFeedURL: $(SPARKLE_FEED_URL)
+        SUPublicEDKey: $(SPARKLE_PUBLIC_KEY)
+        # The sandbox keeps the app from replacing its own bundle; Sparkle's installer service does it.
+        SUEnableInstallerLauncherService: true
+        SUEnableAutomaticChecks: false
         # The badge image of the read-only decoration (the extension's NSFileProviderDecorations).
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: tech.radiw.synonym.decoration.read-only
@@ -62,6 +79,10 @@ targets:
         # The extension's relay listens on 127.0.0.1 (spec 2611.0008).
         com.apple.security.network.server: true
         keychain-access-groups: [5Q458ND242.$(SYNONYM_ID).shared]
+        # Sparkle's installer service (sparkle-project.org/documentation/sandboxing).
+        com.apple.security.temporary-exception.mach-lookup.global-name:
+          - $(PRODUCT_BUNDLE_IDENTIFIER)-spks
+          - $(PRODUCT_BUNDLE_IDENTIFIER)-spki
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(SYNONYM_ID)
@@ -139,7 +160,7 @@ targets:
     sources:
       - SynonymTests
       - path: App
-        excludes: ["HostAppEntry.swift", "SynonymApp.swift", "Resources/**", "Info.plist", "*.entitlements"]
+        excludes: ["HostAppEntry.swift", "SynonymApp.swift", "SparkleUpdates.swift", "Resources/**", "Info.plist", "*.entitlements"]
       - Extension/FileProviderItem.swift
       - Extension/ErrorMapping.swift
       - Extension/ProgressBridge.swift

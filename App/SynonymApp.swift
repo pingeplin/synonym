@@ -4,6 +4,7 @@ import SwiftUI
 struct SynonymApp: App {
     @StateObject private var controller: HostController
     @StateObject private var navigation: SettingsNavigation
+    @StateObject private var updates: UpdateModel
     @NSApplicationDelegateAdaptor private var reopenHandler: ReopenHandler
 
     init() {
@@ -17,7 +18,21 @@ struct SynonymApp: App {
             MainActor.assumeIsolated { controller.willTerminate() }
         }
         _controller = StateObject(wrappedValue: controller)
+        _updates = StateObject(wrappedValue: Self.makeUpdates())
         reopenHandler.reopened = { navigation.openRequests.send(nil) }
+    }
+
+    /// The Debug build never updates itself, so it never turns into the release app.
+    private static func makeUpdates() -> UpdateModel {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+        #if DEBUG
+        return UpdateModel(engine: nil, currentVersion: version)
+        #else
+        let engine = SparkleUpdates()
+        let updates = UpdateModel(engine: engine, currentVersion: version)
+        engine.start(reportingTo: updates)
+        return updates
+        #endif
     }
 
     var body: some Scene {
@@ -29,7 +44,7 @@ struct SynonymApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsView(controller: controller, navigation: navigation)
+            SettingsView(controller: controller, navigation: navigation, updates: updates)
         }
     }
 }
