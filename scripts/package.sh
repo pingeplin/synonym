@@ -32,7 +32,7 @@ mkdir -p "$work" "$repo/dist"
 # copied the old ones.
 "$repo/scripts/build-core.sh" > "$log" 2>&1
 (cd "$repo" && xcodegen generate --quiet)
-xcodebuild archive -project "$repo/Synonym.xcodeproj" -scheme Synonym -configuration Release \
+xcodebuild archive -project "$repo/Synonym.xcodeproj" -scheme Synonym -configuration Release -packageAuthorizationProvider netrc \
   -archivePath "$archive" -allowProvisioningUpdates >> "$log" 2>&1
 xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$repo/scripts/export-options.plist" \
   -exportPath "$exported" -allowProvisioningUpdates >> "$log" 2>&1

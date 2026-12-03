@@ -273,7 +273,7 @@ build() {
   "$repo/scripts/build-core.sh" > "$work/build-core.log" 2>&1 || { tail -20 "$work/build-core.log"; fail build "build-core.sh failed"; }
   (cd "$repo" && xcodegen generate --quiet) || fail build "xcodegen generate failed"
   rm -rf "$derived"
-  if ! xcodebuild -project "$repo/Synonym.xcodeproj" -scheme Synonym -configuration Debug -derivedDataPath "$derived" \
+  if ! xcodebuild -project "$repo/Synonym.xcodeproj" -scheme Synonym -configuration Debug -derivedDataPath "$derived" -packageAuthorizationProvider netrc \
     -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="$team" build > "$work/xcodebuild.log" 2>&1; then
     grep -E 'error:' "$work/xcodebuild.log" | sort -u
     fail build "xcodebuild failed"
