@@ -110,6 +110,11 @@ targets:
         CFBundleDisplayName: $(APP_DISPLAY_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Finder shows this custom symbol beside the domain in its sidebar
+        # (scripts/make-sidebar-symbol.py writes Extension/Assets.xcassets/synonym.sidebar.symbolset).
+        CFBundleIcons:
+          CFBundlePrimaryIcon:
+            CFBundleSymbolName: synonym.sidebar
         NSExtension:
           NSExtensionPointIdentifier: com.apple.fileprovider-nonui
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FileProviderExtension
