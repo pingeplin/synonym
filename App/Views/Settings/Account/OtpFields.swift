@@ -13,6 +13,7 @@ struct OtpFields: View {
             TextField("", text: $code)
                 .monospacedDigit()
                 .tracking(1.3)
+                .textContentType(.oneTimeCode)
                 .onSubmit(submit)
         }
         .frame(width: 160)

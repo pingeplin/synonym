@@ -13,13 +13,18 @@ struct CredentialFields: View {
         ConnectionMethodPicker(useQuickConnect: $useQuickConnect)
         AccountField(label: useQuickConnect ? "QuickConnect ID" : "位址", error: errors[.target]) {
             TextField("", text: $target, prompt: useQuickConnect ? nil : Text("host 或 host:port"))
+                .textContentType(.URL)
                 .onSubmit(submit)
         }
         AccountField(label: "帳號", error: errors[.account]) {
-            TextField("", text: $account).onSubmit(submit)
+            TextField("", text: $account)
+                .textContentType(.username)
+                .onSubmit(submit)
         }
         AccountField(label: "密碼", error: errors[.password]) {
-            SecureField("", text: $password).onSubmit(submit)
+            SecureField("", text: $password)
+                .textContentType(.password)
+                .onSubmit(submit)
         }
     }
 }
