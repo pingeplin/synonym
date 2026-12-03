@@ -55,6 +55,14 @@ tools="$("$repo/scripts/sparkle-tools.sh")"
 public_key="$(awk '$1 == "SPARKLE_PUBLIC_KEY:" { print $2 }' project.yml)"
 [[ "$("$tools/generate_keys" -p 2>/dev/null)" == "$public_key" ]] \
   || die "the keychain has no Sparkle key that matches SPARKLE_PUBLIC_KEY in project.yml"
+# Signing asks the keychain for the private key; a refused dialog stops the release here.
+probe="$(mktemp)"
+if ! probe_signature="$("$tools/sign_update" -p "$probe")" \
+  || ! "$tools/sign_update" --verify "$probe" "$probe_signature"; then
+  rm -f "$probe"
+  die "sign_update cannot sign with the keychain's Sparkle key"
+fi
+rm -f "$probe"
 
 if ! $skip_tests; then
   export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
@@ -69,11 +77,14 @@ if ! $skip_tests; then
 fi
 
 echo "release: version $version"
-sed -i '' -E "s/^(    MARKETING_VERSION: ).*/\1$version/" project.yml
-[[ "$(awk '$1 == "MARKETING_VERSION:" { print $2 }' project.yml)" == "$version" ]] \
-  || die "could not set MARKETING_VERSION in project.yml"
-git commit --quiet -m "chore: Bump version to $version" project.yml
-bumped=true
+# The first release can tag the version project.yml already has; then there is nothing to commit.
+if [[ "$(awk '$1 == "MARKETING_VERSION:" { print $2 }' project.yml)" != "$version" ]]; then
+  sed -i '' -E "s/^(    MARKETING_VERSION: ).*/\1$version/" project.yml
+  [[ "$(awk '$1 == "MARKETING_VERSION:" { print $2 }' project.yml)" == "$version" ]] \
+    || die "could not set MARKETING_VERSION in project.yml"
+  git commit --quiet -m "chore: Bump version to $version" project.yml
+  bumped=true
+fi
 
 scripts/package.sh "$profile"
 
@@ -90,7 +101,7 @@ write_appcast "$version" "$(stat -f %z "$dmg")" "$signature" > "$appcast"
 xmllint --noout "$appcast"
 
 git tag -a "$tag" -m "Synonym $version"
-git push --quiet origin main "$tag"
+git push --quiet --atomic origin main "$tag"
 trap - ERR
 if ! gh release create "$tag" "$dmg" "$appcast" --repo "$RELEASE_REPO" --title "Synonym $version" --generate-notes; then
   echo "release: pushed $tag, but the GitHub release was not created. Rerun:" >&2
