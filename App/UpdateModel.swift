@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 struct UpdateRelease: Equatable {
@@ -38,6 +39,9 @@ protocol UpdateEngine: AnyObject {
 final class UpdateModel: ObservableObject {
     let currentVersion: String
     @Published private(set) var state: UpdateState
+    /// The extension is moving files. Relaunching now would cut the transfers that go through the
+    /// app's relay, so the install waits.
+    @Published private(set) var isTransferring = false
 
     private let engine: (any UpdateEngine)?
     private var release: UpdateRelease?
@@ -45,11 +49,22 @@ final class UpdateModel: ObservableObject {
     private var cancellation: (() -> Void)?
     private var expectedBytes: UInt64?
     private var receivedBytes: UInt64 = 0
+    private var transfers: AnyCancellable?
 
-    init(engine: (any UpdateEngine)?, currentVersion: String) {
+    init(engine: (any UpdateEngine)?, currentVersion: String, transferring: some Publisher<Bool, Never> = Just(false)) {
         self.engine = engine
         self.currentVersion = currentVersion
         state = engine == nil ? .unavailable : .idle
+        // The controller publishes on the main thread.
+        transfers = transferring.removeDuplicates().sink { [weak self] transferring in
+            MainActor.assumeIsolated { self?.isTransferring = transferring }
+        }
+    }
+
+    /// An update is ready, but the install has to wait for the transfers to end.
+    var isWaitingForTransfers: Bool {
+        guard case .readyToInstall = state else { return false }
+        return isTransferring
     }
 
     var canCheck: Bool {
@@ -73,7 +88,7 @@ final class UpdateModel: ObservableObject {
     }
 
     func installAndRelaunch() {
-        guard case .readyToInstall = state else { return }
+        guard case .readyToInstall = state, !isTransferring else { return }
         answer(.install)
     }
 

@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 
 @MainActor
@@ -203,5 +204,30 @@ final class UpdateModelTests: XCTestCase {
         XCTAssertTrue(model.canCheck)
         model.check()
         XCTAssertEqual(engine.checks, 2)
+    }
+
+    func testTheInstallWaitsForTransfers() {
+        let transferring = CurrentValueSubject<Bool, Never>(true)
+        model = UpdateModel(engine: engine, currentVersion: "1.1.0", transferring: transferring)
+        arriveAtAvailable(downloaded: true)
+        XCTAssertTrue(model.isWaitingForTransfers)
+
+        model.installAndRelaunch()
+        XCTAssertEqual(replies.choices, [])
+
+        transferring.send(false)
+        XCTAssertFalse(model.isWaitingForTransfers)
+        model.installAndRelaunch()
+        XCTAssertEqual(replies.choices, [.install])
+    }
+
+    func testTransfersDoNotBlockTheDownload() {
+        model = UpdateModel(engine: engine, currentVersion: "1.1.0", transferring: Just(true))
+        arriveAtAvailable()
+
+        XCTAssertFalse(model.isWaitingForTransfers)
+        model.download()
+
+        XCTAssertEqual(replies.choices, [.install])
     }
 }

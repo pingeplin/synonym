@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import SwiftUI
 
@@ -18,18 +19,18 @@ struct SynonymApp: App {
             MainActor.assumeIsolated { controller.willTerminate() }
         }
         _controller = StateObject(wrappedValue: controller)
-        _updates = StateObject(wrappedValue: Self.makeUpdates())
+        _updates = StateObject(wrappedValue: Self.makeUpdates(transferring: controller.$activityDigest.map { !$0.activeTransfers.isEmpty }))
         reopenHandler.reopened = { navigation.openRequests.send(nil) }
     }
 
     /// The Debug build never updates itself, so it never turns into the release app.
-    private static func makeUpdates() -> UpdateModel {
+    private static func makeUpdates(transferring: some Publisher<Bool, Never>) -> UpdateModel {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
         #if DEBUG
-        return UpdateModel(engine: nil, currentVersion: version)
+        return UpdateModel(engine: nil, currentVersion: version, transferring: transferring)
         #else
         let engine = SparkleUpdates()
-        let updates = UpdateModel(engine: engine, currentVersion: version)
+        let updates = UpdateModel(engine: engine, currentVersion: version, transferring: transferring)
         engine.start(reportingTo: updates)
         return updates
         #endif

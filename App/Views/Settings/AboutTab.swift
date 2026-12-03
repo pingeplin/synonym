@@ -45,6 +45,10 @@ private struct UpdateStatusView: View {
                     Spacer(minLength: 0)
                     actions
                 }
+                if updates.isWaitingForTransfers {
+                    Text("等目前的傳輸結束後再安裝。")
+                        .foregroundStyle(Palette.secondaryText)
+                }
                 if let fraction = updates.state.progress {
                     ProgressBar(fraction: fraction)
                 }
@@ -62,7 +66,9 @@ private struct UpdateStatusView: View {
         case .downloading, .checking:
             Button("取消", action: updates.cancel).buttonStyle(.synonymSecondary)
         case .readyToInstall:
-            Button("安裝並重新啟動", action: updates.installAndRelaunch).buttonStyle(.synonymPrimary)
+            Button("安裝並重新啟動", action: updates.installAndRelaunch)
+                .buttonStyle(.synonymPrimary)
+                .disabled(updates.isWaitingForTransfers)
         default:
             EmptyView()
         }

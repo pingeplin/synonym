@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import XCTest
 
@@ -113,10 +114,13 @@ final class ScreenRenderTests: XCTestCase {
                 m.downloadStarted {}; m.expectedLength(100); m.received(42)
             }),
             ("ready", { $0.check(); $0.found(release, downloaded: true) { _ in } }),
+            ("waiting", { $0.check(); $0.found(release, downloaded: true) { _ in } }),
             ("failed", { $0.check(); $0.failed("找不到更新來源。") }),
         ]
         for (name, arrange) in steps {
-            let updates = UpdateModel(engine: name == "dev" ? nil : FakeUpdateEngine(), currentVersion: "0.1.0")
+            let updates = UpdateModel(
+                engine: name == "dev" ? nil : FakeUpdateEngine(), currentVersion: "0.1.0", transferring: Just(name == "waiting")
+            )
             arrange(updates)
             try await renderSettings(.relayAllowed, tab: .about, name: "settings-about-\(name)", updates: updates)
         }
