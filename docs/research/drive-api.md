@@ -75,10 +75,10 @@
 | 下載支援 HTTP Range | ✅ 實測 |
 | `Tasks get` 的用法和「只能讀一次」 | ✅ 實測 |
 | REST v1/v2 端點存在 | ✅ 實測（只測 login） |
-| 2FA OTP 和 device token（設計前提 #8）；Auth 錯誤碼 403、404、406 | 403、404、OTP 登入和 device token 登入：✅ 2026-11-13 實測（S33）。406：❌ 沒有實測（S47 需要一個被強制 2FA、但還沒有設定 2FA 的帳號） |
-| Auth 錯誤碼 400（錯誤的密碼） | ✅ 2026-11-13 實測（S44）：400 |
+| 2FA OTP 和 device token（設計前提 #8）；Auth 錯誤碼 403、404、406 | 403、404、OTP 登入和 device token 登入：✅ 2026-11-13 實測（2611.0004 "Live two-factor sign-in flow"）。406：❌ 沒有實測（2611.0004 "Live enforced two-factor error code" 需要一個被強制 2FA、但還沒有設定 2FA 的帳號） |
+| Auth 錯誤碼 400（錯誤的密碼） | ✅ 2026-11-13 實測（2611.0004 "Live wrong password error code"）：400 |
 | 上傳是否保留 `modified_time` | ✅ 實測：放在 query string，Unix 秒（[large-upload.md](large-upload.md)） |
 | 分段或續傳上傳（HTTP） | ✅ 實測：`upload` v2 + `SLICEUPLOAD` header（[large-upload.md](large-upload.md)） |
 | 上傳大小限制（設計前提 #14 的一部分） | ❌ 沒有文件，也沒有實測 |
-| 未完成的暫存檔保留多久（設計前提 #14） | ✅ 下限：鎖解除後至少 120 分鐘（S34，每 15 分鐘查詢一次，`uploaded_size` 不變）。查詢可能延長保留時間，所以只是下限（[large-upload.md](large-upload.md) §3.4） |
+| 未完成的暫存檔保留多久（設計前提 #14） | ✅ 下限：鎖解除後至少 120 分鐘（2611.0004 "Live temporary upload retention is observed"，每 15 分鐘查詢一次，`uploaded_size` 不變）。查詢可能延長保留時間，所以只是下限（[large-upload.md](large-upload.md) §3.4） |
 | webhook payload 和 `app_id` | ❌ 沒有實測 |

@@ -2,7 +2,7 @@
 
 日期：2026-11-09。環境：開發用 NAS（`HM_TEST_BASE_URL` 和網頁介面是同一台，同一個 port），Synology Drive Server 4.0.4-27894。測試帳號，沒有 2FA。
 
-背景：開發者執行手動 L2 測試（`l2_web_ui_rename_is_found_by_one_poll`），在網頁介面把 `My Drive/hm-test-<hex>/1/2/3/4/5/rename-me.txt` 改名為 `renamed-in-web-ui.txt`。之後 `poll_once` 回報 `requests: 3`（等於基準），沒有 `updated`，沒有 `deleted`。這和設計的 Key assumption（[2611.0001](../designs/2611.0001_macos_drive_client_architecture.md)「Key assumption」）衝突。
+背景：開發者執行 2611.0005 "Manual web UI rename is seen" 的測試（`web_ui_rename_is_found_by_one_poll`），在網頁介面把 `My Drive/hm-test-<hex>/1/2/3/4/5/rename-me.txt` 改名為 `renamed-in-web-ui.txt`。之後 `poll_once` 回報 `requests: 3`（等於基準），沒有 `updated`，沒有 `deleted`。這和設計的 Key assumption（[2611.0001](../designs/2611.0001_macos_drive_client_architecture.md)「Key assumption」）衝突。
 
 ## 結論
 
@@ -10,7 +10,7 @@
 - 用這個呼叫實測 3 種登入方式（`session=webui` + cookie、沒有 `session` 名稱 + cookie、`session=SynologyDrive` + `_sid`）。**3 種都立刻**讓檔案、每一層上層資料夾和 `/mydrive` 根目錄的 `change_id` 加 1。第一個樣本在呼叫後 0.3 秒。之後 120 秒內沒有再改變。
 - 網頁介面的新增資料夾、上傳、移動、刪除也都是 v2，也都立刻讓根目錄的 `change_id` 增加。
 - 所以**沒有重現**開發者看到的現象。API 層面沒有證據顯示網頁介面改名不會增加 `change_id`。
-- 開發者那一次為什麼沒有看到變更，**原因還不知道**。L2 測試沒有印出根目錄的 `change_id`，也沒有確認檔案真的被改名。需要開發者執行 §5 的診斷腳本，一次就可以分辨 3 種情況。
+- 開發者那一次為什麼沒有看到變更，**原因還不知道**。2611.0005 "Manual web UI rename is seen" 的測試沒有印出根目錄的 `change_id`，也沒有確認檔案真的被改名。需要開發者執行 §5 的診斷腳本，一次就可以分辨 3 種情況。
 - 根目錄沒有其他欄位可以取代 `change_id` 當錨點（§3）。
 
 ## 1. 網頁介面呼叫什麼
@@ -87,14 +87,14 @@
 
 第 5 層的 `modified_time` 和 `change_time` 會改變，但只在直接上層，上面的層級不變，所以不能用它找到深層的變更。
 
-## 4. 為什麼 L2 沒有看到變更（假設，都還沒有驗證）
+## 4. 為什麼 2611.0005 "Manual web UI rename is seen" 沒有看到變更（假設，都還沒有驗證）
 
 | 假設 | 和現有證據的關係 |
 |---|---|
-| (A) 改名沒有發生在測試帳號的這個檔案上（例如網頁介面用了另一個帳號、另一個 view，或改了別的檔案） | L2 測試沒有用 `get` 確認檔案的名稱。`hm-test-<hex>` 只在測試帳號的 My Drive 裡，所以開發者看到它表示很可能是同一個帳號，但沒有記錄。 |
+| (A) 改名沒有發生在測試帳號的這個檔案上（例如網頁介面用了另一個帳號、另一個 view，或改了別的檔案） | 2611.0005 "Manual web UI rename is seen" 的測試沒有用 `get` 確認檔案的名稱。`hm-test-<hex>` 只在測試帳號的 My Drive 裡，所以開發者看到它表示很可能是同一個帳號，但沒有記錄。 |
 | (B) 改名發生了，但網頁介面造成的改變不會讓上層 `change_id` 增加 | 和 §2 衝突：相同的 API、相同的版本、相同的參數，3 種 session 都立刻增加。只有在網頁介面的請求有我們沒有模擬到的差異時才可能成立（例如瀏覽器 session 的其他屬性）。 |
 | (C) `change_id` 增加了，但比輪詢晚 | §2 裡全部在 0.3 秒內出現，120 秒內沒有延遲的改變。開發者等了幾秒才按 Enter。 |
-| (D) `change_id` 增加了，但測試的推論錯了 | 可能性很低。`Walker::changed`（`core/sync-core/src/poll/walk.rs`）在根目錄的 `change_id` 和儲存的值不同、而且根目錄已經列舉過時，一定會把根目錄放進佇列並列出它，所以請求數至少是 4。`record_enumeration(&root, …)` 會設定「已經列舉」。所以 `requests: 3` 表示 NAS 回傳的根目錄 `change_id` 等於儲存的值。L1 用相同的步驟，根目錄增加時請求數是 17。 |
+| (D) `change_id` 增加了，但測試的推論錯了 | 可能性很低。`Walker::changed`（`core/sync-core/src/poll/walk.rs`）在根目錄的 `change_id` 和儲存的值不同、而且根目錄已經列舉過時，一定會把根目錄放進佇列並列出它，所以請求數至少是 4。`record_enumeration(&root, …)` 會設定「已經列舉」。所以 `requests: 3` 表示 NAS 回傳的根目錄 `change_id` 等於儲存的值。2611.0005 "Deep change from another session is seen" 用相同的步驟，根目錄增加時請求數是 17。 |
 
 所以剩下 (A) 和 (B)：改名沒有到達這個檔案，或者真的瀏覽器有我們沒有模擬到的差異。§5 的診斷可以分辨這兩種。
 
@@ -123,21 +123,21 @@ cd ~/workspace/hm-synology-client && python3 -I scripts/web-ui-change-id-diag.py
 
 請把終端機的完整輸出貼回來，並記下網頁介面右上角顯示的帳號。不需要 cargo。
 
-## 6. 用 sync-core 重現（自動化 L2）
+## 6. 用 sync-core 重現（2611.0005 "Automatic web API rename is seen"）
 
 開發者執行 §5 的診斷，結果是 **VERDICT B**：真的瀏覽器改名後 1.6 秒內，根目錄 `change_id` 6175 → 6176，每一層都增加。所以 NAS 的行為符合 Key assumption。
 
-新的 live 測試 `l2_auto_rename_by_a_new_session_is_found_by_one_poll`（`core/sync-core/tests/live.rs`，feature `live`，DoD 指令會執行）：和手動 L2 用**同一個**設定流程（`synced_tree`），然後由一個**設定之後才登入**的 session 呼叫 `Files update` v2 `path="id:<file_id>"`（網頁介面的呼叫），再由 session A 執行一次 `poll_once`。
+新的 live 測試 `auto_rename_by_a_new_session_is_found_by_one_poll`（`core/sync-core/tests/live.rs`，feature `live`，DoD 指令會執行）：和 2611.0005 "Manual web UI rename is seen" 用**同一個**設定流程（`synced_tree`），然後由一個**設定之後才登入**的 session 呼叫 `Files update` v2 `path="id:<file_id>"`（網頁介面的呼叫），再由 session A 執行一次 `poll_once`。
 
 | 執行 | 改名的 session | 設定和改名之間 | 根目錄 `change_id` | `poll_once` | 結果 |
 |---|---|---|---|---|---|
 | 2 次 | B（設定前登入） | 0 秒、150 秒 | 6190 → 6191、6205 → 6206 | 17 個請求，送出改名的檔案 | ✅ |
 | 5 次 | C（設定後登入） | 0 秒 | 6220 → 6221 … 6280 → 6281 | 17 個請求 | ✅ |
-| 5 次（DoD 指令，和 L1 一起） | C | 0 秒 | 6314 → 6315 … 6450 → 6451 | 17 個請求 | ✅ |
+| 5 次（DoD 指令，和 2611.0005 "Deep change from another session is seen" 一起） | C | 0 秒 | 6314 → 6315 … 6450 → 6451 | 17 個請求 | ✅ |
 
 12 次全部成功，沒有出現 1002。`journal_added` 是 2：改名的檔案，和第 5 層資料夾（改名讓直接上層的 `modified_time` 改變，§2.1）。
 
-### 6.1 開發者那一次 L2 的原因
+### 6.1 開發者那一次 2611.0005 "Manual web UI rename is seen" 的原因
 
 `requests: 3` 表示 session A 讀到的 My Drive 根目錄 `change_id` 和設定時儲存的值**相同**。檢查過的其他可能：
 
@@ -148,7 +148,7 @@ cd ~/workspace/hm-synology-client && python3 -I scripts/web-ui-change-id-diag.py
 
 根目錄的 `change_id` 會因為測試帳號 My Drive 裡**任何**項目的改變而增加（§2、live-probe §1），所以 `requests: 3` 證明：在設定和輪詢之間，測試帳號的 My Drive 裡**沒有任何改變**經過 Drive 服務。結論：那一次的改名沒有在輪詢之前，經過測試帳號的 Drive 服務到達這個檔案。可能的方式（沒有辦法再分辨）：網頁介面用的是另一個帳號、用 File Station 直接改檔案系統（Drive 之後才索引，這是 A2 的「NAS 本機」情況，沒有實測），或者改名在網頁介面顯示了但沒有成功。**不是** `sync-core` 或 NAS 處理網頁介面呼叫的問題。
 
-舊的手動 L2 沒有確認改名真的到達檔案，所以不能分辨這些情況。新的手動 L2 和自動 L2 使用同樣的檢查，依照順序：(1) 用 session B 確認檔案名稱已經改變（最多等 30 秒），否則失敗並說明「改名沒有到達測試帳號的這個檔案」；(2) 根目錄 `change_id` 增加了，否則失敗並說明「Key assumption 不成立」；(3) 一次 `poll_once` 送出改名的檔案，否則就是 `sync-core` 的錯誤。
+舊的 2611.0005 "Manual web UI rename is seen" 沒有確認改名真的到達檔案，所以不能分辨這些情況。新的 2611.0005 "Manual web UI rename is seen" 和 2611.0005 "Automatic web API rename is seen" 使用同樣的檢查，依照順序：(1) 用 session B 確認檔案名稱已經改變（最多等 30 秒），否則失敗並說明「改名沒有到達測試帳號的這個檔案」；(2) 根目錄 `change_id` 增加了，否則失敗並說明「Key assumption 不成立」；(3) 一次 `poll_once` 送出改名的檔案，否則就是 `sync-core` 的錯誤。
 
 ## 已驗證 / 未驗證
 
@@ -161,7 +161,7 @@ cd ~/workspace/hm-synology-client && python3 -I scripts/web-ui-change-id-diag.py
 | 網頁介面風格的新增資料夾、上傳、移動、刪除也立刻增加根目錄 `change_id` | ✅ 已驗證（`webui` session） | §2 E3–E6 |
 | 根目錄的 `sync_id`、`version_id`、`modified_time`、`change_time` 不會因為子項目改變而改變 | ✅ 已驗證 | §2.1、§3 |
 | 網頁介面登入使用的 `session` 名稱 | ❓ 未驗證 | 不在 Drive bundle 裡 |
-| 網頁介面（真的瀏覽器）改名不會增加 `change_id` | ❓ 未驗證，**沒有重現** | 只有開發者的 1 次 L2 結果，而且是間接證據 |
+| 網頁介面（真的瀏覽器）改名不會增加 `change_id` | ❓ 未驗證，**沒有重現** | 只有開發者的 1 次 2611.0005 "Manual web UI rename is seen" 結果，而且是間接證據 |
 | 開發者那一次的原因（§4 A/B/C/D） | ❓ 未驗證 | 需要 §5 的診斷 |
 | 診斷腳本：語法檢查通過；表格和 VERDICT A/B/C/R 的邏輯用假資料離線檢查過；`scripts/check-no-trust-all.sh` 通過（腳本只檢查 `core/`；Python 腳本用 `CERT_NONE` 連線，但送出任何請求前先比對 leaf 憑證的 SHA-256，不符合就停止） | ✅ 已驗證 | 離線檢查 |
 | 診斷腳本對 NAS 實際執行 | ❌ 沒有執行（需要開發者操作網頁介面） | — |

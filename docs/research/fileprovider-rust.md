@@ -45,11 +45,11 @@ Shared/                  Swift 共用型別、app group 路徑
 | Rust/UniFFI/tokio/reqwest/rustls 在 sandbox extension 裡執行 | ✅ Filen 上線產品 |
 | UniFFI async 和取消的限制 | ✅ UniFFI 文件 |
 | `fileproviderctl` 指令和 log subsystem | ✅ 在開發用 Mac 上檢查 |
-| 系統會不會載入用付費 team 簽章的 extension | ✅ 會（app 在 `~/Applications`、使用者啟用 domain 以後）。e2e S1–S12 全部通過過一次以上。見下面「Spike 2611.0002 實測紀錄」 |
-| Keychain access group 在 app 和 extension 之間共用 | ✅ HostApp 寫入的 nonce，extension 讀到完全相同的值（S6、S11） |
+| 系統會不會載入用付費 team 簽章的 extension | ✅ 會（app 在 `~/Applications`、使用者啟用 domain 以後）。2611.0002 的 e2e 情境全部通過過一次以上。見下面「Spike 2611.0002 實測紀錄」 |
+| Keychain access group 在 app 和 extension 之間共用 | ✅ HostApp 寫入的 nonce，extension 讀到完全相同的值（2611.0002 "Extension reads the shared keychain item"、2611.0002 "Repeated setup and teardown stay clean"） |
 | UniFFI async（`async_runtime = "tokio"`）在 Rust 端可以用 | ✅ 在開發用 Mac 上實測（`cargo test -p hm-ffi`，見 A6；這個 crate 在 2026-11-09 改名為 `syn-ffi`） |
 | UniFFI 0.32.2 的 `uniffi-bindgen-swift` 可以從 staticlib（`.a`）產生 Swift binding、header、modulemap | ✅ 在開發用 Mac 上實測 |
-| Extension 透過 UniFFI 呼叫 Rust async 函式 | ✅ `diagnostics/rust.txt` 等於 `shasum -a 256` 的結果（S7、S12） |
+| Extension 透過 UniFFI 呼叫 Rust async 函式 | ✅ `diagnostics/rust.txt` 等於 `shasum -a 256` 的結果（2611.0002 "Rust async bridge returns the digest"、2611.0002 "Missing keychain item reads as MISSING"） |
 | App 是否必須放在 `/Applications` | ✅ **不需要 `/Applications`，但不可以在隱藏資料夾裡。** App 在 `.claude/worktrees/…` 時，「系統設定」的 File Providers 清單不列出它；放在 `~/Applications`（不需要管理者權限）可以 |
 | 第一次註冊 domain 時是否需要手動啟用 | ✅ **需要**（macOS 26.7.2）。啟用一次以後，`--teardown` + `--setup`、以及重新安裝 app，都不會改回停用 |
 | 純 Rust 的 `.appex` | ❌ 沒有實際例子 |
@@ -77,7 +77,7 @@ error: No profiles for 'com.eplin.hmsynology' were found: Xcode couldn't find an
 
 - 第一次註冊時，`fileproviderctl dump com.eplin.hmsynology.fileprovider/spike` 顯示 `(⏹  user-disabled)`；`fileproviderd` 的每個工作都失敗：`FP -2011 "Sync is not enabled"`（`NSFileProviderError.domainDisabled`）；domain 裡的任何路徑都回傳 `Operation timed out`；extension process 沒有啟動。
 - App 在 `.claude/worktrees/…`（隱藏資料夾）時，「系統設定 > 一般 > 登入項目與延伸功能 > File Providers」不列出 extension。專案負責人把 app 複製到 `~/Applications/HostApp.app`（`ditto`、`lsregister -u` 舊路徑、`lsregister -f` 新路徑），重新註冊 domain 以後，清單出現它，啟用以後 dump 顯示 `enabled: yes`。
-- 啟用狀態**會保留**：`--teardown` 再 `--setup-no-secret` 以後，dump 仍然是 `enabled: yes`；e2e 每次重新安裝 app（`rm -rf` + `ditto`）以後，S3 也沒有出現 `user-disabled`。
+- 啟用狀態**會保留**：`--teardown` 再 `--setup-no-secret` 以後，dump 仍然是 `enabled: yes`；e2e 每次重新安裝 app（`rm -rf` + `ditto`）以後，2611.0002 "System loads extension and domain appears" 也沒有出現 `user-disabled`。
 - `e2e.sh` 現在把 app 安裝到 `~/Applications/Synonym.app`（2026-11-09 改名以前是 `~/Applications/HostApp.app`），結束時 app 留在那裡。
 
 ### Extension 的兩個錯誤（已修正）
@@ -107,8 +107,8 @@ error: No profiles for 'com.eplin.hmsynology' were found: Xcode couldn't find an
 | Rust FFI crate、xcframework | `hm-ffi`、`HMCore.xcframework` | `syn-ffi`、`SynCore.xcframework` |
 
 - 移除舊的 app：`fileproviderctl dump com.eplin.hmsynology.fileprovider/spike` 沒有 `domain:` 行（沒有註冊的 domain），所以不需要舊 app 的 `--teardown`。確認 `CFBundleIdentifier` 是 `com.eplin.hmsynology` 以後，執行 `lsregister -u`，然後刪除 `~/Applications/HostApp.app`。之後 `pluginkit -m -p com.apple.fileprovider-nonui` 不再列出 `com.eplin.hmsynology.fileprovider`。
-- 新的 bundle id 是新的 extension，所以使用者要在「系統設定」再啟用一次（見「手動啟用和 app 位置」）。2026-11-09 實測：改名以後第一次 e2e 在 S3 得到 `user-disabled`；專案負責人啟用 `Synonym` 以後，第二次 e2e 的 S1–S12 全部通過，S3、S11、S12 的註冊都沒有重試（`retries=0`）。
-- **新的 domain 資料夾名稱（實測）：** `~/Library/CloudStorage/Synonym-SynonymSpike`（來自 `getUserVisibleURL`，e2e 的 `NOTE S3 domain folder`）。Domain display name `Synonym Spike` 的空白被移除，和改名以前的 `HostApp-HMSpike` 規則相同。現在 `CFBundleName`、執行檔名稱和 `CFBundleDisplayName` 都是 `Synonym`，所以這次實測仍然不能分辨字首來自哪一個。
+- 新的 bundle id 是新的 extension，所以使用者要在「系統設定」再啟用一次（見「手動啟用和 app 位置」）。2026-11-09 實測：改名以後第一次 e2e 在 2611.0002 "System loads extension and domain appears" 得到 `user-disabled`；專案負責人啟用 `Synonym` 以後，第二次 e2e 的 2611.0002 的 e2e 情境全部通過，2611.0002 "System loads extension and domain appears"、2611.0002 "Repeated setup and teardown stay clean"、2611.0002 "Missing keychain item reads as MISSING" 的註冊都沒有重試（`retries=0`）。
+- **新的 domain 資料夾名稱（實測）：** `~/Library/CloudStorage/Synonym-SynonymSpike`（來自 `getUserVisibleURL`，e2e 的 `NOTE System loads extension and domain appears: domain folder`）。Domain display name `Synonym Spike` 的空白被移除，和改名以前的 `HostApp-HMSpike` 規則相同。現在 `CFBundleName`、執行檔名稱和 `CFBundleDisplayName` 都是 `Synonym`，所以這次實測仍然不能分辨字首來自哪一個。
 - `e2e.sh` 的殘留資料夾檢查用字首 `Synonym-`。
 
 ### Domain 出現以後，要等一下才能讀取
@@ -122,18 +122,18 @@ error: No profiles for 'com.eplin.hmsynology' were found: Xcode couldn't find an
   - `--setup` 失敗：`ERROR setup … Code=-2001 "No valid file provider found with identifier ‘com.eplin.hmsynology.fileprovider/spike’." … underlying Code=-2013`。
   - Domain 資料夾存在，但 30 秒（另一次測量是 90 秒）內都無法列出；之後 `--teardown` 回傳 `OK teardown`，但資料夾 90 秒內沒有消失（這一次違反 A5）。
 - 穩定以後就不會發生：一次在 15:33 安裝的 app，重新載入一直持續到 15:39；之後 6 次 setup/讀取/teardown 循環都成功，`Loading` 次數是 0。重新安裝以後立刻測量：4 次啟動只有 1 次 `Loading`；但完整的 e2e（建置 + 安裝）每次有 4–9 次 `Loading`。
-- 連續 3 次 e2e（每次都重新建置和安裝）：第 1 次 S3 `--setup` 失敗（-2001/-2013），第 2 次 S1–S12 全部通過，第 3 次 S3 `was not listable within 30s`。
+- 連續 3 次 e2e（每次都重新建置和安裝）：第 1 次 2611.0002 "System loads extension and domain appears" `--setup` 失敗（-2001/-2013），第 2 次 2611.0002 的 e2e 情境全部通過，第 3 次 2611.0002 "System loads extension and domain appears" `was not listable within 30s`。
 - 沒有註冊 domain 時：只執行 `xcodebuild build`（LaunchServices 因此有兩筆紀錄：`~/Applications` 和建置位置），30 秒內 `Loading` 是 0 次；再對建置位置執行 `lsregister -u`，30 秒內也是 0 次。所以沒有確認是哪一個步驟觸發重新載入（`Loading` 可能只在 domain 存在時才發生）。
 - 結論：每次重新安裝 app 以後，macOS 需要一段時間才穩定（觀察到的範圍：幾秒到約 6 分鐘）。
-- **處理方式（專案負責人決定）：有上限的重試。** `e2e.sh` 註冊 domain 時（S3，以及 S11、S12 在 teardown 以後），遇到 `-2001`/`-2013` 或資料夾無法列出，就先 `--teardown` 移除殘留，再重新 `--setup`，總時間上限 120 秒，並印出重試次數和等待時間。
+- **處理方式（專案負責人決定）：有上限的重試。** `e2e.sh` 註冊 domain 時（2611.0002 "System loads extension and domain appears"，以及 2611.0002 "Repeated setup and teardown stay clean"、2611.0002 "Missing keychain item reads as MISSING" 在 teardown 以後），遇到 `-2001`/`-2013` 或資料夾無法列出，就先 `--teardown` 移除殘留，再重新 `--setup`，總時間上限 120 秒，並印出重試次數和等待時間。
 - 移除 domain 也受影響（重試只用在註冊）：
-  - 第一批 5 次 e2e 裡，有 2 次 S12 的 `--teardown` 回傳 `OK teardown`，但資料夾 30 秒後仍然存在（A5）。
+  - 第一批 5 次 e2e 裡，有 2 次 2611.0002 "Missing keychain item reads as MISSING" 的 `--teardown` 回傳 `OK teardown`，但資料夾 30 秒後仍然存在（A5）。
   - 第二批 5 次 e2e 全部通過（註冊重試 3 次，各等 31–33 秒），但最後一次結束時的 `--teardown` 回傳 `OK teardown` 以後，`fileproviderctl dump …/spike` 仍然顯示這個 domain，`HostApp-HMSpike`（含已經下載的內容）也留著。再執行一次 `--teardown` 時，HostApp 已經找不到 domain，但資料夾超過 60 秒都沒有消失。執行 `--setup-no-secret` 再 `--teardown` 以後，資料夾 5 秒內消失。
-  - 第三批 5 次 e2e（加上結束時的檢查）：只有第 5 次通過。第 1 次結束時資料夾 30 秒後仍然存在；第 2、3 次 S11 的 `--teardown` 以後、第 4 次 S12 的 `--teardown` 以後，資料夾 120 秒後仍然存在。註冊重試在第 1 次用了 1 次（S3，33 秒）和 2 次（S12，34 秒）。
+  - 第三批 5 次 e2e（加上結束時的檢查）：只有第 5 次通過。第 1 次結束時資料夾 30 秒後仍然存在；第 2、3 次 2611.0002 "Repeated setup and teardown stay clean" 的 `--teardown` 以後、第 4 次 2611.0002 "Missing keychain item reads as MISSING" 的 `--teardown` 以後，資料夾 120 秒後仍然存在。註冊重試在第 1 次用了 1 次（2611.0002 "System loads extension and domain appears"，33 秒）和 2 次（2611.0002 "Missing keychain item reads as MISSING"，34 秒）。
   - 16:17:17 系統的 `fileproviderd` 重新啟動（pid 678 → 35790，launchd：`Successfully spawned fileproviderd[35790] because ipc (mach)`；使用者的 DiagnosticReports 沒有 `fileproviderd` 的 crash report）。這是所有 File Provider（包括官方 Synology Drive 和 OneDrive）共用的 daemon。重新啟動以後，帶有已下載內容的 domain 在移除時常常卡住。原因沒有確認。
-  - **處理方式（專案負責人決定）：確認和恢復。** e2e 開始時、S11、S12 和結束時的 `--teardown` 以後，最多等 120 秒，直到 domain 不在 `fileproviderctl dump` 裡、而且資料夾消失；否則執行 `--setup-no-secret` 再 `--teardown`，最多 2 次，然後失敗並印出證據。每次印出 `NOTE <情境> removal: recoveries=N waited=Ts`。
-  - 最後的驗收執行（2026-11-09，1 次）：S1–S12 和結束時的確認全部通過。S11 的移除用了 2 次恢復、244 秒；結束時的移除用了 1 次恢復、121 秒；其他註冊和移除都沒有重試（0–2 秒）。之後官方的 `SynologyDrive-my-drive`、`SynologyDrive-video`、`OneDrive-Personal` 都可以列出。
-  - 加上 `keychain=absent` 檢查以後再執行 1 次：S1–S12 和結束時的確認全部通過；S3 註冊重試 1 次（32 秒），每次移除都沒有恢復（1 秒）；每次 `--teardown` 都回傳 `OK teardown keychain=absent`。官方的三個 domain 仍然可以列出。
+  - **處理方式（專案負責人決定）：確認和恢復。** e2e 開始時、2611.0002 "Repeated setup and teardown stay clean"、2611.0002 "Missing keychain item reads as MISSING" 和結束時的 `--teardown` 以後，最多等 120 秒，直到 domain 不在 `fileproviderctl dump` 裡、而且資料夾消失；否則執行 `--setup-no-secret` 再 `--teardown`，最多 2 次，然後失敗並印出證據。每次印出 `NOTE <情境> removal: recoveries=N waited=Ts`。
+  - 最後的驗收執行（2026-11-09，1 次）：2611.0002 的 e2e 情境和結束時的確認全部通過。2611.0002 "Repeated setup and teardown stay clean" 的移除用了 2 次恢復、244 秒；結束時的移除用了 1 次恢復、121 秒；其他註冊和移除都沒有重試（0–2 秒）。之後官方的 `SynologyDrive-my-drive`、`SynologyDrive-video`、`OneDrive-Personal` 都可以列出。
+  - 加上 `keychain=absent` 檢查以後再執行 1 次：2611.0002 的 e2e 情境和結束時的確認全部通過；2611.0002 "System loads extension and domain appears" 註冊重試 1 次（32 秒），每次移除都沒有恢復（1 秒）；每次 `--teardown` 都回傳 `OK teardown keychain=absent`。官方的三個 domain 仍然可以列出。
   - 驗收標準改成 1 次完整、乾淨的執行，不再連續執行多次，避免讓共用的 `fileproviderd` 承受壓力。
 - **對正式產品的影響：** app 更新以後也會有同樣的重新載入期間。正式的 HostApp 註冊 domain 時必須重試（遇到 `-2001`/`-2013`、或 domain 還不能使用時），不能假設第一次 `add` 就成功。
 
@@ -144,7 +144,7 @@ error: No profiles for 'com.eplin.hmsynology' were found: Xcode couldn't find an
 - **Deployment target 26.0：** Rust 標準函式庫是為 macOS 26.0 編譯的；deployment target 15.0 時，連結器對每個 std 物件檔發出警告。
 - **`uniffi-bindgen-swift --xcframework`** 產生 `framework module`，不適合 `-library` + `-headers` 的 xcframework，所以不使用。
 - **`pipefail` 和 `grep -q`：** `codesign -dv … | grep -qx …` 在 `pipefail` 下會失敗（SIGPIPE），`e2e.sh` 改用 `grep … > /dev/null`。
-- **Trash：** S4 印出 `NOTE S4 dotfiles: .Trash`；extension 對 trash 的列舉回傳 `noSuchItem`，log 記錄 `fetchAndStartEnumeratingWithSettings … FP -1005`，沒有其他影響。
+- **Trash：** 2611.0002 "Placeholder tree matches the static tree" 印出 `NOTE Placeholder tree matches the static tree: dotfiles: .Trash`；extension 對 trash 的列舉回傳 `noSuchItem`，log 記錄 `fetchAndStartEnumeratingWithSettings … FP -1005`，沒有其他影響。
 
 ### A1–A10 的狀態
 
@@ -153,7 +153,7 @@ error: No profiles for 'com.eplin.hmsynology' were found: Xcode couldn't find an
 | A1 Domain 資料夾名稱 | ❌ **不成立。** 名稱是 `HostApp-HMSpike`（空白被移除；`CFBundleDisplayName` 不影響字首）。改用 `domain-path.txt` |
 | A2 `open -W -a ... --args` 傳參數 | ✅ 參數有傳到，每個動作寫出對應的 `OK <action>`。`open` 的結束碼不是 HostApp 的結束碼。HostApp 很快結束時，`open -W` 有時印出 `Unable to block on application (GetProcessPID() returned …)` 並且立即回傳；這些時候結果檔案都已經存在。HostApp 已經在執行時的行為沒有測試 |
 | A3 Terminal 讀取 group container 不會跳出權限提示 | ✅ 從 Claude Code 的 Bash（zsh）讀取和刪除 group container 裡的檔案，沒有權限提示。從 Terminal.app 執行沒有另外測試 |
-| A4 `ls -lO` 顯示 `dataless` | ✅ 讀取前是 `uchg,compressed,dataless`，`cat` 以後是 `uchg`（S4、S5） |
+| A4 `ls -lO` 顯示 `dataless` | ✅ 讀取前是 `uchg,compressed,dataless`，`cat` 以後是 `uchg`（2611.0002 "Placeholder tree matches the static tree"、2611.0002 "File downloads only when opened"） |
 | A5 移除 domain 後 30 秒內刪除資料夾 | ⚠️ **有時不成立。** 穩定狀態下 1 秒內刪除（包括已經下載的內容）。快速重複重新安裝 app 以後，移除可能卡住超過 120 秒；`--setup-no-secret` 再 `--teardown` 約 5 秒內恢復 |
 | A6 tokio runtime 只在 FFI 路徑提供 | ✅ 成立 |
 | A7 Extension crash report 的名稱 | ✅ `~/Library/Logs/DiagnosticReports/FileProviderExtension-<日期時間>.ips`（`EXC_CRASH`、`SIGABRT`，根項目沒有檔名時） |

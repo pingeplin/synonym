@@ -99,9 +99,9 @@ Service id：
 - DSM `entry.cgi`：可以，用 `dsm_https`。但 2026-11-09 實測顯示，這條路徑是 Synology 結束 TLS 的 relay，不是 raw tunnel（見 §7 L3）。
 - Drive 6690：可以。[C] 的 log 顯示：LAN 6690 失敗、hole punch 逾時，之後透過 `cloudstation` 的 relay port 連線成功。
 
-## 7. syno-connect 實測（2026-11-09，spec 2611.0003 L1–L4）
+## 7. syno-connect 實測（2026-11-09，spec 2611.0003 的 live 情境，"Off-LAN endpoint uses a WAN route" 以外）
 
-開發用 Mac 和 NAS 在同一個區網。只讀取，沒有登入，沒有寫入。下面的值都已經去除真實的 ID、serverID、IP、host 名稱和指紋。先用 `openssl s_client` 和 Python 觀察，再用 `cargo test -p syno-connect --features live --test live` 執行 L1–L4。
+開發用 Mac 和 NAS 在同一個區網。只讀取，沒有登入，沒有寫入。下面的值都已經去除真實的 ID、serverID、IP、host 名稱和指紋。先用 `openssl s_client` 和 Python 觀察，再用 `cargo test -p syno-connect --features live --test live` 執行這些 live 情境。
 
 ### L1：區網連線
 
@@ -138,7 +138,7 @@ Service id：
 
 ### L4：WAN SmartDNS（前提 #3）
 
-- 從區網連 `smartdns.external`：TCP `Connection refused`，沒有 TLS 握手。記錄為「無法從區網內測試」，改由 L5 驗證。
+- 從區網連 `smartdns.external`：TCP `Connection refused`，沒有 TLS 握手。記錄為「無法從區網內測試」，改由 2611.0003 "Off-LAN endpoint uses a WAN route" 驗證。
 - `service.ext_port` 是 0，而且連線是「拒絕」不是「逾時」。可能是路由器沒有轉送這個 port，也可能是路由器不支援 hairpin NAT。如果是前者，區網外只能透過 relay 連線。
 
 ## 已驗證 / 未驗證
@@ -158,7 +158,7 @@ Service id：
 | `ca_fingerprints` 包含 NAS leaf 憑證 DER 的 SHA-256 | ✅ 實測（§7 L2）：2 個值中的 1 個；另一個值的來源不明 |
 | LAN IP + `Pinned(ca_fingerprints)` | ✅ 實測（§7 L2） |
 | QuickConnect ID 區網連線 ≤ 3 秒 | ✅ 實測（§7 L1）：0.94 秒，`LanSmartDns` |
-| WAN SmartDNS 名稱通過系統 TLS 驗證 | ❓ 無法從區網內測試（§7 L4，connection refused）；等 L5 |
-| WAN IP 的憑證和 LAN IP 相同 | ❓ 等 L5 |
+| WAN SmartDNS 名稱通過系統 TLS 驗證 | ❓ 無法從區網內測試（§7 L4，connection refused）；等 2611.0003 "Off-LAN endpoint uses a WAN route" |
+| WAN IP 的憑證和 LAN IP 相同 | ❓ 等 2611.0003 "Off-LAN endpoint uses a WAN route" |
 | `mainapp_*` / `dsm_portal_*` 是否有效 | ❌ 開發用 NAS 回傳 suberrno 3，無法判斷 |
 | hole punch | ❌ 沒有研究 |
