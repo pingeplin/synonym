@@ -18,7 +18,7 @@ settings:
     # Notarization needs the hardened runtime.
     ENABLE_HARDENED_RUNTIME: YES
     # Only scripts/release.sh changes the version; its commit is the one tagged v<version>.
-    MARKETING_VERSION: 0.1.0
+    MARKETING_VERSION: 0.1.2
     # The Debug build is a separate app (bundle ids, App Group, keychain group), so it never
     # shares an account or a sync state with the release. Shared/Identifiers.swift matches it.
     SYNONYM_ID: tech.radiw.synonym
