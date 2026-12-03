@@ -8,7 +8,7 @@ use super::{Env, Options, ids, sink, token};
 use crate::{FpModify, root_item};
 
 #[tokio::test]
-async fn s1_root_item_is_named_synonym_and_only_readable() {
+async fn root_item_is_named_synonym_and_only_readable() {
     let env = Env::new();
 
     let root = root_item();
@@ -25,7 +25,7 @@ async fn s1_root_item_is_named_synonym_and_only_readable() {
 }
 
 #[tokio::test]
-async fn s2_domain_root_lists_views_from_the_store() {
+async fn domain_root_lists_views_from_the_store() {
     let env = Env::new();
     env.fake().add_team_folder("T");
     env.sync().await;
@@ -39,7 +39,7 @@ async fn s2_domain_root_lists_views_from_the_store() {
 }
 
 #[tokio::test]
-async fn s3_first_listing_asks_the_nas_and_fills_the_store() {
+async fn first_listing_asks_the_nas_and_fills_the_store() {
     let env = Env::new();
     let root = env.my_drive();
     let a = env.drive.add_file(&root, "a.txt", b"aaaa");
@@ -58,7 +58,7 @@ async fn s3_first_listing_asks_the_nas_and_fills_the_store() {
 }
 
 #[tokio::test]
-async fn s4_second_listing_is_answered_from_the_store() {
+async fn second_listing_is_answered_from_the_store() {
     let env = Env::new();
     let root = env.my_drive();
     for name in ["a", "b", "c"] {
@@ -75,7 +75,7 @@ async fn s4_second_listing_is_answered_from_the_store() {
 }
 
 #[tokio::test]
-async fn s5_item_from_the_store_carries_hash_and_metadata_versions() {
+async fn item_from_the_store_carries_hash_and_metadata_versions() {
     let env = Env::new();
     let root = env.my_drive();
     let file = env.drive.add_file(&root, "a.txt", b"content");
@@ -92,7 +92,7 @@ async fn s5_item_from_the_store_carries_hash_and_metadata_versions() {
 }
 
 #[tokio::test]
-async fn s6_item_missing_from_the_store_is_read_from_the_nas() {
+async fn item_missing_from_the_store_is_read_from_the_nas() {
     let env = Env::new();
     let root = env.my_drive();
     let file = env.drive.add_file(&root, "remote.txt", b"remote");
@@ -108,7 +108,7 @@ async fn s6_item_missing_from_the_store_is_read_from_the_nas() {
 }
 
 #[tokio::test]
-async fn s7_pages_cover_every_child_once_with_one_listing() {
+async fn pages_cover_every_child_once_with_one_listing() {
     let env = Env::with(Options { page_size: 2, ..Options::default() });
     let root = env.my_drive();
     for n in 0..5 {
@@ -137,7 +137,7 @@ async fn s7_pages_cover_every_child_once_with_one_listing() {
 }
 
 #[tokio::test]
-async fn s8_fetch_writes_the_full_content_into_dest_dir() {
+async fn fetch_writes_the_full_content_into_dest_dir() {
     let env = Env::new();
     let content: Vec<u8> = (0..3 * 1024 * 1024).map(|i| b'a' + (i % 23) as u8).collect();
     let file = env.drive.add_file(&env.my_drive(), "big.bin", &content);
@@ -153,7 +153,7 @@ async fn s8_fetch_writes_the_full_content_into_dest_dir() {
 }
 
 #[tokio::test]
-async fn s9_created_folder_and_file_reach_the_nas_and_the_store() {
+async fn created_folder_and_file_reach_the_nas_and_the_store() {
     let env = Env::new();
     let root = env.my_drive();
     env.sync().await;
@@ -186,7 +186,7 @@ async fn s9_created_folder_and_file_reach_the_nas_and_the_store() {
 }
 
 #[tokio::test]
-async fn s10_new_content_keeps_the_id_and_changes_the_content_version() {
+async fn new_content_keeps_the_id_and_changes_the_content_version() {
     let env = Env::new();
     let root = env.my_drive();
     let file = env.drive.add_file(&root, "a.txt", b"v1");
@@ -204,7 +204,7 @@ async fn s10_new_content_keeps_the_id_and_changes_the_content_version() {
 }
 
 #[tokio::test]
-async fn s11_rename_and_move_in_one_modify() {
+async fn rename_and_move_in_one_modify() {
     let env = Env::new();
     let root = env.my_drive();
     let a = env.drive.add_file(&root, "a.txt", b"a");
@@ -223,7 +223,7 @@ async fn s11_rename_and_move_in_one_modify() {
 }
 
 #[tokio::test]
-async fn s12_delete_sends_to_the_recycle_bin_without_a_journal_row() {
+async fn delete_sends_to_the_recycle_bin_without_a_journal_row() {
     let env = Env::new();
     let root = env.my_drive();
     let a = env.drive.add_file(&root, "a.txt", b"a");
@@ -240,7 +240,7 @@ async fn s12_delete_sends_to_the_recycle_bin_without_a_journal_row() {
 }
 
 #[tokio::test]
-async fn s13_poll_once_journals_remote_changes_for_changes_since() {
+async fn poll_once_journals_remote_changes_for_changes_since() {
     let env = Env::new();
     let root = env.my_drive();
     env.sync().await;
@@ -260,7 +260,7 @@ async fn s13_poll_once_journals_remote_changes_for_changes_since() {
 }
 
 #[tokio::test]
-async fn s14_working_set_is_every_stored_item() {
+async fn working_set_is_every_stored_item() {
     let env = Env::with(Options { page_size: 2, ..Options::default() });
     let root = env.my_drive();
     let team = env.fake().add_team_folder("T");

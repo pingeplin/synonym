@@ -1,4 +1,9 @@
-//! S1–S4, S6, S11–S14, S18: QuickConnect resolution with a fake `ServClient` and `Prober`
+//! "First resolve asks global for server info", "Region redirect resends to the named site",
+//! "Candidate groups are tried in order", "Fastest candidate in a group wins",
+//! "Relay address comes from request tunnel", "Wrong ezid counts as a failed candidate",
+//! "Silent candidate times out to next group", "Errno replies map to typed errors",
+//! "Redirects stop after the limit",
+//! "Failed relay tunnel is the last attempt": QuickConnect resolution with a fake `ServClient` and `Prober`
 //! on a paused clock.
 
 mod support;
@@ -23,7 +28,7 @@ fn calls_of(calls: &[ProbeCall], route: Route) -> Vec<&ProbeCall> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s1_first_endpoint_asks_global_for_dsm_https_with_fingerprints() {
+async fn first_endpoint_asks_global_for_dsm_https_with_fingerprints() {
     let info = fixture("server_info_dev");
     let id = server_id(&info);
     let serv = FakeServ::info(info);
@@ -50,7 +55,7 @@ async fn s1_first_endpoint_asks_global_for_dsm_https_with_fingerprints() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s2_region_redirect_resends_the_same_body_to_the_site() {
+async fn region_redirect_resends_the_same_body_to_the_site() {
     let info = fixture("server_info_dev");
     let id = server_id(&info);
     let serv = FakeServ::new(move |_, host, _| match host {
@@ -70,7 +75,7 @@ async fn s2_region_redirect_resends_the_same_body_to_the_site() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s3_groups_are_tried_in_order_and_only_after_the_previous_group_failed() {
+async fn groups_are_tried_in_order_and_only_after_the_previous_group_failed() {
     let info = fixture("server_info_full");
     let id = server_id(&info);
     let prober = FakeProber::new(move |c| match (c.route, host_of(c).as_str()) {
@@ -94,7 +99,7 @@ async fn s3_groups_are_tried_in_order_and_only_after_the_previous_group_failed()
 }
 
 #[tokio::test(start_paused = true)]
-async fn s4_fastest_candidate_of_a_group_wins_without_waiting_for_the_others() {
+async fn fastest_candidate_of_a_group_wins_without_waiting_for_the_others() {
     let info = edit(fixture("server_info_full"), |i| i["smartdns"]["lan"] = json!([]));
     let id = server_id(&info);
     let prober = FakeProber::new(move |c| match host_of(c).as_str() {
@@ -139,7 +144,7 @@ fn tunnel_call(calls: &[ServCall]) -> Option<&ServCall> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s6_request_tunnel_is_sent_after_groups_1_to_4_fail_and_its_relay_dn_uses_system_roots() {
+async fn request_tunnel_is_sent_after_groups_1_to_4_fail_and_its_relay_dn_uses_system_roots() {
     let info = info_without_relay_address();
     let id = server_id(&info);
     let serv = tunnel_serv(info, || Ok(tunnel_reply()));
@@ -171,7 +176,7 @@ async fn s6_request_tunnel_is_sent_after_groups_1_to_4_fail_and_its_relay_dn_use
 }
 
 #[tokio::test(start_paused = true)]
-async fn s6_observed_request_tunnel_reply_gives_one_relay_candidate_for_the_shared_host() {
+async fn observed_request_tunnel_reply_gives_one_relay_candidate_for_the_shared_host() {
     let info = fixture("server_info_dev");
     let serv = tunnel_serv(info, || Ok(fixture("request_tunnel_dev")));
     let prober = FakeProber::new(|_| Probe::now(refused()));
@@ -185,7 +190,7 @@ async fn s6_observed_request_tunnel_reply_gives_one_relay_candidate_for_the_shar
 }
 
 #[tokio::test(start_paused = true)]
-async fn s6_relay_address_in_server_info_is_used_without_request_tunnel() {
+async fn relay_address_in_server_info_is_used_without_request_tunnel() {
     let info = fixture("server_info_full");
     let id = server_id(&info);
     let serv = tunnel_serv(info, || panic!("request_tunnel must not be sent"));
@@ -202,7 +207,7 @@ async fn s6_relay_address_in_server_info_is_used_without_request_tunnel() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s6_no_request_tunnel_when_a_lan_candidate_answers() {
+async fn no_request_tunnel_when_a_lan_candidate_answers() {
     let info = info_without_relay_address();
     let id = server_id(&info);
     let serv = tunnel_serv(info, || Ok(tunnel_reply()));
@@ -216,7 +221,7 @@ async fn s6_no_request_tunnel_when_a_lan_candidate_answers() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s11_wrong_ezid_marks_a_candidate_failed() {
+async fn wrong_ezid_marks_a_candidate_failed() {
     let info = fixture("server_info_full");
     let id = server_id(&info);
     let prober = FakeProber::new(move |c| match c.route {
@@ -233,7 +238,7 @@ async fn s11_wrong_ezid_marks_a_candidate_failed() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s11_uppercase_ezid_is_accepted() {
+async fn uppercase_ezid_is_accepted() {
     let info = fixture("server_info_dev");
     let ezid = md5_hex(&server_id(&info)).to_uppercase();
     let prober = FakeProber::new(move |_| Probe::now(Ok(PingPong { success: true, ezid: ezid.clone() })));
@@ -243,7 +248,7 @@ async fn s11_uppercase_ezid_is_accepted() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s11_success_false_with_correct_ezid_is_a_failure() {
+async fn success_false_with_correct_ezid_is_a_failure() {
     let info = fixture("server_info_dev");
     let ezid = md5_hex(&server_id(&info));
     let prober = FakeProber::new(move |_| Probe::now(Ok(PingPong { success: false, ezid: ezid.clone() })));
@@ -255,7 +260,7 @@ async fn s11_success_false_with_correct_ezid_is_a_failure() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s12_silent_candidate_times_out_after_probe_timeout() {
+async fn silent_candidate_times_out_after_probe_timeout() {
     let info = fixture("server_info_dev");
     let id = server_id(&info);
     let prober = FakeProber::new(move |c| match c.route {
@@ -273,7 +278,7 @@ async fn s12_silent_candidate_times_out_after_probe_timeout() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s13_errno_replies_map_to_errors() {
+async fn errno_replies_map_to_errors() {
     let cases = [
         (json!({"errno": 4, "suberrno": 1}), ConnectError::AliasNotFound),
         (json!({"errno": 4, "suberrno": 0}), ConnectError::NasOffline),
@@ -299,7 +304,7 @@ async fn s13_errno_replies_map_to_errors() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s13_network_error_from_global_is_returned() {
+async fn network_error_from_global_is_returned() {
     let serv = FakeServ::new(|_, _, _| Err(ConnectError::Network("offline".into())));
     let connector = connector(quickconnect("mynas"), serv, FakeProber::new(|_| Probe::now(refused())));
 
@@ -307,7 +312,7 @@ async fn s13_network_error_from_global_is_returned() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s14_redirects_stop_after_the_limit() {
+async fn redirects_stop_after_the_limit() {
     let serv = FakeServ::new(|index, _, _| Ok(json!({"errno": 4, "sites": [format!("site{index}.quickconnect.to")]})));
     let connector = connector(quickconnect("mynas"), serv.clone(), FakeProber::new(|_| Probe::now(refused())));
 
@@ -330,7 +335,7 @@ async fn failed_tunnel_attempts(tunnel: impl Fn() -> Result<Value, ConnectError>
 }
 
 #[tokio::test(start_paused = true)]
-async fn s18_relay_disabled_tunnel_is_the_last_attempt() {
+async fn relay_disabled_tunnel_is_the_last_attempt() {
     let attempts = failed_tunnel_attempts(|| Ok(json!({"command": "request_tunnel", "errno": 19}))).await;
 
     let (route, url, reason) = attempts.last().unwrap();
@@ -340,7 +345,7 @@ async fn s18_relay_disabled_tunnel_is_the_last_attempt() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s18_tunnel_network_error_or_missing_relay_is_the_last_attempt() {
+async fn tunnel_network_error_or_missing_relay_is_the_last_attempt() {
     let network = failed_tunnel_attempts(|| Err(ConnectError::Network("reset".into()))).await;
     let no_relay = failed_tunnel_attempts(|| Ok(json!({"command": "request_tunnel", "errno": 0, "service": {"relay_port": 0}}))).await;
 
@@ -351,7 +356,7 @@ async fn s18_tunnel_network_error_or_missing_relay_is_the_last_attempt() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s18_invalid_control_host_still_records_the_relay_attempt() {
+async fn invalid_control_host_still_records_the_relay_attempt() {
     let info = edit(info_without_relay_address(), |i| i["env"]["control_host"] = json!("not a host"));
     let serv = tunnel_serv(info, || Ok(json!({"command": "request_tunnel", "errno": 19})));
     let connector = connector_with_relay(quickconnect("mynas"), serv, FakeProber::new(|_| Probe::now(refused())), RelayPolicy::Allow);
@@ -366,7 +371,7 @@ async fn s18_invalid_control_host_still_records_the_relay_attempt() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s6_request_tunnel_goes_to_the_answering_site_without_control_host() {
+async fn request_tunnel_goes_to_the_answering_site_without_control_host() {
     let info = edit(fixture("server_info_dev"), |i| {
         i["env"].as_object_mut().unwrap().remove("control_host");
     });

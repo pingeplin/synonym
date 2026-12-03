@@ -1,5 +1,5 @@
-//! S58–S68: a write with an `ExpiryDoubt` reads the witness before the one re-login
-//! (spec 2611.0004 "重新登入之前先問"). Every test checks the order of the requests.
+//! The scenarios of spec 2611.0004 "重新登入之前先問": a write with an `ExpiryDoubt` reads the witness
+//! before the one re-login. Every test checks the order of the requests.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -103,7 +103,7 @@ fn data_requests(env: &Env) -> usize {
 }
 
 #[tokio::test]
-async fn s58_an_explained_code_is_returned_without_a_login_or_a_resend() {
+async fn an_explained_code_is_returned_without_a_login_or_a_resend() {
     let env = env().await;
     let folder = read_only_folder(&env);
     let doubt = Doubt::can_write(&folder);
@@ -120,7 +120,7 @@ async fn s58_an_explained_code_is_returned_without_a_login_or_a_resend() {
 }
 
 #[tokio::test]
-async fn s59_an_expired_session_fails_the_witness_read_then_logs_in_once_and_resends() {
+async fn an_expired_session_fails_the_witness_read_then_logs_in_once_and_resends() {
     let env = env().await;
     let folder = writable_folder(&env);
     let doubt = Doubt::can_write(&folder);
@@ -136,7 +136,7 @@ async fn s59_an_expired_session_fails_the_witness_read_then_logs_in_once_and_res
 }
 
 #[tokio::test]
-async fn s60_a_code_the_witness_does_not_explain_logs_in_once_and_resends_once() {
+async fn a_code_the_witness_does_not_explain_logs_in_once_and_resends_once() {
     let env = env().await;
     let folder = writable_folder(&env);
     let file = env.nas.add_file(&folder, "a.txt", vec![1], MTIME);
@@ -151,7 +151,7 @@ async fn s60_a_code_the_witness_does_not_explain_logs_in_once_and_resends_once()
 }
 
 #[tokio::test]
-async fn s61_a_witness_the_nas_does_not_know_explains_nothing() {
+async fn a_witness_the_nas_does_not_know_explains_nothing() {
     let env = env().await;
     let folder = read_only_folder(&env);
     let doubt = Doubt::can_write("424242");
@@ -165,7 +165,7 @@ async fn s61_a_witness_the_nas_does_not_know_explains_nothing() {
 }
 
 #[tokio::test]
-async fn s61_a_witness_in_the_recycle_bin_explains_nothing() {
+async fn a_witness_in_the_recycle_bin_explains_nothing() {
     let env = env().await;
     let folder = read_only_folder(&env);
     let witness = read_only_folder(&env);
@@ -181,7 +181,7 @@ async fn s61_a_witness_in_the_recycle_bin_explains_nothing() {
 }
 
 #[tokio::test]
-async fn s62_a_create_without_a_doubt_keeps_the_old_order() {
+async fn a_create_without_a_doubt_keeps_the_old_order() {
     let env = env().await;
     let folder = read_only_folder(&env);
     let (client, seen) = connected(&env).await;
@@ -193,7 +193,7 @@ async fn s62_a_create_without_a_doubt_keeps_the_old_order() {
 }
 
 #[tokio::test]
-async fn s62_a_rename_without_a_doubt_keeps_the_old_order() {
+async fn a_rename_without_a_doubt_keeps_the_old_order() {
     let env = env().await;
     let file = env.nas.add_file(&writable_folder(&env), "a.txt", vec![1], MTIME);
     let (client, seen) = connected(&env).await;
@@ -205,7 +205,7 @@ async fn s62_a_rename_without_a_doubt_keeps_the_old_order() {
 }
 
 #[tokio::test]
-async fn s62_an_upload_without_a_doubt_keeps_the_old_order() {
+async fn an_upload_without_a_doubt_keeps_the_old_order() {
     let env = env().await;
     let folder = read_only_folder(&env);
     let (client, seen) = connected(&env).await;
@@ -217,7 +217,7 @@ async fn s62_an_upload_without_a_doubt_keeps_the_old_order() {
 }
 
 #[tokio::test]
-async fn s63_concurrent_expired_writes_with_a_doubt_share_one_login() {
+async fn concurrent_expired_writes_with_a_doubt_share_one_login() {
     let env = env().await;
     let folder = writable_folder(&env);
     let doubt = Arc::new(Doubt::can_write(&folder));
@@ -240,7 +240,7 @@ async fn s63_concurrent_expired_writes_with_a_doubt_share_one_login() {
 }
 
 #[tokio::test]
-async fn s64_an_upload_refused_at_the_last_slice_stops_there() {
+async fn an_upload_refused_at_the_last_slice_stops_there() {
     let env = env().await;
     let folder = read_only_folder(&env);
     let doubt = Doubt::can_write(&folder);
@@ -258,7 +258,7 @@ async fn s64_an_upload_refused_at_the_last_slice_stops_there() {
 }
 
 #[tokio::test]
-async fn s65_an_upload_refused_at_the_first_query_sends_no_data() {
+async fn an_upload_refused_at_the_first_query_sends_no_data() {
     let env = env().await;
     let folder = read_only_folder(&env);
     let doubt = Doubt::can_write(&folder);
@@ -273,7 +273,7 @@ async fn s65_an_upload_refused_at_the_first_query_sends_no_data() {
 }
 
 #[tokio::test]
-async fn s66_an_upload_refused_at_a_middle_slice_stops_there() {
+async fn an_upload_refused_at_a_middle_slice_stops_there() {
     let env = env().await;
     let folder = read_only_folder(&env);
     let doubt = Doubt::can_write(&folder);
@@ -304,21 +304,21 @@ async fn upload_with_a_doubt_and_the_session_ending_at(request: usize) -> String
 }
 
 #[tokio::test]
-async fn s67_a_session_that_expires_at_an_upload_query_is_renewed_after_the_witness_read() {
+async fn a_session_that_expires_at_an_upload_query_is_renewed_after_the_witness_read() {
     let order = upload_with_a_doubt_and_the_session_ending_at(3).await;
 
     assert_eq!(order, "q d q get login q d q d");
 }
 
 #[tokio::test]
-async fn s67_a_session_that_expires_at_an_upload_slice_is_renewed_after_the_witness_read() {
+async fn a_session_that_expires_at_an_upload_slice_is_renewed_after_the_witness_read() {
     let order = upload_with_a_doubt_and_the_session_ending_at(4).await;
 
     assert_eq!(order, "q d q d get login q d q d");
 }
 
 #[tokio::test]
-async fn s68_an_upload_code_the_witness_does_not_explain_logs_in_once() {
+async fn an_upload_code_the_witness_does_not_explain_logs_in_once() {
     let env = env().await;
     let folder = writable_folder(&env);
     let doubt = Doubt::can_write(&folder);

@@ -9,7 +9,7 @@ use crate::mock_nas::{AUTH, FILES, TEAM_FOLDERS};
 use crate::support::{ACCOUNT, PASSWORD, credentials, env};
 
 #[tokio::test]
-async fn s1_login_is_a_post_and_later_requests_carry_sid_and_token() {
+async fn login_is_a_post_and_later_requests_carry_sid_and_token() {
     let env = env().await;
 
     let client = env.client().await;
@@ -33,7 +33,7 @@ async fn s1_login_is_a_post_and_later_requests_carry_sid_and_token() {
 }
 
 #[tokio::test]
-async fn s2_pinned_upload_version_ignores_a_higher_max_version() {
+async fn pinned_upload_version_ignores_a_higher_max_version() {
     let env = env().await;
     assert_eq!(env.nas.state().api_info[FILES]["maxVersion"], json!(11));
     let client = env.client().await;
@@ -57,7 +57,7 @@ async fn client_upload(client: &DriveClient, req: drive_model::UploadRequest) {
 }
 
 #[tokio::test]
-async fn s12_logout_ends_the_drive_session() {
+async fn logout_ends_the_drive_session() {
     let env = env().await;
     let client = env.client().await;
 
@@ -70,7 +70,7 @@ async fn s12_logout_ends_the_drive_session() {
 }
 
 #[tokio::test]
-async fn s20_expired_session_logs_in_once_and_resends() {
+async fn expired_session_logs_in_once_and_resends() {
     let env = env().await;
     let client = env.client().await;
     let root = FileId::from(env.nas.my_drive());
@@ -84,7 +84,7 @@ async fn s20_expired_session_logs_in_once_and_resends() {
 }
 
 #[tokio::test]
-async fn s20_code_still_answered_after_relogin_returns_the_original_error() {
+async fn code_still_answered_after_relogin_returns_the_original_error() {
     let env = env().await;
     let client = env.client().await;
     env.nas.state().reject_sessions = true;
@@ -97,7 +97,7 @@ async fn s20_code_still_answered_after_relogin_returns_the_original_error() {
 }
 
 #[tokio::test]
-async fn s20_team_folders_105_logs_in_once_and_resends() {
+async fn team_folders_105_logs_in_once_and_resends() {
     let env = env().await;
     env.nas.state().tree.add_team_folder("Team A");
     let client = env.client().await;
@@ -111,7 +111,7 @@ async fn s20_team_folders_105_logs_in_once_and_resends() {
 }
 
 #[tokio::test]
-async fn s39_concurrent_expired_requests_share_one_relogin() {
+async fn concurrent_expired_requests_share_one_relogin() {
     let env = env().await;
     let client = Arc::new(env.client().await);
     let root = FileId::from(env.nas.my_drive());
@@ -132,7 +132,7 @@ async fn s39_concurrent_expired_requests_share_one_relogin() {
 }
 
 #[tokio::test]
-async fn s36_address_change_keeps_the_sid() {
+async fn address_change_keeps_the_sid() {
     let mut env = env().await;
     let b = env.nas.add_listener().await;
     let client = env.client().await;
@@ -149,7 +149,7 @@ async fn s36_address_change_keeps_the_sid() {
 }
 
 #[tokio::test]
-async fn s24_connect_rejects_unsupported_files_versions() {
+async fn connect_rejects_unsupported_files_versions() {
     for (field, value) in [("maxVersion", 1), ("minVersion", 3)] {
         let env = env().await;
         env.nas.state().api_info[FILES][field] = json!(value);
@@ -165,7 +165,7 @@ async fn s24_connect_rejects_unsupported_files_versions() {
 }
 
 #[tokio::test]
-async fn s24_connect_rejects_a_missing_api() {
+async fn connect_rejects_a_missing_api() {
     let env = env().await;
     env.nas.state().api_info.as_object_mut().unwrap().remove("SYNO.SynologyDrive.Tasks");
 
@@ -175,7 +175,7 @@ async fn s24_connect_rejects_a_missing_api() {
 }
 
 #[tokio::test]
-async fn s23_unknown_code_and_not_found_are_not_retried() {
+async fn unknown_code_and_not_found_are_not_retried() {
     let env = env().await;
     let client = env.client().await;
     let root = FileId::from(env.nas.my_drive());
@@ -191,7 +191,7 @@ async fn s23_unknown_code_and_not_found_are_not_retried() {
 }
 
 #[tokio::test]
-async fn s55_files_1054_is_upload_locked_for_every_method_and_is_not_retried() {
+async fn files_1054_is_upload_locked_for_every_method_and_is_not_retried() {
     let env = env().await;
     let client = env.client().await;
     let root = FileId::from(env.nas.my_drive());
@@ -204,8 +204,8 @@ async fn s55_files_1054_is_upload_locked_for_every_method_and_is_not_retried() {
 }
 
 #[tokio::test]
-#[ignore = "BLOCKED: Auth code 406 is from the DSM guide [L] and not measured (S47 not run); the mock may only use measured codes"]
-async fn s23_login_error_codes_map_without_retry() {
+#[ignore = "BLOCKED: Auth code 406 is from the DSM guide [L] and not measured (Live enforced two-factor error code not run); the mock may only use measured codes"]
+async fn login_error_codes_map_without_retry() {
     for (code, expected) in
         [(400, DriveError::InvalidCredentials), (404, DriveError::OtpInvalid), (406, DriveError::OtpEnforced)]
     {
@@ -220,7 +220,7 @@ async fn s23_login_error_codes_map_without_retry() {
 }
 
 #[tokio::test]
-async fn s21_otp_and_device_token() {
+async fn otp_and_device_token() {
     let env = env().await;
     env.nas.state().faults.login_error = Some(403);
     let required = Session::connect(env.transport.clone(), credentials(), None).await;

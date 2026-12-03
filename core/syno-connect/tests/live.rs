@@ -1,6 +1,8 @@
-//! L1–L4 against the developer's NAS. Run with
+//! "LAN endpoint resolves within three seconds", "Live fingerprints pin the LAN leaf",
+//! "Live relay works with system roots",
+//! "Live WAN SmartDNS result is recorded" against the developer's NAS. Run with
 //! `HM_TEST_QC_ID=<id> cargo test -p syno-connect --features live --test live -- --nocapture --test-threads 1`.
-//! Read-only: no login, no writes. L3 allows the Synology relay and may send one `request_tunnel`.
+//! Read-only: no login, no writes. "Live relay works with system roots" allows the Synology relay and may send one `request_tunnel`.
 //! Output never contains the ID, serverID, IP addresses, host names or fingerprints.
 #![cfg(feature = "live")]
 
@@ -126,7 +128,7 @@ fn live_connector(serv: Arc<dyn ServClient>, relay_policy: RelayPolicy) -> Conne
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn l1_lan_endpoint_within_three_seconds() {
+async fn lan_endpoint_within_three_seconds() {
     let connector = live_connector(Arc::new(HttpsServClient::new(Vec::new())), RelayPolicy::Ask);
 
     let started = Instant::now();
@@ -158,7 +160,7 @@ fn describe_chain(chain: &[Vec<u8>], fingerprints: &[String]) -> Vec<String> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn l2_ca_fingerprints_pin_the_lan_ip_leaf() {
+async fn ca_fingerprints_pin_the_lan_ip_leaf() {
     let info = server_info(&qc_id()).await;
     let raw = fingerprints(&info);
     println!(
@@ -220,7 +222,7 @@ impl ServClient for RelayOnly {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn l3_allowed_relay_carries_dsm_https_with_system_roots() {
+async fn allowed_relay_carries_dsm_https_with_system_roots() {
     let id = qc_id();
     let info = server_info(&id).await;
     let raw = fingerprints(&info);
@@ -263,7 +265,7 @@ async fn l3_allowed_relay_carries_dsm_https_with_system_roots() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn l4_wan_smartdns_with_system_roots() {
+async fn wan_smartdns_with_system_roots() {
     let info = server_info(&qc_id()).await;
     let Some(name) = info["smartdns"]["external"].as_str().filter(|s| !s.is_empty() && *s != "NULL") else {
         println!("L4 no smartdns.external in server info");

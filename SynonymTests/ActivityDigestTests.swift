@@ -1,7 +1,8 @@
 import Shared
 import XCTest
 
-/// What the menu shows of one `ActivitySnapshot` at one time (spec 2611.0007, H77).
+/// What the menu shows of one `ActivitySnapshot` at one time (spec 2611.0007,
+/// "Activity digest sorts and expires transfers").
 final class ActivityDigestTests: XCTestCase {
     private func transfer(_ id: String, _ state: TransferState, startedAt: Int64, finishedAt: Int64? = nil) -> TransferRecord {
         TransferRecord(
@@ -27,13 +28,13 @@ final class ActivityDigestTests: XCTestCase {
         ])
     }
 
-    func testH77ActiveTransfersInStartOrder() {
+    func testActiveTransfersInStartOrder() {
         let digest = ActivityDigest(snapshot: mixed, now: 100_000)
 
         XCTAssertEqual(digest.activeTransfers.map(\.id), ["active-old", "active-new"])
     }
 
-    func testH77ActiveTransfersAreHiddenOnlyAfterFiveSeconds() {
+    func testActiveTransfersAreHiddenOnlyAfterFiveSeconds() {
         let atTheLimit = ActivityDigest(snapshot: mixed, now: 105_000)
         let pastTheLimit = ActivityDigest(snapshot: mixed, now: 105_001)
         let clockBehind = ActivityDigest(snapshot: mixed, now: 99_000)
@@ -44,14 +45,14 @@ final class ActivityDigestTests: XCTestCase {
         XCTAssertEqual(clockBehind.activeTransfers.map(\.id), ["active-old", "active-new"])
     }
 
-    func testH77RecentTransfersFailedFirstThenNewestAndNeverStale() {
+    func testRecentTransfersFailedFirstThenNewestAndNeverStale() {
         let expected = ["failed-new", "failed-old", "done-new", "done-unfinished", "done-old"]
 
         XCTAssertEqual(ActivityDigest(snapshot: mixed, now: 100_000).recentTransfers.map(\.id), expected)
         XCTAssertEqual(ActivityDigest(snapshot: mixed, now: 900_000).recentTransfers.map(\.id), expected)
     }
 
-    func testH77IssuesNewestFirstAndTheLockedSign() {
+    func testIssuesNewestFirstAndTheLockedSign() {
         let issues = [issue("a", .quota, lastSeen: 10), issue("b", .locked, lastSeen: 30), issue("c", .other, lastSeen: 20)]
         let withLocked = ActivityDigest(snapshot: ActivitySnapshot(writer: "w", writtenAt: 0, issues: issues), now: 900_000)
         let withoutLocked = ActivityDigest(
@@ -64,7 +65,7 @@ final class ActivityDigestTests: XCTestCase {
         XCTAssertFalse(withoutLocked.hasLockedIssue)
     }
 
-    func testH77NoFileShowsNothing() {
+    func testNoFileShowsNothing() {
         let digest = ActivityDigest(snapshot: nil, now: 100_000)
 
         XCTAssertEqual(digest.activeTransfers, [])

@@ -2,7 +2,9 @@ import FileProvider
 import Shared
 import XCTest
 
-/// When the HostApp calls `signalErrorResolved` (spec 2611.0007, H74–H75).
+/// When the HostApp calls `signalErrorResolved` (spec 2611.0007,
+/// "Error-resolved signals wait until the domain runs" and
+/// "Retry signals the matching resolvable error").
 @MainActor
 final class ErrorSignalTests: XCTestCase {
     private let unreachable = "signalErrorResolved(synonym,serverUnreachable)"
@@ -22,9 +24,9 @@ final class ErrorSignalTests: XCTestCase {
         return ActivitySnapshot(writer: "w", writtenAt: h.milliseconds(1), issues: [issue])
     }
 
-    // MARK: H74.1
+    // MARK: "Error-resolved signals wait until the domain runs" item 1
 
-    func testH74LaunchSignalsOnceAfterTheRegistration() async {
+    func testLaunchSignalsOnceAfterTheRegistration() async {
         let h = Harness()
         h.storeAccount()
 
@@ -38,7 +40,7 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [30, 60])
     }
 
-    func testH74WithoutTheRelayOnlyTheLaunchSignalIsSent() async {
+    func testWithoutTheRelayOnlyTheLaunchSignalIsSent() async {
         let h = Harness()
         h.storeAccount()
         h.relay.startError = FakeFailure()
@@ -48,7 +50,7 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertEqual(signals(h), [cannotSynchronize])
     }
 
-    func testH74AFirstSignInAfterASignedOutLaunchSignalsNothing() async {
+    func testAFirstSignInAfterASignedOutLaunchSignalsNothing() async {
         let h = Harness()
 
         await h.controller.start().value
@@ -59,9 +61,9 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertEqual(signals(h), [])
     }
 
-    // MARK: H74.2
+    // MARK: "Error-resolved signals wait until the domain runs" item 2
 
-    func testH74SigningInAgainSignalsNotAuthenticatedThenUnreachable() async {
+    func testSigningInAgainSignalsNotAuthenticatedThenUnreachable() async {
         let h = Harness()
         await ScreenState.needsSignIn.arrange(h)
         let before = signals(h)
@@ -74,9 +76,9 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertGreaterThan(h.log.index(of: notAuthenticated) ?? -1, h.log.names.lastIndex(of: "isListable") ?? .max)
     }
 
-    // MARK: H74.3
+    // MARK: "Error-resolved signals wait until the domain runs" item 3
 
-    func testH74APollThatSucceedsAfterAFailedOneSignalsOnce() async {
+    func testAPollThatSucceedsAfterAFailedOneSignalsOnce() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollResults = [.failure(CoreError.ServerUnreachable(detail: "x"))]
@@ -88,7 +90,7 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertEqual(signals(h), [unreachable])
     }
 
-    func testH74AnyFailedPollCounts() async {
+    func testAnyFailedPollCounts() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollResults = [.failure(FakeFailure())]
@@ -98,7 +100,7 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertEqual(h.log.times(unreachable), [60])
     }
 
-    func testH74ThePollAfterOfflineSignals() async {
+    func testThePollAfterOfflineSignals() async {
         let h = Harness()
         await ScreenState.offline.arrange(h)
         let whileOffline = signals(h)
@@ -111,7 +113,7 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertEqual(signals(h), [unreachable])
     }
 
-    func testH74SuccessfulPollsInARowSignalNothing() async {
+    func testSuccessfulPollsInARowSignalNothing() async {
         let h = Harness()
         await h.signedIn()
 
@@ -121,9 +123,9 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertEqual(signals(h), [])
     }
 
-    // MARK: H74.4
+    // MARK: "Error-resolved signals wait until the domain runs" item 4
 
-    func testH74ALockedIssueSignalsAfterEachSuccessfulPoll() async {
+    func testALockedIssueSignalsAfterEachSuccessfulPoll() async {
         let h = Harness()
         await h.signedIn()
         h.activity.snapshot = lockedSnapshot(h)
@@ -138,7 +140,7 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [0, 30, 60, 90])
     }
 
-    func testH74ARecoveryWithALockedIssueSignalsOnce() async {
+    func testARecoveryWithALockedIssueSignalsOnce() async {
         let h = Harness()
         await h.signedIn()
         h.activity.snapshot = lockedSnapshot(h)
@@ -149,9 +151,9 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertEqual(h.log.times(unreachable), [60])
     }
 
-    // MARK: H74.6
+    // MARK: "Error-resolved signals wait until the domain runs" item 6
 
-    func testH74ARequestWaitsWhilePaused() async {
+    func testARequestWaitsWhilePaused() async {
         let h = Harness()
         await h.signedIn()
         await h.controller.pauseSync()
@@ -164,7 +166,7 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertEqual(signals(h), [quota, cannotSynchronize])
     }
 
-    func testH74SignOutDropsTheWaitingRequests() async {
+    func testSignOutDropsTheWaitingRequests() async {
         let h = Harness()
         await h.signedIn()
         await h.controller.pauseSync()
@@ -178,9 +180,9 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertEqual(signals(h), [])
     }
 
-    // MARK: H74.7
+    // MARK: "Error-resolved signals wait until the domain runs" item 7
 
-    func testH74AFailedSignalIsLoggedAndNotSentAgain() async {
+    func testAFailedSignalIsLoggedAndNotSentAgain() async {
         let h = Harness()
         await h.signedIn()
         h.domains.resolveError = NSFileProviderError(.noSuchItem)
@@ -196,9 +198,9 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .running(lastSync: h.clock.date(90)))
     }
 
-    // MARK: H74.8
+    // MARK: "Error-resolved signals wait until the domain runs" item 8
 
-    func testH74CommandLineModeNeverSignalsAndNeverReadsTheActivity() async {
+    func testCommandLineModeNeverSignalsAndNeverReadsTheActivity() async {
         let h = Harness(mode: .commandLine)
         h.core.pollResults = [.failure(CoreError.ServerUnreachable(detail: "x"))]
 
@@ -216,16 +218,16 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertEqual(h.activity.reads, 0)
     }
 
-    // MARK: H75
+    // MARK: "Retry signals the matching resolvable error"
 
-    func testH75WhatEachErrorClassSignals() {
+    func testWhatEachErrorClassSignals() {
         XCTAssertEqual(ErrorClass.allCases, [.quota, .illegalName, .permission, .locked, .other])
         XCTAssertEqual(ErrorClass.allCases.map(ResolvableError.init(retrying:)), [
             .insufficientQuota, .cannotSynchronize, .cannotSynchronize, .serverUnreachable, nil,
         ])
     }
 
-    func testH75RetrySignalsAtOnceInEachSyncingState() async {
+    func testRetrySignalsAtOnceInEachSyncingState() async {
         let running = Harness()
         await running.signedIn()
         let unreachableState = Harness()
@@ -245,7 +247,7 @@ final class ErrorSignalTests: XCTestCase {
         }
     }
 
-    func testH75EachRetrySendsItsOwnKindOnce() async {
+    func testEachRetrySendsItsOwnKindOnce() async {
         let h = Harness()
         await h.signedIn()
 
@@ -257,7 +259,7 @@ final class ErrorSignalTests: XCTestCase {
         XCTAssertEqual(signals(h), [cannotSynchronize, unreachable, cannotSynchronize])
     }
 
-    func testH75AFailedRetryIsOnlyLogged() async {
+    func testAFailedRetryIsOnlyLogged() async {
         let h = Harness()
         await h.signedIn()
         h.domains.resolveError = NSFileProviderError(.noSuchItem)

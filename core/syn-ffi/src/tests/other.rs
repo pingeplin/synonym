@@ -12,7 +12,7 @@ use super::{Env, Options, sink, token};
 use crate::{ConnectTarget, CoreConfig, CoreError, FpModify, RelayChoice, SignInResult, SynCore, root_item};
 
 #[tokio::test]
-async fn s32_domain_root_item_is_the_root_item() {
+async fn domain_root_item_is_the_root_item() {
     let env = Env::new();
     env.sync().await;
 
@@ -24,7 +24,7 @@ async fn s32_domain_root_item_is_the_root_item() {
 }
 
 #[tokio::test]
-async fn s33_otp_sign_in_keeps_the_session_and_the_device_token() {
+async fn otp_sign_in_keeps_the_session_and_the_device_token() {
     let env = Env::new();
     let root = env.my_drive();
     env.sync().await;
@@ -55,7 +55,7 @@ async fn s33_otp_sign_in_keeps_the_session_and_the_device_token() {
 }
 
 #[tokio::test]
-async fn s34_shutdown_logs_out_once() {
+async fn shutdown_logs_out_once() {
     let env = Env::new();
     env.core.sign_in(None).await.unwrap();
 
@@ -65,7 +65,7 @@ async fn s34_shutdown_logs_out_once() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s34_shutdown_gives_up_on_a_stuck_logout_after_two_seconds() {
+async fn shutdown_gives_up_on_a_stuck_logout_after_two_seconds() {
     let env = Env::new();
     env.core.sign_in(None).await.unwrap();
     env.login.hang_logout();
@@ -79,7 +79,7 @@ async fn s34_shutdown_gives_up_on_a_stuck_logout_after_two_seconds() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s34_shutdown_without_a_session_returns_at_once() {
+async fn shutdown_without_a_session_returns_at_once() {
     let env = Env::new();
     let started = tokio::time::Instant::now();
 
@@ -90,7 +90,7 @@ async fn s34_shutdown_without_a_session_returns_at_once() {
 }
 
 #[tokio::test]
-async fn s35_reconcile_runs_when_due_and_not_again_right_after() {
+async fn reconcile_runs_when_due_and_not_again_right_after() {
     let env = Env::new();
     env.sync().await;
 
@@ -104,7 +104,7 @@ async fn s35_reconcile_runs_when_due_and_not_again_right_after() {
 }
 
 #[tokio::test]
-async fn s35_reconcile_counts_a_change_that_polling_missed() {
+async fn reconcile_counts_a_change_that_polling_missed() {
     let config = StoreConfig { reconcile_interval: Duration::ZERO, journal_retention: NonZeroU32::new(100).unwrap() };
     let env = Env::with(Options { store_config: config, ..Options::default() });
     let root = env.my_drive();
@@ -121,7 +121,7 @@ async fn s35_reconcile_counts_a_change_that_polling_missed() {
 }
 
 #[tokio::test]
-async fn s36_page_tokens_are_eight_byte_offsets() {
+async fn page_tokens_are_eight_byte_offsets() {
     let env = Env::new();
     let root = env.my_drive();
     for n in 0..3 {
@@ -138,7 +138,7 @@ async fn s36_page_tokens_are_eight_byte_offsets() {
 }
 
 #[tokio::test]
-async fn s37_a_modify_without_name_parent_or_content_changes_does_not_write() {
+async fn a_modify_without_name_parent_or_content_changes_does_not_write() {
     let env = Env::new();
     let root = env.my_drive();
     let file = env.drive.add_file(&root, "a.txt", b"a");
@@ -165,7 +165,7 @@ fn config(dir: &tempfile::TempDir, trusted_sha256: Option<String>) -> CoreConfig
 }
 
 #[test]
-fn s38_constructor_checks_the_pin_and_needs_no_runtime() {
+fn constructor_checks_the_pin_and_needs_no_runtime() {
     let dir = tempfile::tempdir().unwrap();
     assert!(tokio::runtime::Handle::try_current().is_err());
 

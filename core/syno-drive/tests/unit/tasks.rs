@@ -11,7 +11,7 @@ fn times(requests: &[crate::mock_nas::Recorded]) -> Vec<Duration> {
 }
 
 #[tokio::test]
-async fn s10_move_polls_its_own_task_until_finished() {
+async fn move_polls_its_own_task_until_finished() {
     let env = env().await;
     let root = env.nas.my_drive();
     let file = env.nas.add_file(&root, "a.txt", vec![1], 1);
@@ -47,7 +47,7 @@ async fn s10_move_polls_its_own_task_until_finished() {
 }
 
 #[tokio::test]
-async fn s45_move_into_a_name_clash_keeps_file_id_and_reports_the_nas_name() {
+async fn move_into_a_name_clash_keeps_file_id_and_reports_the_nas_name() {
     let env = env().await;
     let root = env.nas.my_drive();
     let file = env.nas.add_file(&root, "same.txt", vec![1], 1);
@@ -65,7 +65,7 @@ async fn s45_move_into_a_name_clash_keeps_file_id_and_reports_the_nas_name() {
 }
 
 #[tokio::test]
-async fn s11_delete_moves_to_the_recycle_bin() {
+async fn delete_moves_to_the_recycle_bin() {
     let env = env().await;
     let file = env.nas.add_file(&env.nas.my_drive(), "a.txt", vec![1], 1);
     env.nas.state().next_task = 7;
@@ -81,7 +81,7 @@ async fn s11_delete_moves_to_the_recycle_bin() {
 }
 
 #[tokio::test]
-async fn s24_failed_task_reports_its_errors() {
+async fn failed_task_reports_its_errors() {
     let env = env().await;
     let root = env.nas.my_drive();
     let file = env.nas.add_file(&root, "a.txt", vec![1], 1);
@@ -98,7 +98,7 @@ async fn s24_failed_task_reports_its_errors() {
 }
 
 #[tokio::test]
-async fn s24_result_taken_by_another_client_is_unknown() {
+async fn result_taken_by_another_client_is_unknown() {
     let env = env().await;
     let root = env.nas.my_drive();
     let file = env.nas.add_file(&root, "a.txt", vec![1], 1);
@@ -113,7 +113,7 @@ async fn s24_result_taken_by_another_client_is_unknown() {
 }
 
 #[tokio::test]
-async fn s24_task_that_never_finishes_is_unknown_after_task_max_wait() {
+async fn task_that_never_finishes_is_unknown_after_task_max_wait() {
     let env = env().await;
     let root = env.nas.my_drive();
     let file = env.nas.add_file(&root, "a.txt", vec![1], 1);
@@ -131,7 +131,7 @@ async fn s24_task_that_never_finishes_is_unknown_after_task_max_wait() {
 }
 
 #[tokio::test]
-async fn s24_broken_task_poll_is_unknown_and_reported() {
+async fn broken_task_poll_is_unknown_and_reported() {
     let env = env().await;
     let file = env.nas.add_file(&env.nas.my_drive(), "a.txt", vec![1], 1);
     let client = env.client().await;

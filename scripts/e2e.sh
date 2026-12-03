@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# End-to-end test of spec 2611.0006 (L1–L6) and spec 2611.0008 (E0–E4) through the
+# End-to-end test of spec 2611.0006 (its live scenarios) and spec 2611.0008 (its live scenarios) through the
 # command-line actions of spec 2611.0007.
 #
 # It changes the real environment: it installs the Debug app (Synonym Dev, tech.radiw.synonym.dev,
 # its own App Group and keychain group) as ~/Applications/Synonym.app, registers its File Provider
 # domain "synonym" with the test account, and writes one folder /mydrive/hm-test-<16 hex>/ on the
-# NAS. The release app in /Applications and its account are not touched. From E1b to E4 a
+# NAS. The release app in /Applications and its account are not touched. From "Rust reaches the NAS
+# through the relay" to "Serve mode ends cleanly without leaks" a
 # `--serve` instance of the app runs the extension's relay. Before it exits it stops that instance,
 # deletes the folder (NAS recycle bin) and signs out, which removes the domain, the keychain item
 # and the store. Other File Provider domains are only compared.
@@ -280,7 +281,7 @@ build() {
   fi
 }
 
-# E0: only the app may listen; the extension keeps network.client alone.
+# "Only the host app may listen": the extension keeps network.client alone.
 scenario_e0() {
   local app_entitlements extension_entitlements
   app_entitlements=$(codesign -d --entitlements - --xml "$built_app" 2>/dev/null)
@@ -376,7 +377,8 @@ scenario_l1() {
   pass L1
 }
 
-# The extension's log lines, for E1. Without access to them E1 reports "unknown".
+# The extension's log lines, for "Extension denial state is recorded". Without access to them it
+# reports "unknown".
 start_extension_log() {
   : > "$extension_log"
   log stream --style compact --level info \
@@ -385,7 +387,7 @@ start_extension_log() {
   sleep 2
 }
 
-# E1a: before the relay runs, the first listing that needs the NAS shows whether macOS denies
+# "Extension denial state is recorded": before the relay runs, the first listing that needs the NAS shows whether macOS denies
 # the extension the local network. Never fails.
 scenario_e1a() {
   local listed=false
@@ -433,7 +435,7 @@ start_serve() {
   [[ -n $relay_token ]] || fail E1 "relay.json has no token"
 }
 
-# E1b: through the relay, the extension reaches the NAS.
+# "Rust reaches the NAS through the relay": through the relay, the extension reaches the NAS.
 scenario_e1b() {
   local denial_lines_before late listed=false deadline
   denial_lines_before=$(count_lines 'localNetworkDenied=true' "$extension_log")
@@ -635,7 +637,7 @@ e3_warm_up() {
   fi
 }
 
-# E3: through the relay, 200 MiB moves at least 90% as fast as directly. Each direction starts
+# "Relay speed is at least 90 percent": through the relay, 200 MiB moves at least 90% as fast as directly. Each direction starts
 # with one untimed warm-up transfer. A run that misses the bar gets one more A B B A round, and
 # both rounds count together.
 scenario_e3() {
@@ -680,7 +682,7 @@ scenario_l6() {
   pass L6
 }
 
-# E4: the relay stops on SIGTERM, deletes relay.json, and no log holds the NAS host or the token.
+# "Serve mode ends cleanly without leaks": the relay stops on SIGTERM, deletes relay.json, and no log holds the NAS host or the token.
 scenario_e4() {
   stop_serve || fail E4 "the --serve instance did not end within ${stop_seconds}s"
   [[ ! -e $relay_file ]] || fail E4 "relay.json still exists"

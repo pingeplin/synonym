@@ -56,7 +56,7 @@ async fn endpoint_failure_is_recorded_and_cleared_by_the_next_success() {
 }
 
 #[tokio::test]
-async fn s40_real_transport_reports_the_route_of_the_latest_successful_endpoint() {
+async fn real_transport_reports_the_route_of_the_latest_successful_endpoint() {
     let prober = ScriptedProber(Mutex::new(VecDeque::from([Ok(PingPong { success: true, ezid: String::new() })])));
     let target = Target::Direct { host: "nas.example".into(), port: 5001, trusted_sha256: None };
     let transport =
@@ -78,7 +78,7 @@ async fn s40_real_transport_reports_the_route_of_the_latest_successful_endpoint(
 }
 
 #[tokio::test]
-async fn s40_real_transport_keeps_no_route_when_the_endpoint_fails_after_a_clear() {
+async fn real_transport_keeps_no_route_when_the_endpoint_fails_after_a_clear() {
     let prober = ScriptedProber(Mutex::new(VecDeque::from([
         Ok(PingPong { success: true, ezid: String::new() }),
         Err(ConnectError::Network("refused".into())),
@@ -127,7 +127,7 @@ impl ServClient for RelayServ {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s40_real_transport_reports_the_relay_route_until_cleared() {
+async fn real_transport_reports_the_relay_route_until_cleared() {
     let mut info: Value =
         serde_json::from_str(include_str!("../../../syno-connect/tests/fixtures/server_info_dev.json")).unwrap();
     info["env"]["control_host"] = json!("ctl.example");

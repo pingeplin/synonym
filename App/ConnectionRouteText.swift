@@ -1,7 +1,8 @@
 import Shared
 
 extension ConnectionRoute {
-    /// The menu's line for this route (spec 2611.0007, H39). It never shows an address.
+    /// The menu's line for this route (spec 2611.0007, "Menu shows the current connection route").
+    /// It never shows an address.
     var statusLine: String {
         "連線方式：\(name)"
     }

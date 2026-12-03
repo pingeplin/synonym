@@ -1,4 +1,4 @@
-//! S15 (TLS policies, no trust-all fallback) and S19 (two channels and their timeouts),
+//! "TLS rules never fall back to trust-all" and "Two channels keep their own timeouts",
 //! against a local TLS server in real time.
 
 mod support;
@@ -12,12 +12,12 @@ use syno_connect::{Connector, ConnectorConfig, Endpoint, Route, Target, TlsPolic
 
 const SHORT: Duration = Duration::from_millis(300);
 
-/// S15 checks TLS decisions only, so it keeps the default timeouts.
+/// "TLS rules never fall back to trust-all" checks TLS decisions only, so it keeps the default timeouts.
 fn tls_connector(extra_roots: &[Vec<u8>]) -> Connector {
     connector_with(ConnectorConfig { extra_roots: extra_roots.to_vec(), ..ConnectorConfig::default() })
 }
 
-/// S19 checks timeouts, so it uses short ones in real time.
+/// "Two channels keep their own timeouts" checks timeouts, so it uses short ones in real time.
 fn connector() -> Connector {
     connector_with(ConnectorConfig { control_timeout: SHORT, transfer_read_idle_timeout: SHORT, ..ConnectorConfig::default() })
 }
@@ -98,43 +98,43 @@ async fn assert_rejected_with(trust: &Trust<'_>, tls: TlsPolicy, server: &TestSe
 }
 
 #[tokio::test]
-async fn s15_pinned_leaf_fingerprint_is_accepted() {
+async fn pinned_leaf_fingerprint_is_accepted() {
     let (server, leaf) = self_signed_server().await;
     assert_accepted(TlsPolicy::Pinned(vec![leaf.sha256()]), &server).await;
 }
 
 #[tokio::test]
-async fn s15_pinned_other_fingerprint_is_rejected() {
+async fn pinned_other_fingerprint_is_rejected() {
     let (server, _) = self_signed_server().await;
     assert_rejected(TlsPolicy::Pinned(vec![[7; 32]]), &server).await;
 }
 
 #[tokio::test]
-async fn s9b_empty_pin_list_rejects_every_certificate() {
+async fn empty_pin_list_rejects_every_certificate() {
     let (server, _) = self_signed_server().await;
     assert_rejected(TlsPolicy::Pinned(vec![]), &server).await;
 }
 
 #[tokio::test]
-async fn s15_system_roots_reject_a_self_signed_certificate() {
+async fn system_roots_reject_a_self_signed_certificate() {
     let (server, _) = self_signed_server().await;
     assert_rejected(TlsPolicy::SystemRoots, &server).await;
 }
 
 #[tokio::test]
-async fn s15_system_roots_then_pinned_falls_back_to_the_pin() {
+async fn system_roots_then_pinned_falls_back_to_the_pin() {
     let (server, leaf) = self_signed_server().await;
     assert_accepted(TlsPolicy::SystemRootsThenPinned(vec![[7; 32], leaf.sha256()]), &server).await;
 }
 
 #[tokio::test]
-async fn s15_system_roots_then_pinned_rejects_another_pin() {
+async fn system_roots_then_pinned_rejects_another_pin() {
     let (server, _) = self_signed_server().await;
     assert_rejected(TlsPolicy::SystemRootsThenPinned(vec![[7; 32]]), &server).await;
 }
 
 #[tokio::test]
-async fn s15_pinned_certificate_appended_to_a_foreign_chain_is_rejected() {
+async fn pinned_certificate_appended_to_a_foreign_chain_is_rejected() {
     let pinned = Leaf::self_signed(&["nas.invalid"]);
     let attacker = Leaf::self_signed(&["attacker.invalid"]);
     let chain = vec![attacker.cert.clone(), pinned.cert.clone()];
@@ -144,7 +144,7 @@ async fn s15_pinned_certificate_appended_to_a_foreign_chain_is_rejected() {
 }
 
 #[tokio::test]
-async fn s15_pinned_ignores_system_trust_of_the_certificate() {
+async fn pinned_ignores_system_trust_of_the_certificate() {
     let ca = TestCa::new();
     let leaf = ca.issue(&["localhost"]);
     let server = TestServer::with_cert(vec![leaf.cert.clone()], leaf.clone_key(), |_| Reply::json("ok")).await;
@@ -164,17 +164,17 @@ async fn assert_foreign_key_rejected(versions: &[&'static rustls::SupportedProto
 }
 
 #[tokio::test]
-async fn s15_pinned_certificate_without_its_private_key_is_rejected_on_tls13() {
+async fn pinned_certificate_without_its_private_key_is_rejected_on_tls13() {
     assert_foreign_key_rejected(&[&rustls::version::TLS13]).await;
 }
 
 #[tokio::test]
-async fn s15_pinned_certificate_without_its_private_key_is_rejected_on_tls12() {
+async fn pinned_certificate_without_its_private_key_is_rejected_on_tls12() {
     assert_foreign_key_rejected(&[&rustls::version::TLS12]).await;
 }
 
 #[tokio::test]
-async fn s19_control_and_transfer_use_separate_connections() {
+async fn control_and_transfer_use_separate_connections() {
     let (server, leaf) = self_signed_server().await;
     let connector = connector();
     let ep = endpoint(&server, TlsPolicy::Pinned(vec![leaf.sha256()]));
@@ -186,7 +186,7 @@ async fn s19_control_and_transfer_use_separate_connections() {
 }
 
 #[tokio::test]
-async fn s19_control_clients_for_one_endpoint_share_a_connection() {
+async fn control_clients_for_one_endpoint_share_a_connection() {
     let (server, leaf) = self_signed_server().await;
     let connector = connector();
     let ep = endpoint(&server, TlsPolicy::Pinned(vec![leaf.sha256()]));
@@ -199,7 +199,7 @@ async fn s19_control_clients_for_one_endpoint_share_a_connection() {
 }
 
 #[tokio::test]
-async fn s19_transfer_fails_when_the_body_stalls() {
+async fn transfer_fails_when_the_body_stalls() {
     let leaf = Leaf::self_signed(&["nas.invalid"]);
     let server = TestServer::with_cert(vec![leaf.cert.clone()], leaf.clone_key(), |_| Reply::body(200, Body::StallAfterHeaders(100)))
     .await;
@@ -216,7 +216,7 @@ async fn s19_transfer_fails_when_the_body_stalls() {
 }
 
 #[tokio::test]
-async fn s19_transfer_succeeds_while_data_keeps_arriving() {
+async fn transfer_succeeds_while_data_keeps_arriving() {
     let leaf = Leaf::self_signed(&["nas.invalid"]);
     let server = TestServer::with_cert(vec![leaf.cert.clone()], leaf.clone_key(), |_| {
         Reply::body(200, Body::Drip { len: 30, interval: Duration::from_millis(100) })
@@ -233,7 +233,7 @@ async fn s19_transfer_succeeds_while_data_keeps_arriving() {
 }
 
 #[tokio::test]
-async fn s19_control_request_fails_at_the_total_timeout() {
+async fn control_request_fails_at_the_total_timeout() {
     let leaf = Leaf::self_signed(&["nas.invalid"]);
     let server =
         TestServer::with_cert(vec![leaf.cert.clone()], leaf.clone_key(), |_| Reply::json("late").delayed(SHORT * 2)).await;

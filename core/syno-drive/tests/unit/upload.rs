@@ -26,7 +26,7 @@ fn drop_at(data_request: usize, after_bytes: usize) -> UploadDrop {
 }
 
 #[tokio::test]
-async fn s7_small_upload_uses_one_slice_request() {
+async fn small_upload_uses_one_slice_request() {
     let env = env().await;
     let root = env.nas.my_drive();
     let content = pattern(10 * KIB, 1);
@@ -55,7 +55,7 @@ async fn s7_small_upload_uses_one_slice_request() {
 }
 
 #[tokio::test]
-async fn s8_chunks_are_sent_in_order_with_a_query_before_each() {
+async fn chunks_are_sent_in_order_with_a_query_before_each() {
     let env = env().await;
     let root = env.nas.my_drive();
     let content = pattern(3 * MIB + MIB / 2, 2);
@@ -85,7 +85,7 @@ async fn s8_chunks_are_sent_in_order_with_a_query_before_each() {
 }
 
 #[tokio::test]
-async fn s15_interrupted_upload_resumes_after_the_lock_with_the_same_tmp_id() {
+async fn interrupted_upload_resumes_after_the_lock_with_the_same_tmp_id() {
     let env = env().await;
     let root = env.nas.my_drive();
     let content = pattern(3 * MIB + MIB / 2, 3);
@@ -165,7 +165,7 @@ async fn interrupted_then_retried(
 }
 
 #[tokio::test]
-async fn s16_waits_with_backoff_when_resending_is_slower_than_the_lock() {
+async fn waits_with_backoff_when_resending_is_slower_than_the_lock() {
     let env = env().await;
 
     let (journal, old_tmp, second) = interrupted_then_retried(&env, 9, chunked(MIB), true).await;
@@ -179,7 +179,7 @@ async fn s16_waits_with_backoff_when_resending_is_slower_than_the_lock() {
 }
 
 #[tokio::test]
-async fn s17_restarts_with_a_new_tmp_id_when_resending_is_faster() {
+async fn restarts_with_a_new_tmp_id_when_resending_is_faster() {
     let env = env().await;
 
     let (journal, old_tmp, second) = interrupted_then_retried(&env, 3, chunked(MIB), false).await;
@@ -194,7 +194,7 @@ async fn s17_restarts_with_a_new_tmp_id_when_resending_is_faster() {
 }
 
 #[tokio::test]
-async fn s17_without_restart_on_lock_it_waits() {
+async fn without_restart_on_lock_it_waits() {
     let env = env().await;
     let cfg = DriveConfig { restart_on_lock: false, ..chunked(MIB) };
 
@@ -206,7 +206,7 @@ async fn s17_without_restart_on_lock_it_waits() {
 }
 
 #[tokio::test]
-async fn s18_lost_final_response_is_confirmed_with_get() {
+async fn lost_final_response_is_confirmed_with_get() {
     let env = env().await;
     let root = env.nas.my_drive();
     let content = pattern(2 * MIB, 5);
@@ -252,17 +252,17 @@ async fn lost_final_response_then_remote_differs(change: impl FnOnce(&mut crate:
 }
 
 #[tokio::test]
-async fn s18_lost_final_response_with_another_modified_time_uploads_again() {
+async fn lost_final_response_with_another_modified_time_uploads_again() {
     lost_final_response_then_remote_differs(|node| node.modified_time = MTIME - 60).await;
 }
 
 #[tokio::test]
-async fn s18_lost_final_response_with_another_size_uploads_again() {
+async fn lost_final_response_with_another_size_uploads_again() {
     lost_final_response_then_remote_differs(|node| node.content.truncate(MIB)).await;
 }
 
 #[tokio::test]
-async fn s18_lost_final_response_with_the_item_gone_uploads_again() {
+async fn lost_final_response_with_the_item_gone_uploads_again() {
     let env = env().await;
     let root = env.nas.my_drive();
     let content = pattern(2 * MIB, 11);
@@ -340,7 +340,7 @@ async fn cancel_during_a_lock_wait_stops_and_keeps_the_tmp_id() {
 }
 
 #[tokio::test]
-async fn s19_resumes_a_journaled_tmp_id_after_restart() {
+async fn resumes_a_journaled_tmp_id_after_restart() {
     let env = env().await;
     let root = env.nas.my_drive();
     let content = pattern(3 * MIB, 7);
@@ -361,7 +361,7 @@ async fn s19_resumes_a_journaled_tmp_id_after_restart() {
 }
 
 #[tokio::test]
-async fn s24_journal_failure_stops_before_any_request() {
+async fn journal_failure_stops_before_any_request() {
     let env = env().await;
     let journal = MemJournal { fail_save: true, ..MemJournal::default() };
     let client = env.client().await;
@@ -416,7 +416,7 @@ async fn journal_remove_failure_is_reported_after_the_upload() {
 }
 
 #[tokio::test]
-async fn s24_broken_first_query_sends_no_data() {
+async fn broken_first_query_sends_no_data() {
     let env = env().await;
     env.nas.state().faults.drop_next = Some((FILES, "upload"));
     let client = env.client().await;
@@ -435,7 +435,7 @@ async fn s24_broken_first_query_sends_no_data() {
 }
 
 #[tokio::test]
-async fn s24_lock_that_never_clears_ends_with_upload_locked_at_lock_max_wait() {
+async fn lock_that_never_clears_ends_with_upload_locked_at_lock_max_wait() {
     let env = env().await;
     let root = env.nas.my_drive();
     let tmp_id = "fedcba9876543210fedcba9876543210";
@@ -454,7 +454,7 @@ async fn s24_lock_that_never_clears_ends_with_upload_locked_at_lock_max_wait() {
 }
 
 #[tokio::test]
-async fn s37_cancel_finishes_the_current_chunk_then_stops() {
+async fn cancel_finishes_the_current_chunk_then_stops() {
     let env = env().await;
     let root = env.nas.my_drive();
     let content = pattern(3 * MIB + MIB / 2, 8);
@@ -476,7 +476,7 @@ async fn s37_cancel_finishes_the_current_chunk_then_stops() {
 }
 
 #[tokio::test]
-async fn s38_changed_local_file_does_not_reuse_the_old_tmp_id() {
+async fn changed_local_file_does_not_reuse_the_old_tmp_id() {
     let env = env().await;
     let root = env.nas.my_drive();
     let old_tmp = "00112233445566778899aabbccddeeff";

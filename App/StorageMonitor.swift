@@ -1,8 +1,9 @@
 import Foundation
 import Shared
 
-/// When to read the storage quota (spec 2611.0007, H62–H66): one read at a time, outside the poll,
-/// and after a poll only when the previous read started at least `minimumInterval` ago.
+/// When to read the storage quota (spec 2611.0007, "Storage is read after polls once per window" to
+/// "Command-line actions do not read storage"): one read at a time, outside the poll, and after a
+/// poll only when the previous read started at least `minimumInterval` ago.
 @MainActor
 final class StorageMonitor {
     static let minimumInterval = 600.0

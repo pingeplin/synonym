@@ -1,4 +1,4 @@
-//! S34 (premise #14, observation only): how long an unfinished temporary upload file stays on the NAS.
+//! "Live temporary upload retention is observed" (premise #14, observation only): how long an unfinished temporary upload file stays on the NAS.
 //! Queries can extend the retention and recreate an empty file after a purge (large-upload.md §3.3),
 //! so the printed duration is a lower bound.
 
@@ -36,7 +36,7 @@ async fn query(raw: &Raw, target: &str, tmp_id: &str) -> Result<Value, RawError>
 
 #[tokio::test]
 #[ignore]
-async fn s34_unfinished_tmp_file_retention() {
+async fn unfinished_tmp_file_retention() {
     let env = LiveEnv::from_env();
     let out = crate::probe::probe_out();
     std::fs::create_dir_all(&out).unwrap();

@@ -98,7 +98,7 @@ pub fn find<'a>(items: &'a [Item], id: &FileId) -> Option<&'a Item> {
     items.iter().find(|i| &i.file_id == id)
 }
 
-/// Every column of the `item`, `journal` and `view` tables (S25 only).
+/// Every column of the `item`, `journal` and `view` tables ("Network error mid-poll leaves the store unchanged" only).
 pub fn dump(path: &Path) -> Vec<Vec<String>> {
     let conn = rusqlite::Connection::open(path).unwrap();
     let mut out = Vec::new();

@@ -1,4 +1,4 @@
-//! S23–S26: the relay group is used only with the user's consent (`RelayPolicy`).
+//! "Ask policy requires consent before relay", "Deny policy records the relay refusal", "Allow policy uses system roots for relay", "Relay policy change invalidates the cache": the relay group is used only with the user's consent (`RelayPolicy`).
 
 mod support;
 
@@ -49,7 +49,7 @@ fn relay_probes(prober: &FakeProber) -> usize {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s23_ask_returns_consent_required_without_touching_the_relay() {
+async fn ask_returns_consent_required_without_touching_the_relay() {
     for info in [info_with_relay(), info_needing_a_tunnel()] {
         let prober = relay_only_prober(md5_hex(&server_id(&info)), Duration::ZERO);
         let serv = serv(info);
@@ -66,7 +66,7 @@ async fn s23_ask_returns_consent_required_without_touching_the_relay() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s24_deny_records_the_refusal_without_touching_the_relay() {
+async fn deny_records_the_refusal_without_touching_the_relay() {
     for info in [info_with_relay(), info_needing_a_tunnel()] {
         let prober = relay_only_prober(md5_hex(&server_id(&info)), Duration::ZERO);
         let serv = serv(info);
@@ -84,7 +84,7 @@ async fn s24_deny_records_the_refusal_without_touching_the_relay() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s25_allow_reaches_the_relay_with_system_roots_and_never_pins() {
+async fn allow_reaches_the_relay_with_system_roots_and_never_pins() {
     let info = info_with_relay();
     let prober = relay_only_prober(md5_hex(&server_id(&info)), Duration::ZERO);
     let connector = connector_with_relay(quickconnect("mynas"), serv(info), prober.clone(), RelayPolicy::Allow);
@@ -99,7 +99,7 @@ async fn s25_allow_reaches_the_relay_with_system_roots_and_never_pins() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s25_allow_still_checks_the_relay_ezid() {
+async fn allow_still_checks_the_relay_ezid() {
     let prober = relay_only_prober(md5_hex("mynas"), Duration::ZERO);
     let connector = connector_with_relay(quickconnect("mynas"), serv(info_with_relay()), prober, RelayPolicy::Allow);
 
@@ -109,7 +109,7 @@ async fn s25_allow_still_checks_the_relay_ezid() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s26_denying_after_a_relay_endpoint_drops_the_cache() {
+async fn denying_after_a_relay_endpoint_drops_the_cache() {
     let info = info_with_relay();
     let prober = relay_only_prober(md5_hex(&server_id(&info)), Duration::ZERO);
     let serv = serv(info);
@@ -124,7 +124,7 @@ async fn s26_denying_after_a_relay_endpoint_drops_the_cache() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s26_allowing_after_consent_required_reaches_the_relay() {
+async fn allowing_after_consent_required_reaches_the_relay() {
     let info = info_with_relay();
     let prober = relay_only_prober(md5_hex(&server_id(&info)), Duration::ZERO);
     let connector = connector(quickconnect("mynas"), serv(info), prober);
@@ -136,7 +136,7 @@ async fn s26_allowing_after_consent_required_reaches_the_relay() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s26_result_of_a_resolution_running_during_a_policy_change_is_not_cached() {
+async fn result_of_a_resolution_running_during_a_policy_change_is_not_cached() {
     let info = info_with_relay();
     let id = server_id(&info);
     let prober = relay_only_prober(md5_hex(&id), Duration::from_secs(1));
@@ -159,7 +159,7 @@ async fn s26_result_of_a_resolution_running_during_a_policy_change_is_not_cached
 }
 
 #[tokio::test(start_paused = true)]
-async fn s6_relay_port_without_relay_dn_still_needs_request_tunnel() {
+async fn relay_port_without_relay_dn_still_needs_request_tunnel() {
     let mut info = info_needing_a_tunnel();
     info["service"]["relay_ip"] = json!("198.51.100.9");
     info["service"]["relay_port"] = json!(443);
@@ -174,7 +174,7 @@ async fn s6_relay_port_without_relay_dn_still_needs_request_tunnel() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s24_deny_with_an_invalid_control_host_still_records_the_refusal() {
+async fn deny_with_an_invalid_control_host_still_records_the_refusal() {
     let mut info = info_needing_a_tunnel();
     info["env"]["control_host"] = json!("not a host");
     let prober = FakeProber::new(|_| Probe::now(refused()));

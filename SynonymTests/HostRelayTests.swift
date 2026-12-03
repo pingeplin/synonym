@@ -1,8 +1,9 @@
 import Shared
 import XCTest
 
-/// W12 (HostController), W13–W17b of spec 2611.0008: the relay's lifecycle and allow-list in the
-/// HostApp, the IPv6 check, the extension's diagnosis and `--serve`.
+/// Spec 2611.0008: the HostController part of "Failed start leaves no listener", and the
+/// scenarios from "Relay follows the HostApp lifecycle" to "Serve mode failure is reported":
+/// the relay's lifecycle and allow-list in the HostApp, the IPv6 check, the extension's diagnosis and `--serve`.
 @MainActor
 final class HostRelayTests: XCTestCase {
     private var container: URL!
@@ -41,9 +42,9 @@ final class HostRelayTests: XCTestCase {
     private let x = RelayTarget(host: "nas.example", port: 5001)
     private let y = RelayTarget(host: "10.0.0.10", port: 5443)
 
-    // MARK: W13
+    // MARK: "Relay follows the HostApp lifecycle"
 
-    func testW13InteractiveStartStartsTheRelayBeforeAddAndPoll() async {
+    func testInteractiveStartStartsTheRelayBeforeAddAndPoll() async {
         let h = Harness()
         h.storeAccount(domain: false)
 
@@ -57,7 +58,7 @@ final class HostRelayTests: XCTestCase {
         XCTAssertTrue(h.relay.sources.first === h.controller)
     }
 
-    func testW13WillTerminateStopsTheRelay() async {
+    func testWillTerminateStopsTheRelay() async {
         let h = Harness()
         h.storeAccount()
         h.controller.start()
@@ -68,7 +69,7 @@ final class HostRelayTests: XCTestCase {
         XCTAssertEqual(h.relay.stops, 1)
     }
 
-    func testW13CommandLineActionsNeverStartTheRelay() async throws {
+    func testCommandLineActionsNeverStartTheRelay() async throws {
         for argument in ["--poll", "--status", "--domain-path", "--remove-domain", "--sign-out", "--dev-sign-in"] {
             let h = Harness(mode: .commandLine)
             h.storeAccount()
@@ -84,9 +85,9 @@ final class HostRelayTests: XCTestCase {
         }
     }
 
-    // MARK: W12 (HostController)
+    // MARK: "Failed start leaves no listener" (HostController)
 
-    func testW12RelayFailureIsLoggedAndStartUpContinues() async {
+    func testRelayFailureIsLoggedAndStartUpContinues() async {
         let h = Harness()
         h.storeAccount()
         h.relay.startError = RelayFailure.listenFailed
@@ -99,9 +100,9 @@ final class HostRelayTests: XCTestCase {
         XCTAssertNotNil(h.running, "start-up reaches running without the relay")
     }
 
-    // MARK: W14
+    // MARK: "Allow list comes from the current core"
 
-    func testW14AllowListComesFromTheCurrentCore() async {
+    func testAllowListComesFromTheCurrentCore() async {
         let h = Harness()
         let renewed = h.another()
         h.core.relayTargetList = [x]
@@ -123,7 +124,7 @@ final class HostRelayTests: XCTestCase {
         XCTAssertTrue(h.factory.configs.allSatisfy { $0.relayFile == nil })
     }
 
-    func testW14StoredAccountCoreHasNoRelayFile() async {
+    func testStoredAccountCoreHasNoRelayFile() async {
         let h = Harness()
         h.storeAccount()
         h.core.relayTargetList = [x]
@@ -137,12 +138,12 @@ final class HostRelayTests: XCTestCase {
         XCTAssertTrue(h.factory.configs.allSatisfy { $0.relayFile == nil })
     }
 
-    // MARK: W15
+    // MARK: "IPv6 literal address is rejected"
 
     private static let ipv6Message = "不支援 IPv6 位址，請改用主機名稱或 IPv4 位址"
     private static let formatMessage = "位址的格式是 host 或 host:port（port 1–65535）"
 
-    func testW15IPv6AddressesAreRefusedBeforeAnyCore() async {
+    func testIPv6AddressesAreRefusedBeforeAnyCore() async {
         for address in ["fe80::1", "[fe80::1]:5001", "::1", "[::1]"] {
             let h = Harness()
 
@@ -155,7 +156,7 @@ final class HostRelayTests: XCTestCase {
         XCTAssertNotEqual(Self.ipv6Message, Self.formatMessage)
     }
 
-    func testW15HostNamesAndIPv4StillPass() {
+    func testHostNamesAndIPv4StillPass() {
         for address in ["nas.local:8443", "192.168.1.2"] {
             let form = SignInForm(target: .address(address), account: "tester", password: "pw")
 
@@ -165,7 +166,7 @@ final class HostRelayTests: XCTestCase {
         }
     }
 
-    func testW15DevSignInRefusesAnIPv6BaseURL() async throws {
+    func testDevSignInRefusesAnIPv6BaseURL() async throws {
         let h = Harness(mode: .commandLine)
         try writeCredentials(baseURL: "https://[fe80::1]:8443")
 
@@ -177,9 +178,9 @@ final class HostRelayTests: XCTestCase {
         XCTAssertEqual(h.log.count("make"), 0)
     }
 
-    // MARK: W16
+    // MARK: "Unreachable diagnosis picks the right hint"
 
-    func testW16DiagnosisPlan() {
+    func testDiagnosisPlan() {
         let unreachable = CoreError.ServerUnreachable(detail: "no reachable candidate (1 attempts)")
         let direct = ConnectTarget.direct(host: "nas", port: 5001, trustedSha256: nil)
 
@@ -190,9 +191,9 @@ final class HostRelayTests: XCTestCase {
         XCTAssertEqual(UnreachableDiagnosis.plan(for: unreachable, target: nil, usesRelay: false), UnreachableDiagnosis.none)
     }
 
-    // MARK: W17
+    // MARK: "Serve mode runs the relay"
 
-    func testW17ServeRunsTheRelayUntilStopped() async throws {
+    func testServeRunsTheRelayUntilStopped() async throws {
         let h = Harness(mode: .commandLine)
         h.storeAccount()
         h.core.relayTargetList = [x]
@@ -227,11 +228,11 @@ final class HostRelayTests: XCTestCase {
         }
     }
 
-    func testW17ServeArgument() {
+    func testServeArgument() {
         XCTAssertEqual(HostCommand(arguments: ["--serve"]), .serve)
     }
 
-    func testW17ServeLogWritesToBothInOrder() throws {
+    func testServeLogWritesToBothInOrder() throws {
         let base = FakeHostLog()
         let file = container.appendingPathComponent("serve-log.txt")
         try Data("earlier\n".utf8).write(to: file)
@@ -245,7 +246,7 @@ final class HostRelayTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "earlier\na\nb\n")
     }
 
-    func testW17ServeLogCreatesTheFile() throws {
+    func testServeLogCreatesTheFile() throws {
         let file = container.appendingPathComponent("serve-log.txt")
         let log = ServeLog(base: FakeHostLog(), file: file)
 
@@ -255,9 +256,9 @@ final class HostRelayTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "a\nb\n")
     }
 
-    // MARK: W17b
+    // MARK: "Serve mode failure is reported"
 
-    func testW17bServeWithoutAnAccount() async {
+    func testServeWithoutAnAccount() async {
         let h = Harness(mode: .commandLine)
 
         let line = await runner(h).run(.serve)
@@ -267,7 +268,7 @@ final class HostRelayTests: XCTestCase {
         XCTAssertEqual(h.log.count("relay.start"), 0)
     }
 
-    func testW17bServeWhenTheRelayFails() async {
+    func testServeWhenTheRelayFails() async {
         let h = Harness(mode: .commandLine)
         h.storeAccount()
         h.relay.startError = RelayFailure.listenFailed

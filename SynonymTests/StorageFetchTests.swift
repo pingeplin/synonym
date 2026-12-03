@@ -13,9 +13,9 @@ final class StorageFetchTests: XCTestCase {
         return h
     }
 
-    // MARK: H62
+    // MARK: "Storage is read after polls once per window"
 
-    func testH62ReadsAfterTheFirstPollThenOncePerWindow() async {
+    func testReadsAfterTheFirstPollThenOncePerWindow() async {
         let h = await signedIn(quota: quota)
         let afterSignIn = h.controller.storage
 
@@ -29,7 +29,7 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts.count, 21)
     }
 
-    func testH62AFailedPollDoesNotRead() async {
+    func testAFailedPollDoesNotRead() async {
         let h = await signedIn(quota: quota)
         h.core.pollResults = Array(repeating: .success(summary()), count: 19) + [.failure(CoreError.ServerUnreachable(detail: "x"))]
 
@@ -42,7 +42,7 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.core.quotaStarts, [0, 630])
     }
 
-    func testH62ASlowReadDoesNotDelayThePolls() async {
+    func testASlowReadDoesNotDelayThePolls() async {
         let h = Harness()
         h.core.quota = quota
         h.core.quotaDuration = 45
@@ -59,7 +59,7 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.core.maxConcurrentQuotas, 1)
     }
 
-    func testH62TheWindowCountsFromTheStartOfTheRead() async {
+    func testTheWindowCountsFromTheStartOfTheRead() async {
         let h = Harness()
         h.core.quota = quota
         h.core.quotaDuration = 45
@@ -70,9 +70,9 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.core.quotaStarts, [0, 600])
     }
 
-    // MARK: H63
+    // MARK: "Opening the account tab reads storage"
 
-    func testH63TheAccountTabReadsAtOnceAndRestartsTheWindow() async {
+    func testTheAccountTabReadsAtOnceAndRestartsTheWindow() async {
         let h = await signedIn(quota: quota)
 
         await h.clock.advance(to: 100)
@@ -85,7 +85,7 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.core.quotaStarts, [0, 100, 720])
     }
 
-    func testH63TheAccountTabDoesNotStartASecondRead() async {
+    func testTheAccountTabDoesNotStartASecondRead() async {
         let h = Harness()
         h.core.quotaDuration = 20
         await h.signedIn()
@@ -98,7 +98,7 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.core.maxConcurrentQuotas, 1)
     }
 
-    func testH63TheAccountTabDoesNotReadWhenNotSignedIn() async {
+    func testTheAccountTabDoesNotReadWhenNotSignedIn() async {
         let signedOut = Harness()
         signedOut.controller.accountTabAppeared()
         await signedOut.clock.settle()
@@ -114,9 +114,9 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.core.quotaStarts, [0])
     }
 
-    // MARK: H64
+    // MARK: "Storage read results update or keep the row"
 
-    func testH64ASuccessfulNilHidesTheRow() async {
+    func testASuccessfulNilHidesTheRow() async {
         let h = await signedIn(quota: quota)
         let before = h.controller.storage
         h.core.quota = nil
@@ -128,7 +128,7 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertNil(h.controller.storage)
     }
 
-    func testH64AFailedReadKeepsTheValueAndChangesNothingElse() async {
+    func testAFailedReadKeepsTheValueAndChangesNothingElse() async {
         let h = Harness()
         h.core.quota = quota
         h.core.pollResults = [.success(summary(route: .lanIp))]
@@ -157,7 +157,7 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.core.quotaStarts, [0, 100, 720])
     }
 
-    func testH64AFailedFirstReadShowsNoRow() async {
+    func testAFailedFirstReadShowsNoRow() async {
         let h = Harness()
         h.core.quotaResults = [.failure(CoreError.Api(code: 9999, api: "SYNO.SynologyDrive.Info"))]
 
@@ -168,9 +168,9 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .running(lastSync: h.clock.date(0)))
     }
 
-    // MARK: H65
+    // MARK: "Sign-out and a new core reset storage"
 
-    func testH65SignOutClearsTheRowAndStopsReading() async {
+    func testSignOutClearsTheRowAndStopsReading() async {
         let h = await signedIn(quota: quota)
         let before = h.controller.storage
 
@@ -185,7 +185,7 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.core.quotaStarts, [0])
     }
 
-    func testH65AReadThatEndsAfterSignOutIsDropped() async {
+    func testAReadThatEndsAfterSignOutIsDropped() async {
         let h = Harness()
         h.core.quota = quota
         h.core.quotaDuration = 50
@@ -200,7 +200,7 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .signedOut)
     }
 
-    func testH65AReadThatHasNotStartedAtSignOutNeverCallsTheCore() async {
+    func testAReadThatHasNotStartedAtSignOutNeverCallsTheCore() async {
         let h = await signedIn(quota: quota)
         await h.clock.advance(to: 100)
 
@@ -212,7 +212,7 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.core.quotaStarts, [0])
     }
 
-    func testH65SigningInAgainAfterSignOutReadsAtOnce() async {
+    func testSigningInAgainAfterSignOutReadsAtOnce() async {
         let h = await signedIn(quota: quota)
         await h.clock.advance(to: 40)
         await h.controller.signOut()
@@ -225,7 +225,7 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(h.controller.storage, shown)
     }
 
-    func testH65ANewCoreEmptiesTheRowAndIsTheOnlyOneRead() async {
+    func testANewCoreEmptiesTheRowAndIsTheOnlyOneRead() async {
         let h = Harness()
         let replacement = h.another()
         h.factory.cores = [h.core, replacement]
@@ -250,9 +250,9 @@ final class StorageFetchTests: XCTestCase {
         XCTAssertEqual(replacement.quotaStarts, [30])
     }
 
-    // MARK: H66
+    // MARK: "Command-line actions do not read storage"
 
-    func testH66CommandLineModeNeverReads() async {
+    func testCommandLineModeNeverReads() async {
         let h = Harness(mode: .commandLine)
         h.core.quota = quota
 

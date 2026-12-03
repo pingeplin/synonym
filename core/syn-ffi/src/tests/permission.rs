@@ -1,4 +1,4 @@
-//! S63–S76: a `Files` 1002 on a write becomes `PermissionDenied` only when the NAS says that the
+//! Write permission scenarios: a `Files` 1002 on a write becomes `PermissionDenied` only when the NAS says that the
 //! account lacks the capability, and it is asked before the re-login where the rule covers the
 //! write (spec 2611.0006 "沒有寫入權限的判斷", "先問，再重新登入").
 
@@ -141,7 +141,7 @@ fn asked_twice(write: Method) -> Vec<Step> {
 }
 
 #[tokio::test]
-async fn s63_a_refused_create_or_upload_into_a_read_only_folder_is_permission_denied() {
+async fn a_refused_create_or_upload_into_a_read_only_folder_is_permission_denied() {
     for new in [New::Folder, New::File] {
         let (env, t) = env_with_team(no_write()).await;
         env.drive.fail_next(new.method(), new.refusal());
@@ -155,7 +155,7 @@ async fn s63_a_refused_create_or_upload_into_a_read_only_folder_is_permission_de
 }
 
 #[tokio::test]
-async fn s64_a_refused_rename_of_an_item_that_cannot_be_renamed_is_permission_denied() {
+async fn a_refused_rename_of_an_item_that_cannot_be_renamed_is_permission_denied() {
     let (env, _t, a) = env_with_team_file(all_but(|_| ()), no_rename()).await;
     env.drive.fail_next(Method::Rename, files_1002("update"));
 
@@ -167,7 +167,7 @@ async fn s64_a_refused_rename_of_an_item_that_cannot_be_renamed_is_permission_de
 }
 
 #[tokio::test]
-async fn s65_a_refused_move_into_a_read_only_folder_is_permission_denied() {
+async fn a_refused_move_into_a_read_only_folder_is_permission_denied() {
     let (env, t) = env_with_team(no_write()).await;
     let root = env.my_drive();
     let a = env.drive.add_file(&root, "a.txt", b"a");
@@ -182,7 +182,7 @@ async fn s65_a_refused_move_into_a_read_only_folder_is_permission_denied() {
 }
 
 #[tokio::test]
-async fn s66_a_refused_create_or_upload_into_a_writable_folder_stays_an_api_error() {
+async fn a_refused_create_or_upload_into_a_writable_folder_stays_an_api_error() {
     for new in [New::Folder, New::File] {
         let (env, t) = env_with_team(no_rename()).await;
         env.drive.keep_failing(new.method(), new.refusal());
@@ -195,7 +195,7 @@ async fn s66_a_refused_create_or_upload_into_a_writable_folder_stays_an_api_erro
 }
 
 #[tokio::test]
-async fn s66_a_refused_rename_of_an_item_that_can_be_renamed_stays_an_api_error() {
+async fn a_refused_rename_of_an_item_that_can_be_renamed_stays_an_api_error() {
     let (env, _t, a) = env_with_team_file(no_write(), no_write()).await;
     env.drive.keep_failing(Method::Rename, files_1002("update"));
 
@@ -206,7 +206,7 @@ async fn s66_a_refused_rename_of_an_item_that_can_be_renamed_stays_an_api_error(
 }
 
 #[tokio::test]
-async fn s66_a_refused_move_into_a_writable_folder_stays_an_api_error() {
+async fn a_refused_move_into_a_writable_folder_stays_an_api_error() {
     let (env, t) = env_with_team(all_but(|_| ())).await;
     let root = env.my_drive();
     let a = env.drive.add_file(&root, "a.txt", b"a");
@@ -222,7 +222,7 @@ async fn s66_a_refused_move_into_a_writable_folder_stays_an_api_error() {
 }
 
 #[tokio::test]
-async fn s67_other_codes_and_other_apis_are_not_asked_about() {
+async fn other_codes_and_other_apis_are_not_asked_about() {
     let none = Capabilities::default();
     let (env, t, a) = env_with_team_file(none, none).await;
     let other_code = DriveError::Api { code: 1000, api: FILES.into(), method: "create".into() };
@@ -244,7 +244,7 @@ async fn s67_other_codes_and_other_apis_are_not_asked_about() {
 }
 
 #[tokio::test]
-async fn s67_other_task_errors_of_a_move_are_not_asked_about() {
+async fn other_task_errors_of_a_move_are_not_asked_about() {
     let (env, t) = env_with_team(Capabilities::default()).await;
     let root = env.my_drive();
     let a = env.drive.add_file(&root, "a.txt", b"a");
@@ -261,7 +261,7 @@ async fn s67_other_task_errors_of_a_move_are_not_asked_about() {
 }
 
 #[tokio::test]
-async fn s68_a_folder_that_lost_write_permission_after_the_sync_is_permission_denied() {
+async fn a_folder_that_lost_write_permission_after_the_sync_is_permission_denied() {
     let (env, t) = env_with_team(all_but(|_| ())).await;
     let stored = env.store().item(&t).unwrap().unwrap().0;
     env.fake().set_capabilities(&t, no_write());
@@ -277,7 +277,7 @@ async fn s68_a_folder_that_lost_write_permission_after_the_sync_is_permission_de
 }
 
 #[tokio::test]
-async fn s68_a_folder_that_gained_write_permission_after_the_sync_stays_an_api_error() {
+async fn a_folder_that_gained_write_permission_after_the_sync_stays_an_api_error() {
     let (env, t) = env_with_team(no_write()).await;
     let stored = env.store().item(&t).unwrap().unwrap().0;
     env.fake().set_capabilities(&t, all_but(|_| ()));
@@ -292,7 +292,7 @@ async fn s68_a_folder_that_gained_write_permission_after_the_sync_stays_an_api_e
 }
 
 #[tokio::test]
-async fn s68_a_read_only_folder_outside_the_store_is_permission_denied() {
+async fn a_read_only_folder_outside_the_store_is_permission_denied() {
     let env = Env::new();
     let parent = env.fake().create_folder(&env.my_drive(), "parent");
     let folder = env.fake().create_folder(&parent, "F");
@@ -308,7 +308,7 @@ async fn s68_a_read_only_folder_outside_the_store_is_permission_denied() {
 }
 
 #[tokio::test]
-async fn s69_a_question_that_fails_twice_keeps_the_original_error() {
+async fn a_question_that_fails_twice_keeps_the_original_error() {
     let (env, t) = env_with_team(no_write()).await;
     env.drive.keep_failing(Method::CreateFolder, files_1002("create"));
     env.drive.keep_failing(Method::Get, DriveError::Network("down".into()));
@@ -320,7 +320,7 @@ async fn s69_a_question_that_fails_twice_keeps_the_original_error() {
 }
 
 #[tokio::test]
-async fn s69_a_folder_the_nas_does_not_know_keeps_the_original_error() {
+async fn a_folder_the_nas_does_not_know_keeps_the_original_error() {
     let (env, _t) = env_with_team(no_write()).await;
     env.drive.keep_failing(Method::CreateFolder, files_1002("create"));
 
@@ -331,7 +331,7 @@ async fn s69_a_folder_the_nas_does_not_know_keeps_the_original_error() {
 }
 
 #[tokio::test]
-async fn s69_a_cancel_during_the_question_returns_cancelled_before_any_relogin() {
+async fn a_cancel_during_the_question_returns_cancelled_before_any_relogin() {
     let (env, t) = env_with_team(no_write()).await;
     env.drive.fail_next(Method::CreateFolder, files_1002("create"));
     let _never_released = env.drive.hold_next(Method::Get);
@@ -355,7 +355,7 @@ async fn s69_a_cancel_during_the_question_returns_cancelled_before_any_relogin()
 }
 
 #[tokio::test]
-async fn s70_a_refused_delete_is_not_asked_about() {
+async fn a_refused_delete_is_not_asked_about() {
     let none = Capabilities::default();
     let (env, _t, a) = env_with_team_file(none, none).await;
     env.drive.next_outcome(Method::Delete, Outcome::Failed(1002));
@@ -368,7 +368,7 @@ async fn s70_a_refused_delete_is_not_asked_about() {
 }
 
 #[tokio::test]
-async fn s70_a_move_call_that_fails_itself_keeps_the_old_order_and_is_not_asked_about() {
+async fn a_move_call_that_fails_itself_keeps_the_old_order_and_is_not_asked_about() {
     let (env, t) = env_with_team(Capabilities::default()).await;
     let root = env.my_drive();
     let m = env.drive.add_file(&root, "m.txt", b"m");
@@ -382,7 +382,7 @@ async fn s70_a_move_call_that_fails_itself_keeps_the_old_order_and_is_not_asked_
 }
 
 #[tokio::test]
-async fn s70_a_refused_new_version_keeps_the_old_order_and_is_not_asked_about() {
+async fn a_refused_new_version_keeps_the_old_order_and_is_not_asked_about() {
     let none = Capabilities::default();
     let (env, _t, a) = env_with_team_file(none, none).await;
     let content = env.local_file("c", b"v2");
@@ -400,7 +400,7 @@ async fn s70_a_refused_new_version_keeps_the_old_order_and_is_not_asked_about() 
 }
 
 #[tokio::test]
-async fn s70_a_refused_move_out_of_a_read_only_folder_asks_only_about_the_destination() {
+async fn a_refused_move_out_of_a_read_only_folder_asks_only_about_the_destination() {
     let none = Capabilities::default();
     let (env, t, a) = env_with_team_file(none, none).await;
     let root = env.my_drive();
@@ -414,7 +414,7 @@ async fn s70_a_refused_move_out_of_a_read_only_folder_asks_only_about_the_destin
 }
 
 #[tokio::test]
-async fn s71_an_expired_session_on_a_create_or_upload_is_renewed_after_the_question() {
+async fn an_expired_session_on_a_create_or_upload_is_renewed_after_the_question() {
     for new in [New::Folder, New::File] {
         let (env, t) = env_with_team(all_but(|_| ())).await;
         env.drive.fail_next(new.method(), new.refusal());
@@ -429,7 +429,7 @@ async fn s71_an_expired_session_on_a_create_or_upload_is_renewed_after_the_quest
 }
 
 #[tokio::test]
-async fn s71_an_expired_session_on_a_rename_is_renewed_after_the_question() {
+async fn an_expired_session_on_a_rename_is_renewed_after_the_question() {
     let (env, _t, a) = env_with_team_file(all_but(|_| ()), all_but(|_| ())).await;
     env.drive.fail_next(Method::Rename, files_1002("update"));
     env.drive.fail_next(Method::Get, files_1002("get"));
@@ -442,7 +442,7 @@ async fn s71_an_expired_session_on_a_rename_is_renewed_after_the_question() {
 }
 
 #[tokio::test]
-async fn s72_an_expired_session_on_a_read_only_folder_is_asked_again_after_the_resend() {
+async fn an_expired_session_on_a_read_only_folder_is_asked_again_after_the_resend() {
     let (env, t) = env_with_team(no_write()).await;
     env.drive.keep_failing(Method::CreateFolder, files_1002("create"));
     env.drive.fail_next(Method::Get, files_1002("get"));
@@ -454,7 +454,7 @@ async fn s72_an_expired_session_on_a_read_only_folder_is_asked_again_after_the_r
 }
 
 #[tokio::test]
-async fn s73_another_error_of_the_resend_is_returned_without_a_second_question() {
+async fn another_error_of_the_resend_is_returned_without_a_second_question() {
     let (env, t) = env_with_team(all_but(|_| ())).await;
     env.drive.fail_next(Method::CreateFolder, files_1002("create"));
     env.drive
@@ -467,7 +467,7 @@ async fn s73_another_error_of_the_resend_is_returned_without_a_second_question()
 }
 
 #[tokio::test]
-async fn s74_the_answer_of_a_run_on_a_replaced_session_is_not_reused() {
+async fn the_answer_of_a_run_on_a_replaced_session_is_not_reused() {
     for new in [New::Folder, New::File] {
         let (env, t) = env_with_team(all_but(|_| ())).await;
         env.drive.fail_next(new.method(), new.refusal());
@@ -487,7 +487,7 @@ async fn s74_the_answer_of_a_run_on_a_replaced_session_is_not_reused() {
 }
 
 #[tokio::test]
-async fn s75_a_write_that_succeeds_is_not_asked_about() {
+async fn a_write_that_succeeds_is_not_asked_about() {
     let (env, t, a) = env_with_team_file(all_but(|_| ()), all_but(|_| ())).await;
 
     create(&env, t.as_str(), New::Folder).await.unwrap();
@@ -502,7 +502,7 @@ async fn s75_a_write_that_succeeds_is_not_asked_about() {
 }
 
 #[tokio::test]
-async fn s76_a_read_keeps_the_old_order() {
+async fn a_read_keeps_the_old_order() {
     let env = Env::new();
     let file = env.drive.add_file(&env.my_drive(), "a.txt", b"a");
     env.drive.fail_next(Method::Get, files_1002("get"));

@@ -16,7 +16,7 @@ fn is_lower_hex_64(s: &str) -> bool {
 }
 
 #[tokio::test]
-async fn s23_cancelled_download_returns_quickly_and_leaves_no_file() {
+async fn cancelled_download_returns_quickly_and_leaves_no_file() {
     let env = Env::new();
     let file = env.drive.add_file(&env.my_drive(), "big.bin", &[7; 4096]);
     env.drive.partial_download(100);
@@ -43,7 +43,7 @@ async fn s23_cancelled_download_returns_quickly_and_leaves_no_file() {
 }
 
 #[tokio::test]
-async fn s24_cancelled_upload_stores_nothing() {
+async fn cancelled_upload_stores_nothing() {
     let env = Env::new();
     let root = env.my_drive();
     env.sync().await;
@@ -73,7 +73,7 @@ async fn s24_cancelled_upload_stores_nothing() {
 }
 
 #[tokio::test]
-async fn s25_one_expired_session_is_replaced_once() {
+async fn one_expired_session_is_replaced_once() {
     let env = Env::new();
     let root = env.my_drive();
     env.sync().await;
@@ -87,7 +87,7 @@ async fn s25_one_expired_session_is_replaced_once() {
 }
 
 #[tokio::test]
-async fn s26_two_expired_sessions_give_not_authenticated() {
+async fn two_expired_sessions_give_not_authenticated() {
     let env = Env::new();
     let root = env.my_drive();
     env.sync().await;
@@ -101,7 +101,7 @@ async fn s26_two_expired_sessions_give_not_authenticated() {
 }
 
 #[tokio::test]
-async fn s27_without_secrets_only_the_store_answers() {
+async fn without_secrets_only_the_store_answers() {
     let env = Env::with(Options { secrets: None, ..Options::default() });
     let root = env.my_drive();
     let file = env.drive.add_file(&root, "a.txt", b"a");
@@ -256,7 +256,7 @@ fn all_connect_errors() -> Vec<ConnectError> {
 }
 
 #[test]
-fn s28_every_lower_layer_error_maps_as_the_table_says() {
+fn every_lower_layer_error_maps_as_the_table_says() {
     for e in all_drive_errors() {
         assert_eq!(kind(from_drive(&e, None)), expected_for_drive(&e), "DriveError::{e:?}");
     }
@@ -287,7 +287,7 @@ fn nas_refusals() -> [(DriveError, CoreError); 4] {
 }
 
 #[tokio::test]
-async fn s61_a_refused_upload_reaches_the_caller_under_its_own_name() {
+async fn a_refused_upload_reaches_the_caller_under_its_own_name() {
     for (refusal, expected) in nas_refusals() {
         let env = Env::new();
         let root = env.my_drive();
@@ -306,7 +306,7 @@ async fn s61_a_refused_upload_reaches_the_caller_under_its_own_name() {
 }
 
 #[tokio::test]
-async fn s61_a_refused_name_leaves_the_stored_name() {
+async fn a_refused_name_leaves_the_stored_name() {
     let env = Env::new();
     let root = env.my_drive();
     let file = env.drive.add_file(&root, "a.txt", b"a");
@@ -322,7 +322,7 @@ async fn s61_a_refused_name_leaves_the_stored_name() {
 }
 
 #[test]
-fn s62_a_recorded_connection_error_does_not_replace_a_nas_refusal() {
+fn a_recorded_connection_error_does_not_replace_a_nas_refusal() {
     let cause = ConnectError::RelayConsentRequired { attempts: Vec::new() };
 
     for (refusal, expected) in nas_refusals() {
@@ -332,7 +332,7 @@ fn s62_a_recorded_connection_error_does_not_replace_a_nas_refusal() {
 }
 
 #[tokio::test]
-async fn s29_credentials_never_appear_in_debug_or_error_output() {
+async fn credentials_never_appear_in_debug_or_error_output() {
     let secrets =
         Secrets { password: "pw-SENTINEL".into(), device_name: Some("mac".into()), did: Some("did-SENTINEL".into()) };
     let env = Env::with(Options { secrets: Some(secrets.clone()), ..Options::default() });
@@ -360,7 +360,7 @@ async fn s29_credentials_never_appear_in_debug_or_error_output() {
 }
 
 #[tokio::test]
-async fn s30_failed_transfers_are_not_retried_and_leave_nothing_behind() {
+async fn failed_transfers_are_not_retried_and_leave_nothing_behind() {
     let env = Env::new();
     let root = env.my_drive();
     let file = env.drive.add_file(&root, "a.bin", &[1; 1000]);
@@ -388,7 +388,7 @@ async fn s30_failed_transfers_are_not_retried_and_leave_nothing_behind() {
 }
 
 #[tokio::test]
-async fn s31_connection_errors_survive_the_transport_boundary() {
+async fn connection_errors_survive_the_transport_boundary() {
     let env = Env::new();
     let root = env.my_drive();
     env.sync().await;
@@ -423,7 +423,7 @@ async fn s31_connection_errors_survive_the_transport_boundary() {
 }
 
 #[tokio::test]
-async fn s39_folders_have_no_contents_to_fetch() {
+async fn folders_have_no_contents_to_fetch() {
     let env = Env::new();
     let root = env.my_drive();
     let stored_folder = env.fake().create_folder(&root, "stored");
@@ -450,7 +450,7 @@ async fn s39_folders_have_no_contents_to_fetch() {
 }
 
 #[tokio::test]
-async fn s40_poll_summary_reports_every_route_under_its_own_name() {
+async fn poll_summary_reports_every_route_under_its_own_name() {
     let routes = [
         (Route::LanSmartDns, ConnectionRoute::LanSmartDns),
         (Route::LanIp, ConnectionRoute::LanIp),
@@ -472,7 +472,7 @@ async fn s40_poll_summary_reports_every_route_under_its_own_name() {
 }
 
 #[tokio::test]
-async fn s40_each_poll_reports_only_its_own_route() {
+async fn each_poll_reports_only_its_own_route() {
     let env = Env::new();
     env.sync().await;
 
@@ -486,7 +486,7 @@ async fn s40_each_poll_reports_only_its_own_route() {
 }
 
 #[tokio::test]
-async fn s40_poll_without_a_successful_endpoint_reports_no_route() {
+async fn poll_without_a_successful_endpoint_reports_no_route() {
     let env = Env::new();
     env.sync().await;
     env.connection.use_route(Route::Relay);

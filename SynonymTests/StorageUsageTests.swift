@@ -4,7 +4,7 @@ final class StorageUsageTests: XCTestCase {
     private static let quotaNote = "這是 NAS 的管理員給這個帳號的配額。"
     private static let unlimitedNote = "NAS 的管理員沒有限制這個帳號的空間。"
 
-    func testH60SizeTextUsesBinaryStepsAndAtMostOneDecimal() {
+    func testSizeTextUsesBinaryStepsAndAtMostOneDecimal() {
         let expected: [(UInt64, String)] = [
             (0, "0 MB"),
             (512, "512 MB"),
@@ -25,7 +25,7 @@ final class StorageUsageTests: XCTestCase {
         }
     }
 
-    func testH61QuotaShowsABarAndBothSizes() {
+    func testQuotaShowsABarAndBothSizes() {
         let quarter = StorageUsage(quotaMb: 4096, usedMb: 1024)
         let board = StorageUsage(quotaMb: 4_194_304, usedMb: 1_258_291)
 
@@ -35,7 +35,7 @@ final class StorageUsageTests: XCTestCase {
         XCTAssertEqual(board.text, "已使用 1.2 TB，共 4 TB")
     }
 
-    func testH61FractionStaysBetween0And1() {
+    func testFractionStaysBetween0And1() {
         let over = StorageUsage(quotaMb: 1024, usedMb: 2048)
         let unused = StorageUsage(quotaMb: 1024, usedMb: 0)
 
@@ -46,7 +46,7 @@ final class StorageUsageTests: XCTestCase {
         XCTAssertEqual(unused.note, Self.quotaNote)
     }
 
-    func testH61NoQuotaShowsTheUsageWithoutABar() {
+    func testNoQuotaShowsTheUsageWithoutABar() {
         let usage = StorageUsage(quotaMb: 0, usedMb: 1_258_291)
 
         XCTAssertNil(usage.fraction)
@@ -54,7 +54,7 @@ final class StorageUsageTests: XCTestCase {
         XCTAssertEqual(usage.note, Self.unlimitedNote)
     }
 
-    func testH61NoQuotaAndNoUsageIsNotShownAsAMeasuredUsage() {
+    func testNoQuotaAndNoUsageIsNotShownAsAMeasuredUsage() {
         let usage = StorageUsage(quotaMb: 0, usedMb: 0)
 
         XCTAssertNil(usage.fraction)

@@ -1,4 +1,5 @@
-/// The system notification for a host state that needs the user (spec 2611.0007, H54–H58).
+/// The system notification for a host state that needs the user (spec 2611.0007,
+/// "Each notification kind has fixed text" to "Clicking a notification selects the settings tab").
 enum AttentionNotice: String, CaseIterable {
     case relayConsent, certificate, signIn, enable, registerFailed
 
@@ -34,7 +35,7 @@ enum AttentionNotice: String, CaseIterable {
         }
     }
 
-    /// Never names the NAS (H39).
+    /// Never names the NAS ("Menu shows the current connection route").
     var body: String {
         switch self {
         case .relayConsent: "無法直接連到 NAS。請打開設定，然後選擇是否使用 Synology 中繼。"

@@ -1,4 +1,4 @@
-//! S41–S58: next-level folder prefetch. Unless a test says otherwise the store is synced, the
+//! Next-level folder prefetch scenarios. Unless a test says otherwise the store is synced, the
 //! `Core` has signed in once, and My Drive holds folders `A` and `B` (2 files each) and 1 file.
 //!
 //! The tests run on tokio's current-thread runtime: a background `list` runs only while the test
@@ -79,7 +79,7 @@ fn started(env: &Env, folder: &FileId) -> usize {
     env.drive.list_counts().started(folder)
 }
 
-/// The Given of S41: My Drive is listed and the lists of `A` and `B` are in memory.
+/// The Given of "Listing prefetches the next level": My Drive is listed and the lists of `A` and `B` are in memory.
 async fn prefetched_tree(prefetch: PrefetchConfig) -> (Env, Tree) {
     let env = env_with(prefetch);
     let tree = standard_tree(&env);
@@ -90,7 +90,7 @@ async fn prefetched_tree(prefetch: PrefetchConfig) -> (Env, Tree) {
     (env, tree)
 }
 
-/// The Given of S42: the domain root is listed and the lists of My Drive and the empty `T` are in memory.
+/// The Given of "Domain root listing also prefetches": the domain root is listed and the lists of My Drive and the empty `T` are in memory.
 async fn prefetched_views() -> (Env, FileId) {
     let env = env_with(PrefetchConfig::default());
     let team = env.fake().add_team_folder("T");
@@ -112,7 +112,7 @@ fn fake_names(env: &Env, folder: &FileId) -> BTreeSet<String> {
 }
 
 #[tokio::test]
-async fn s41_listing_a_folder_lists_its_subfolders_ahead_in_memory_only() {
+async fn listing_a_folder_lists_its_subfolders_ahead_in_memory_only() {
     let env = env_with(PrefetchConfig::default());
     let tree = standard_tree(&env);
     sync_and_sign_in(&env).await;
@@ -146,7 +146,7 @@ async fn s41_listing_a_folder_lists_its_subfolders_ahead_in_memory_only() {
 }
 
 #[tokio::test]
-async fn s42_listing_the_domain_root_lists_the_views_ahead() {
+async fn listing_the_domain_root_lists_the_views_ahead() {
     let (env, team) = prefetched_views().await;
     let root = env.my_drive();
 
@@ -161,7 +161,7 @@ async fn s42_listing_the_domain_root_lists_the_views_ahead() {
 }
 
 #[tokio::test]
-async fn s43_without_a_session_nothing_is_listed_ahead_and_nobody_logs_in() {
+async fn without_a_session_nothing_is_listed_ahead_and_nobody_logs_in() {
     let env = env_with(PrefetchConfig::default());
     env.sync().await;
     let domain_root = FileId::new(ROOT_CONTAINER);
@@ -180,7 +180,7 @@ async fn s43_without_a_session_nothing_is_listed_ahead_and_nobody_logs_in() {
 }
 
 #[tokio::test]
-async fn s44_a_prefetched_list_does_not_start_the_level_below_it() {
+async fn a_prefetched_list_does_not_start_the_level_below_it() {
     let env = env_with(PrefetchConfig::default());
     let tree = standard_tree(&env);
     let a1 = folder_with_files(&env, &tree.a, "A1", 1);
@@ -200,7 +200,7 @@ async fn s44_a_prefetched_list_does_not_start_the_level_below_it() {
 }
 
 #[tokio::test]
-async fn s45_the_first_limit_folders_by_lowercase_name_are_listed_ahead() {
+async fn the_first_limit_folders_by_lowercase_name_are_listed_ahead() {
     let env = env_with(PrefetchConfig { limit: 2, ..PrefetchConfig::default() });
     let root = env.my_drive();
     let upper_c = folder_with_files(&env, &root, "C", 1);
@@ -224,7 +224,7 @@ async fn s45_the_first_limit_folders_by_lowercase_name_are_listed_ahead() {
 }
 
 #[tokio::test]
-async fn s45_folders_with_the_same_lowercase_name_are_ordered_by_file_id() {
+async fn folders_with_the_same_lowercase_name_are_ordered_by_file_id() {
     let env = env_with(PrefetchConfig { limit: 1, ..PrefetchConfig::default() });
     let root = env.my_drive();
     let lower = folder_with_files(&env, &root, "x", 1);
@@ -240,7 +240,7 @@ async fn s45_folders_with_the_same_lowercase_name_are_ordered_by_file_id() {
 }
 
 #[tokio::test]
-async fn s45_limit_zero_turns_prefetch_off() {
+async fn limit_zero_turns_prefetch_off() {
     let env = env_with(PrefetchConfig { limit: 0, ..PrefetchConfig::default() });
     standard_tree(&env);
     sync_and_sign_in(&env).await;
@@ -252,7 +252,7 @@ async fn s45_limit_zero_turns_prefetch_off() {
 }
 
 #[tokio::test]
-async fn s45_the_default_limit_is_32_folders() {
+async fn the_default_limit_is_32_folders() {
     let env = env_with(PrefetchConfig::default());
     let root = env.my_drive();
     let folders: Vec<FileId> = (0..33).map(|n| folder_with_files(&env, &root, &format!("d{n:02}"), 1)).collect();
@@ -269,7 +269,7 @@ async fn s45_the_default_limit_is_32_folders() {
 }
 
 #[tokio::test]
-async fn s46_a_result_is_not_used_after_the_folder_change_id_changed() {
+async fn a_result_is_not_used_after_the_folder_change_id_changed() {
     let (env, tree) = prefetched_tree(PrefetchConfig::default()).await;
     env.drive.add_file(&tree.a, "n.txt", b"new");
     env.core.poll_once().await.unwrap();
@@ -283,7 +283,7 @@ async fn s46_a_result_is_not_used_after_the_folder_change_id_changed() {
 }
 
 #[tokio::test]
-async fn s46_a_view_root_result_is_not_used_after_its_change_id_changed() {
+async fn a_view_root_result_is_not_used_after_its_change_id_changed() {
     let (env, team) = prefetched_views().await;
     assert_eq!(started(&env, &team), 1);
     env.drive.add_file(&team, "n.txt", b"new");
@@ -297,7 +297,7 @@ async fn s46_a_view_root_result_is_not_used_after_its_change_id_changed() {
 }
 
 #[tokio::test]
-async fn s46_a_folder_is_listed_ahead_again_after_its_change_id_changed() {
+async fn a_folder_is_listed_ahead_again_after_its_change_id_changed() {
     let (env, tree) = prefetched_tree(PrefetchConfig::default()).await;
     env.drive.add_file(&tree.a, "n.txt", b"new");
     env.core.poll_once().await.unwrap();
@@ -314,7 +314,7 @@ async fn s46_a_folder_is_listed_ahead_again_after_its_change_id_changed() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s47_a_result_exactly_as_old_as_the_ttl_is_used() {
+async fn a_result_exactly_as_old_as_the_ttl_is_used() {
     let (env, tree) = prefetched_tree(PrefetchConfig::default()).await;
 
     tokio::time::advance(Duration::from_secs(300)).await;
@@ -323,7 +323,7 @@ async fn s47_a_result_exactly_as_old_as_the_ttl_is_used() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s47_the_ttl_counts_from_the_end_of_the_list() {
+async fn the_ttl_counts_from_the_end_of_the_list() {
     let env = env_with(PrefetchConfig::default());
     let tree = standard_tree(&env);
     sync_and_sign_in(&env).await;
@@ -341,7 +341,7 @@ async fn s47_the_ttl_counts_from_the_end_of_the_list() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s47_a_result_older_than_the_ttl_is_not_used() {
+async fn a_result_older_than_the_ttl_is_not_used() {
     let (env, tree) = prefetched_tree(PrefetchConfig::default()).await;
 
     tokio::time::advance(Duration::from_secs(301)).await;
@@ -350,7 +350,7 @@ async fn s47_a_result_older_than_the_ttl_is_not_used() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s47_a_result_younger_than_the_ttl_is_used() {
+async fn a_result_younger_than_the_ttl_is_used() {
     let (env, tree) = prefetched_tree(PrefetchConfig::default()).await;
 
     tokio::time::advance(Duration::from_secs(299)).await;
@@ -359,7 +359,7 @@ async fn s47_a_result_younger_than_the_ttl_is_used() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s47_an_expired_result_is_listed_ahead_again() {
+async fn an_expired_result_is_listed_ahead_again() {
     let (env, tree) = prefetched_tree(PrefetchConfig::default()).await;
     let before = lists(&env);
 
@@ -372,7 +372,7 @@ async fn s47_an_expired_result_is_listed_ahead_again() {
 }
 
 #[tokio::test]
-async fn s48_a_stale_result_is_corrected_by_the_next_poll() {
+async fn a_stale_result_is_corrected_by_the_next_poll() {
     let (env, tree) = prefetched_tree(PrefetchConfig::default()).await;
     let original = fake_names(&env, &tree.a);
     let anchor = env.core.current_anchor().unwrap();
@@ -415,17 +415,17 @@ async fn a_failed_prefetch_leaves_the_foreground_and_the_session_alone(error: Dr
 }
 
 #[tokio::test]
-async fn s49_an_expired_session_in_a_prefetch_does_not_reach_the_foreground() {
+async fn an_expired_session_in_a_prefetch_does_not_reach_the_foreground() {
     a_failed_prefetch_leaves_the_foreground_and_the_session_alone(DriveError::SessionExpired).await;
 }
 
 #[tokio::test]
-async fn s49_a_network_error_in_a_prefetch_does_not_reach_the_foreground() {
+async fn a_network_error_in_a_prefetch_does_not_reach_the_foreground() {
     a_failed_prefetch_leaves_the_foreground_and_the_session_alone(DriveError::Network("down".into())).await;
 }
 
 #[tokio::test]
-async fn s50_creating_an_item_clears_the_results() {
+async fn creating_an_item_clears_the_results() {
     let (env, tree) = prefetched_tree(PrefetchConfig::default()).await;
     let root = env.my_drive();
 
@@ -435,7 +435,7 @@ async fn s50_creating_an_item_clears_the_results() {
 }
 
 #[tokio::test]
-async fn s50_modifying_an_item_clears_the_results() {
+async fn modifying_an_item_clears_the_results() {
     let (env, tree) = prefetched_tree(PrefetchConfig::default()).await;
     let rename = FpModify { new_name: Some("y.txt".into()), ..FpModify::default() };
 
@@ -445,7 +445,7 @@ async fn s50_modifying_an_item_clears_the_results() {
 }
 
 #[tokio::test]
-async fn s50_deleting_an_item_drops_the_result_of_a_running_prefetch() {
+async fn deleting_an_item_drops_the_result_of_a_running_prefetch() {
     let env = env_with(PrefetchConfig::default());
     let tree = standard_tree(&env);
     sync_and_sign_in(&env).await;
@@ -462,7 +462,7 @@ async fn s50_deleting_an_item_drops_the_result_of_a_running_prefetch() {
 }
 
 #[tokio::test]
-async fn s50_a_prefetch_that_has_not_started_is_not_listed_after_a_local_change() {
+async fn a_prefetch_that_has_not_started_is_not_listed_after_a_local_change() {
     let env = env_with(PrefetchConfig { concurrency: 1, ..PrefetchConfig::default() });
     let tree = standard_tree(&env);
     sync_and_sign_in(&env).await;
@@ -478,7 +478,7 @@ async fn s50_a_prefetch_that_has_not_started_is_not_listed_after_a_local_change(
 }
 
 #[tokio::test]
-async fn s51_shutdown_ends_the_running_prefetch_before_it_logs_out() {
+async fn shutdown_ends_the_running_prefetch_before_it_logs_out() {
     let env = env_with(PrefetchConfig::default());
     let tree = standard_tree(&env);
     sync_and_sign_in(&env).await;
@@ -502,7 +502,7 @@ async fn s51_shutdown_ends_the_running_prefetch_before_it_logs_out() {
 }
 
 #[tokio::test]
-async fn s51_shutdown_also_cancels_a_prefetch_that_has_not_started() {
+async fn shutdown_also_cancels_a_prefetch_that_has_not_started() {
     let env = env_with(PrefetchConfig { concurrency: 1, ..PrefetchConfig::default() });
     let tree = standard_tree(&env);
     sync_and_sign_in(&env).await;
@@ -522,7 +522,7 @@ async fn s51_shutdown_also_cancels_a_prefetch_that_has_not_started() {
 }
 
 #[tokio::test]
-async fn s52_the_foreground_does_not_wait_and_a_scheduled_folder_is_not_scheduled_twice() {
+async fn the_foreground_does_not_wait_and_a_scheduled_folder_is_not_scheduled_twice() {
     let env = env_with(PrefetchConfig::default());
     let tree = standard_tree(&env);
     sync_and_sign_in(&env).await;
@@ -542,7 +542,7 @@ async fn s52_the_foreground_does_not_wait_and_a_scheduled_folder_is_not_schedule
 }
 
 #[tokio::test]
-async fn s53_a_result_with_more_than_max_items_children_is_not_kept() {
+async fn a_result_with_more_than_max_items_children_is_not_kept() {
     let env = env_with(PrefetchConfig { max_items: 2, ..PrefetchConfig::default() });
     let root = env.my_drive();
     let a = folder_with_files(&env, &root, "A", 3);
@@ -557,7 +557,7 @@ async fn s53_a_result_with_more_than_max_items_children_is_not_kept() {
 }
 
 #[tokio::test]
-async fn s53_the_oldest_result_leaves_when_max_entries_is_reached() {
+async fn the_oldest_result_leaves_when_max_entries_is_reached() {
     let env = env_with(PrefetchConfig { max_entries: 1, ..PrefetchConfig::default() });
     let root = env.my_drive();
     let team = env.fake().add_team_folder("T");
@@ -576,7 +576,7 @@ async fn s53_the_oldest_result_leaves_when_max_entries_is_reached() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s53_the_result_that_was_listed_first_is_the_one_that_leaves() {
+async fn the_result_that_was_listed_first_is_the_one_that_leaves() {
     let env = env_with(PrefetchConfig { max_entries: 2, ..PrefetchConfig::default() });
     let views = [env.my_drive(), env.fake().add_team_folder("T1"), env.fake().add_team_folder("T2")];
     let first = folder_with_files(&env, &views[0], "A", 1);
@@ -642,17 +642,17 @@ async fn max_running_lists_for_five_folders(concurrency: usize) -> usize {
 }
 
 #[tokio::test]
-async fn s54_two_prefetch_lists_run_at_one_time() {
+async fn two_prefetch_lists_run_at_one_time() {
     assert_eq!(max_running_lists_for_five_folders(2).await, 2);
 }
 
 #[tokio::test]
-async fn s54_concurrency_one_runs_one_prefetch_list_at_a_time() {
+async fn concurrency_one_runs_one_prefetch_list_at_a_time() {
     assert_eq!(max_running_lists_for_five_folders(1).await, 1);
 }
 
 #[tokio::test]
-async fn s54_the_concurrency_limit_covers_every_trigger_of_the_core() {
+async fn the_concurrency_limit_covers_every_trigger_of_the_core() {
     let env = env_with(PrefetchConfig::default());
     let root = env.my_drive();
     let team = env.fake().add_team_folder("T");
@@ -676,7 +676,7 @@ async fn s54_the_concurrency_limit_covers_every_trigger_of_the_core() {
 }
 
 #[tokio::test]
-async fn s55_the_change_id_is_read_before_the_list_starts() {
+async fn the_change_id_is_read_before_the_list_starts() {
     let env = env_with(PrefetchConfig::default());
     let tree = standard_tree(&env);
     sync_and_sign_in(&env).await;
@@ -698,7 +698,7 @@ async fn s55_the_change_id_is_read_before_the_list_starts() {
 }
 
 #[tokio::test]
-async fn s56_a_result_is_not_used_when_the_folder_left_the_store() {
+async fn a_result_is_not_used_when_the_folder_left_the_store() {
     let (env, tree) = prefetched_tree(PrefetchConfig::default()).await;
     env.fake().delete(&tree.a);
     env.core.poll_once().await.unwrap();
@@ -712,7 +712,7 @@ async fn s56_a_result_is_not_used_when_the_folder_left_the_store() {
 }
 
 #[tokio::test]
-async fn s57_enumerate_does_not_wait_for_a_running_prefetch_of_the_same_folder() {
+async fn enumerate_does_not_wait_for_a_running_prefetch_of_the_same_folder() {
     let env = env_with(PrefetchConfig::default());
     let tree = standard_tree(&env);
     sync_and_sign_in(&env).await;
@@ -732,7 +732,7 @@ async fn s57_enumerate_does_not_wait_for_a_running_prefetch_of_the_same_folder()
 }
 
 #[tokio::test]
-async fn s58_a_later_page_does_not_start_a_prefetch() {
+async fn a_later_page_does_not_start_a_prefetch() {
     let env = env_with(PrefetchConfig::default());
     let tree = standard_tree(&env);
     sync_and_sign_in(&env).await;
@@ -751,7 +751,7 @@ async fn s58_a_later_page_does_not_start_a_prefetch() {
 }
 
 #[tokio::test]
-async fn s58_a_folder_outside_the_store_does_not_start_a_prefetch() {
+async fn a_folder_outside_the_store_does_not_start_a_prefetch() {
     let env = env_with(PrefetchConfig::default());
     let parent = env.fake().create_folder(&env.my_drive(), "parent");
     let folder = folder_with_files(&env, &parent, "F", 3);
@@ -767,7 +767,7 @@ async fn s58_a_folder_outside_the_store_does_not_start_a_prefetch() {
 }
 
 #[tokio::test]
-async fn s58_a_poll_does_not_start_a_prefetch() {
+async fn a_poll_does_not_start_a_prefetch() {
     let env = env_with(PrefetchConfig::default());
     let tree = standard_tree(&env);
     sync_and_sign_in(&env).await;

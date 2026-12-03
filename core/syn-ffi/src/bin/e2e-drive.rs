@@ -1,4 +1,4 @@
-//! Drive API side of `scripts/e2e.sh` (spec 2611.0006, L1–L6). Writes only inside
+//! Drive API side of `scripts/e2e.sh` (spec 2611.0006, the live scenarios). Writes only inside
 //! `/mydrive/hm-test-<16 hex>/`, deletes with `permanent=false`, and logs out on every exit.
 //!
 //! Reads HM_TEST_ACCOUNT, HM_TEST_PASSWORD, HM_TEST_BASE_URL, HM_TEST_CERT_SHA256 from the environment.

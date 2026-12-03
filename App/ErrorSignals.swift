@@ -1,8 +1,9 @@
 import Foundation
 import Shared
 
-/// Which `signalErrorResolved` calls are due (spec 2611.0007, H74). A request waits until the
-/// owner calls `send`, which it does only while the domain is registered and connected.
+/// Which `signalErrorResolved` calls are due (spec 2611.0007,
+/// "Error-resolved signals wait until the domain runs"). A request waits until the owner calls
+/// `send`, which it does only while the domain is registered and connected.
 @MainActor
 final class ErrorSignals {
     private let domainOps: DomainOperations

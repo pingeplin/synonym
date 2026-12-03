@@ -1,4 +1,4 @@
-//! Acceptance scenarios S1–S38 of spec 2611.0005, run against `FakeDrive`.
+//! Acceptance scenarios of spec 2611.0005 (all but the Live ones), run against `FakeDrive`.
 
 mod child;
 mod concurrency;

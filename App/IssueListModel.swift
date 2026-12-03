@@ -19,7 +19,7 @@ enum IssueRowAction: Equatable {
     case reveal
 }
 
-/// One row of the issue list (spec 2611.0007, H88).
+/// One row of the issue list (spec 2611.0007, "Issue row shows reason and action").
 struct IssueRow: Equatable, Identifiable {
     let id: String
     /// User data: shown, never logged.
@@ -60,7 +60,7 @@ struct IssueRow: Equatable, Identifiable {
     }
 }
 
-/// What the 「問題」 tab shows (spec 2611.0007, H89).
+/// What the 「問題」 tab shows (spec 2611.0007, "Issue list shows title and retry all").
 struct IssueListModel: Equatable {
     static let retryAllTitle = "全部重試"
 

@@ -2,7 +2,8 @@ import FileProvider
 import Shared
 import XCTest
 
-/// 「暫停同步」 and 「繼續同步」 (spec 2611.0007, H67–H73).
+/// 「暫停同步」 and 「繼續同步」 (spec 2611.0007, "Pause disconnects the domain and stops polling" to
+/// "File provider operations run one at a time").
 @MainActor
 final class SyncPauseTests: XCTestCase {
     private let add = FakeDomains.addCall
@@ -27,9 +28,9 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertEqual(h.accounts.config?.syncPaused, h.controller.state == .paused, file: file, line: line)
     }
 
-    // MARK: H67
+    // MARK: "Pause disconnects the domain and stops polling"
 
-    func testH67PauseStoresTheChoiceThenDisconnectsAndNothingPolls() async {
+    func testPauseStoresTheChoiceThenDisconnectsAndNothingPolls() async {
         let h = Harness()
         await h.signedIn()
         await h.clock.advance(to: 10)
@@ -47,7 +48,7 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [0])
     }
 
-    func testH67TheStateIsPausedBeforeTheDisconnectEnds() async {
+    func testTheStateIsPausedBeforeTheDisconnectEnds() async {
         let h = Harness()
         await h.signedIn()
         h.domains.operationDuration = 10
@@ -64,7 +65,7 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .paused)
     }
 
-    func testH67UnreachableAndOfflineCanPause() async {
+    func testUnreachableAndOfflineCanPause() async {
         let unreachable = Harness()
         await ScreenState.unreachable.arrange(unreachable)
         let offline = Harness()
@@ -80,7 +81,7 @@ final class SyncPauseTests: XCTestCase {
         }
     }
 
-    func testH67OtherStatesCannotPause() async {
+    func testOtherStatesCannotPause() async {
         let arrangements: [ScreenState] = [
             .signedOut, .needsSignIn, .registering, .needsEnable, .needsRelayConsent, .needsCertificateTrust,
             .registerFailed, .paused,
@@ -99,7 +100,7 @@ final class SyncPauseTests: XCTestCase {
         }
     }
 
-    func testH67ThePollThatStillRunsIsIgnored() async {
+    func testThePollThatStillRunsIsIgnored() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollDuration = 20
@@ -114,7 +115,7 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertEqual(h.states.last, .paused)
     }
 
-    func testH67ASecondPressWhileTheFirstRunsDoesNothing() async {
+    func testASecondPressWhileTheFirstRunsDoesNothing() async {
         let h = Harness()
         await h.signedIn()
         h.domains.operationDuration = 10
@@ -130,9 +131,9 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertEqual(h.accounts.config?.syncPaused, true)
     }
 
-    // MARK: H68
+    // MARK: "Resume reconnects and polls at once"
 
-    func testH68ResumeClearsTheChoiceReconnectsSignalsAndPollsAtOnce() async {
+    func testResumeClearsTheChoiceReconnectsSignalsAndPollsAtOnce() async {
         let h = await paused()
         await h.clock.advance(to: 100)
         let before = h.log.names.count
@@ -151,7 +152,7 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertEqual(signals(h), ["signalErrorResolved(synonym,cannotSynchronize)"])
     }
 
-    func testH68ResumeWithoutNetworkGoesOfflineUntilTheNetworkReturns() async {
+    func testResumeWithoutNetworkGoesOfflineUntilTheNetworkReturns() async {
         let h = await paused()
         h.network.send(false)
         await h.clock.settle()
@@ -173,7 +174,7 @@ final class SyncPauseTests: XCTestCase {
         ])
     }
 
-    func testH68OnlyThePausedStateResumes() async {
+    func testOnlyThePausedStateResumes() async {
         let h = Harness()
         await h.signedIn()
         let saves = h.log.count("saveConfig")
@@ -185,9 +186,9 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [0])
     }
 
-    // MARK: H69
+    // MARK: "Failed pause or resume keeps choice consistent"
 
-    func testH69AFailedDisconnectContinuesTheSync() async {
+    func testAFailedDisconnectContinuesTheSync() async {
         let h = Harness()
         h.domains.disconnectError = failure
         await h.signedIn()
@@ -204,7 +205,7 @@ final class SyncPauseTests: XCTestCase {
         assertChoiceMatchesState(h)
     }
 
-    func testH69AFailedReconnectStaysPaused() async {
+    func testAFailedReconnectStaysPaused() async {
         let h = await paused()
         h.domains.reconnectError = failure
 
@@ -224,7 +225,7 @@ final class SyncPauseTests: XCTestCase {
         assertChoiceMatchesState(h)
     }
 
-    func testH69AChoiceThatCannotBeSavedChangesNothing() async {
+    func testAChoiceThatCannotBeSavedChangesNothing() async {
         let h = Harness()
         await h.signedIn()
         h.accounts.saveConfigError = FakeFailure()
@@ -238,7 +239,7 @@ final class SyncPauseTests: XCTestCase {
         assertChoiceMatchesState(h)
     }
 
-    func testH69AResumeThatCannotBeSavedStaysPaused() async {
+    func testAResumeThatCannotBeSavedStaysPaused() async {
         let h = await paused()
         h.accounts.saveConfigError = FakeFailure()
 
@@ -250,14 +251,14 @@ final class SyncPauseTests: XCTestCase {
         assertChoiceMatchesState(h)
     }
 
-    // MARK: H70
+    // MARK: "Paused state survives a relaunch"
 
     private func storedPausedAccount(_ h: Harness, domain: Bool = true) {
         h.storeAccount(domain: domain)
         h.accounts.config?.syncPaused = true
     }
 
-    func testH70LaunchDisconnectsAgainAndNeverRuns() async {
+    func testLaunchDisconnectsAgainAndNeverRuns() async {
         let h = Harness()
         storedPausedAccount(h)
 
@@ -273,7 +274,7 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [])
     }
 
-    func testH70AFailedDisconnectAtLaunchRuns() async {
+    func testAFailedDisconnectAtLaunchRuns() async {
         let h = Harness()
         storedPausedAccount(h)
         h.domains.disconnectError = failure
@@ -287,7 +288,7 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [30])
     }
 
-    func testH70EnablingTheDomainEndsPaused() async {
+    func testEnablingTheDomainEndsPaused() async {
         let h = Harness()
         storedPausedAccount(h)
         h.domains.enabled = false
@@ -304,7 +305,7 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [])
     }
 
-    func testH70AMissingDomainPollsOnceThenEndsPaused() async {
+    func testAMissingDomainPollsOnceThenEndsPaused() async {
         let h = Harness()
         storedPausedAccount(h, domain: false)
 
@@ -316,7 +317,7 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertTrue(h.log.contains(inOrder: ["pollOnce", add, disconnect]))
     }
 
-    func testH70SigningInAgainKeepsTheChoice() async {
+    func testSigningInAgainKeepsTheChoice() async {
         let h = Harness()
         h.accounts.config = AccountConfig(target: .quickConnect(id: "qc"), account: "tester", relayChoice: .ask, syncPaused: true)
         h.domains.ids = [Identifiers.domainID]
@@ -331,9 +332,9 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertTrue(h.domains.disconnected)
     }
 
-    // MARK: H71
+    // MARK: "Paused app ignores events and can sign out"
 
-    func testH71NetworkAndWakeEventsDoNotPollWhilePaused() async {
+    func testNetworkAndWakeEventsDoNotPollWhilePaused() async {
         let h = await paused()
         let changes = h.core.networkChanges
 
@@ -350,7 +351,7 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .paused)
     }
 
-    func testH71SignOutWhilePausedThenANewSignInRuns() async {
+    func testSignOutWhilePausedThenANewSignInRuns() async {
         let h = await paused()
 
         await h.controller.signOut()
@@ -366,9 +367,9 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [0, 10, 40])
     }
 
-    // MARK: H72
+    // MARK: "Paused state shows in the menu and settings"
 
-    func testH72TheMenuItemPausesAndResumes() async {
+    func testTheMenuItemPausesAndResumes() async {
         let h = Harness()
         await h.signedIn()
         h.controller.menuOpened()
@@ -386,7 +387,7 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertEqual(h.controller.menuModel.body, .sync)
     }
 
-    func testH72NoPauseItemMeansNoAction() async {
+    func testNoPauseItemMeansNoAction() async {
         let h = Harness()
 
         await h.controller.togglePause()
@@ -396,9 +397,9 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertEqual(h.log.names, [])
     }
 
-    // MARK: H73
+    // MARK: "File provider operations run one at a time"
 
-    func testH73TheDisconnectWaitsForTheSignalThatRuns() async {
+    func testTheDisconnectWaitsForTheSignalThatRuns() async {
         let h = Harness()
         await h.signedIn()
         h.domains.operationDuration = 10
@@ -415,7 +416,7 @@ final class SyncPauseTests: XCTestCase {
         XCTAssertTrue(h.domains.disconnected)
     }
 
-    func testH73TheRemovalWaitsForTheDisconnectThatRuns() async {
+    func testTheRemovalWaitsForTheDisconnectThatRuns() async {
         let h = Harness()
         await h.signedIn()
         h.domains.operationDuration = 10

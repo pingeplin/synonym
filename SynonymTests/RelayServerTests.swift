@@ -2,7 +2,7 @@ import Network
 import Shared
 import XCTest
 
-/// W1–W12 of spec 2611.0008: the loopback CONNECT relay, with real sockets on 127.0.0.1.
+/// The `RelayServer` scenarios of spec 2611.0008: the loopback CONNECT relay, with real sockets on 127.0.0.1.
 final class RelayServerTests: XCTestCase {
     private var folder: URL!
     private var echo: EchoServer!
@@ -56,9 +56,9 @@ final class RelayServerTests: XCTestCase {
         return "CONNECT \(authority) HTTP/1.1\r\nHost: \(authority)\r\n\(auth)\r\n"
     }
 
-    // MARK: W1
+    // MARK: "Relay binds to IPv4 loopback only"
 
-    func testW1ListensOnIPv4LoopbackOnly() async throws {
+    func testListensOnIPv4LoopbackOnly() async throws {
         let (port, _, _) = try await startRelay(targets: [])
 
         let v4 = await LoopbackClient.connect(port: port)
@@ -70,16 +70,16 @@ final class RelayServerTests: XCTestCase {
         v6?.close()
     }
 
-    func testW1ListenerParametersRequire127001AndLocalOnly() {
+    func testListenerParametersRequire127001AndLocalOnly() {
         let parameters = RelayServer.listenerParameters()
 
         XCTAssertEqual(parameters.requiredLocalEndpoint, .hostPort(host: .ipv4(.loopback), port: .any))
         XCTAssertTrue(parameters.acceptLocalOnly)
     }
 
-    // MARK: W2
+    // MARK: "Wrong token gets 407"
 
-    func testW2WrongOrMissingTokenGets407AndNoUpstream() async throws {
+    func testWrongOrMissingTokenGets407AndNoUpstream() async throws {
         let (port, log, _) = try await startRelay(targets: [echoTarget])
         let authority = "127.0.0.1:\(echo.port)"
         let basic = Data("x:\(Self.tokenHex)".utf8).base64EncodedString()
@@ -104,7 +104,7 @@ final class RelayServerTests: XCTestCase {
         XCTAssertEqual(log.lines.filter { $0.hasSuffix("refused status=407") }.count, 4)
     }
 
-    func testW2HeaderNameIsMatchedWithoutCase() async throws {
+    func testHeaderNameIsMatchedWithoutCase() async throws {
         let (port, _, _) = try await startRelay(targets: [echoTarget])
         let client = try await connect(port)
 
@@ -115,9 +115,9 @@ final class RelayServerTests: XCTestCase {
         client.close()
     }
 
-    // MARK: W3
+    // MARK: "Token match is exact"
 
-    func testW3TokenMatchesOnlyTheExactBearerValue() {
+    func testTokenMatchesOnlyTheExactBearerValue() {
         let token = RelayToken(bytes: Self.tokenBytes)
         let lastChanged = String(Self.tokenHex.dropLast()) + "e"
 
@@ -128,7 +128,7 @@ final class RelayServerTests: XCTestCase {
         XCTAssertFalse(token.matches(proxyAuthorization: nil))
     }
 
-    func testW3TokenDescriptionHidesTheBytes() {
+    func testTokenDescriptionHidesTheBytes() {
         let token = RelayToken(bytes: Self.tokenBytes)
 
         var dumped = ""
@@ -141,10 +141,10 @@ final class RelayServerTests: XCTestCase {
         XCTAssertFalse(dumped.contains("31") || dumped.contains("0a0b0c") || dumped.contains("bytes"), dumped)
     }
 
-    // MARK: W4
+    // MARK: "Only CONNECT is accepted"
 
     /// The method is checked before the token, so a request without a valid token also gets 405.
-    func testW4OnlyConnectIsAccepted() async throws {
+    func testOnlyConnectIsAccepted() async throws {
         let (port, _, _) = try await startRelay(targets: [echoTarget])
         let authorizations = ["Proxy-Authorization: Bearer \(Self.tokenHex)\r\n", "", "Proxy-Authorization: Bearer wrong\r\n"]
         for line in ["GET http://x/ HTTP/1.1", "POST / HTTP/1.1", "OPTIONS * HTTP/1.1"] {
@@ -164,9 +164,9 @@ final class RelayServerTests: XCTestCase {
         XCTAssertEqual(echo.accepted, 0)
     }
 
-    // MARK: W5
+    // MARK: "Relay forwards bytes both ways"
 
-    func testW5RelaysBytesBothWaysInOrder() async throws {
+    func testRelaysBytesBothWaysInOrder() async throws {
         let (port, log, _) = try await startRelay(targets: [echoTarget])
         let client = try await connect(port)
         let early = Data("EARLY-BYTES".utf8)
@@ -196,7 +196,7 @@ final class RelayServerTests: XCTestCase {
         }
     }
 
-    // MARK: W18
+    // MARK: "Relay counts tunneled bytes"
 
     /// A new tunnel to the echo server that sends `count` bytes and reads them back.
     private func exchange(_ count: Int, through port: UInt16) async throws {
@@ -217,7 +217,7 @@ final class RelayServerTests: XCTestCase {
         return relay.totals
     }
 
-    func testW18TotalsAddUpAcrossTunnels() async throws {
+    func testTotalsAddUpAcrossTunnels() async throws {
         let (port, _, _) = try await startRelay(targets: [echoTarget])
         let relay = try XCTUnwrap(self.relay)
         let atStart = relay.totals
@@ -232,7 +232,7 @@ final class RelayServerTests: XCTestCase {
         XCTAssertEqual(afterSecond, TrafficTotals(up: 1500, down: 1500))
     }
 
-    func testW18RefusedRequestAndStopKeepTheTotals() async throws {
+    func testRefusedRequestAndStopKeepTheTotals() async throws {
         let (port, log, _) = try await startRelay(targets: [echoTarget])
         let relay = try XCTUnwrap(self.relay)
         try await exchange(1000, through: port)
@@ -257,7 +257,7 @@ final class RelayServerTests: XCTestCase {
         XCTAssertFalse(log.lines.contains { $0.contains("1500") }, "the totals are not logged")
     }
 
-    func testW18BytesThatArriveWithTheHeadCountAsUpload() async throws {
+    func testBytesThatArriveWithTheHeadCountAsUpload() async throws {
         let (port, _, _) = try await startRelay(targets: [echoTarget])
         let relay = try XCTUnwrap(self.relay)
         let client = try await connect(port)
@@ -274,7 +274,7 @@ final class RelayServerTests: XCTestCase {
         XCTAssertEqual(counted, TrafficTotals(up: 11, down: 11))
     }
 
-    func testW18OneWayUpstreamCountsOnlyAsDownload() async throws {
+    func testOneWayUpstreamCountsOnlyAsDownload() async throws {
         let upstream = try await OneWayServer.start(sending: Data(repeating: 0x5a, count: 300))
         defer { upstream.stop() }
         let (port, _, _) = try await startRelay(targets: [RelayTarget(host: "127.0.0.1", port: upstream.port)])
@@ -292,9 +292,9 @@ final class RelayServerTests: XCTestCase {
         XCTAssertEqual(counted, TrafficTotals(up: 0, down: 300))
     }
 
-    // MARK: W5b
+    // MARK: "Malformed request gets 400"
 
-    func testW5bMalformedRequestsGet400() async throws {
+    func testMalformedRequestsGet400() async throws {
         let (port, _, _) = try await startRelay(targets: [echoTarget], limits: RelayLimits(headBytes: 1024))
         let heads = [
             connectRequest("nas.example"),
@@ -317,7 +317,7 @@ final class RelayServerTests: XCTestCase {
     }
 
     /// The order of the checks: request line (400), method (405), token (407), target (400).
-    func testW5bChecksRunInTheSpecifiedOrder() async throws {
+    func testChecksRunInTheSpecifiedOrder() async throws {
         let (port, _, _) = try await startRelay(targets: [echoTarget])
         let cases: [(String, Int)] = [
             ("hello\r\nProxy-Authorization: Bearer wrong\r\n\r\n", 400),
@@ -340,7 +340,7 @@ final class RelayServerTests: XCTestCase {
         XCTAssertEqual(echo.accepted, 0)
     }
 
-    func testW5bBracketsHoldOnlyAnIPv6AddressWithoutScope() {
+    func testBracketsHoldOnlyAnIPv6AddressWithoutScope() {
         func parse(_ target: String) -> ConnectRequest? {
             ConnectRequest.parse(head: Data("CONNECT \(target) HTTP/1.1\r\n\r\n".utf8))
         }
@@ -353,7 +353,7 @@ final class RelayServerTests: XCTestCase {
         XCTAssertNil(parse("[fe80::1:443")?.port)
     }
 
-    func testW5bIncompleteHeadIsClosedAfterTheTimeLimit() async throws {
+    func testIncompleteHeadIsClosedAfterTheTimeLimit() async throws {
         let (port, _, _) = try await startRelay(targets: [echoTarget], limits: RelayLimits(headSeconds: 0.2))
         let client = try await connect(port)
         let started = Date()
@@ -367,7 +367,7 @@ final class RelayServerTests: XCTestCase {
         XCTAssertLessThan(elapsed, 1.5)
     }
 
-    func testW5bAClientThatClosesAtOnceDoesNotStopTheRelay() async throws {
+    func testAClientThatClosesAtOnceDoesNotStopTheRelay() async throws {
         let (port, _, _) = try await startRelay(targets: [echoTarget])
         let probe = try await connect(port)
         probe.close()
@@ -381,9 +381,9 @@ final class RelayServerTests: XCTestCase {
         client.close()
     }
 
-    // MARK: W6
+    // MARK: "Allow list decides each target"
 
-    func testW6AllowListDecisions() {
+    func testAllowListDecisions() {
         let targets = [RelayTarget(host: "nas.example", port: 5001), RelayTarget(host: "10.0.0.10", port: 5443)]
         let table: [(String, UInt16, RelayTargetKind)] = [
             ("NAS.Example", 5001, .listed),
@@ -415,14 +415,14 @@ final class RelayServerTests: XCTestCase {
     }
 
 
-    func testW6SmartDNSNamesPassOnlyWhenListed() {
+    func testSmartDNSNamesPassOnlyWhenListed() {
         let smartDNS = RelayTarget(host: "10-0-0-10.abc.direct.quickconnect.to", port: 443)
 
         XCTAssertEqual(RelayAllowList.decide(host: smartDNS.host, port: 443, targets: []), .hostName)
         XCTAssertEqual(RelayAllowList.decide(host: "10-0-0-10.ABC.direct.quickconnect.to", port: 443, targets: [smartDNS]), .listed)
     }
 
-    func testW6OnlyASCIICaseIsIgnored() {
+    func testOnlyASCIICaseIsIgnored() {
         let targets = [RelayTarget(host: "strasse.example", port: 5001)]
 
         XCTAssertEqual(RelayAllowList.decide(host: "STRASSE.example", port: 5001, targets: targets), .listed)
@@ -431,7 +431,7 @@ final class RelayServerTests: XCTestCase {
         XCTAssertEqual(RelayAllowList.decide(host: "Ｓtrasse.example", port: 5001, targets: targets), .hostName)
     }
 
-    func testW6UpstreamHostIsTheEntryOrTheValidatedName() {
+    func testUpstreamHostIsTheEntryOrTheValidatedName() {
         let targets = [RelayTarget(host: "nas.example", port: 5001), RelayTarget(host: "10.0.0.10", port: 5443)]
 
         XCTAssertEqual(RelayAllowList.evaluate(host: "NAS.Example", port: 5001, targets: targets).upstreamHost, "nas.example")
@@ -442,9 +442,9 @@ final class RelayServerTests: XCTestCase {
         XCTAssertEqual(RelayAllowList.endpointHost("global.quickconnect.to"), .name("global.quickconnect.to", nil))
     }
 
-    // MARK: W7
+    // MARK: "Unlisted target gets 403"
 
-    func testW7TargetNotInTheAllowListGets403AndNoUpstream() async throws {
+    func testTargetNotInTheAllowListGets403AndNoUpstream() async throws {
         let (port, log, source) = try await startRelay(targets: [])
         let client = try await connect(port)
 
@@ -463,7 +463,7 @@ final class RelayServerTests: XCTestCase {
         client.close()
     }
 
-    func testW7HostNameIsLoggedOnlyAsItsKind() async throws {
+    func testHostNameIsLoggedOnlyAsItsKind() async throws {
         let (port, log, _) = try await startRelay(targets: [])
         let client = try await connect(port)
 
@@ -476,7 +476,7 @@ final class RelayServerTests: XCTestCase {
         client.close()
     }
 
-    func testW7ScopedOrPercentHostsNeverReachAnUpstream() async throws {
+    func testScopedOrPercentHostsNeverReachAnUpstream() async throws {
         let (port, log, _) = try await startRelay(targets: [])
         let cases: [(String, Int)] = [
             ("[::ffff:127.0.0.1%.quickconnect.to]:443", 400),
@@ -498,9 +498,9 @@ final class RelayServerTests: XCTestCase {
         XCTAssertFalse(log.lines.contains { $0.contains("quickconnect") }, "\(log.lines)")
     }
 
-    // MARK: W8
+    // MARK: "Unreachable upstream gets 502"
 
-    func testW8UnreachableUpstreamGets502() async throws {
+    func testUnreachableUpstreamGets502() async throws {
         let closed = try await unusedPort()
         let (port, log, _) = try await startRelay(
             targets: [RelayTarget(host: "127.0.0.1", port: closed)],
@@ -521,7 +521,7 @@ final class RelayServerTests: XCTestCase {
         client.close()
     }
 
-    // MARK: W9
+    // MARK: "Close on one side ends the tunnel"
 
     private func openTunnel(_ port: UInt16) async throws -> LoopbackClient {
         let client = try await connect(port)
@@ -534,7 +534,7 @@ final class RelayServerTests: XCTestCase {
         return client
     }
 
-    func testW9ServerCloseReachesTheClient() async throws {
+    func testServerCloseReachesTheClient() async throws {
         let (port, log, _) = try await startRelay(targets: [echoTarget])
         let client = try await openTunnel(port)
 
@@ -549,7 +549,7 @@ final class RelayServerTests: XCTestCase {
         XCTAssertEqual(log.lines.filter { $0.contains(" closed up=") }.count, 1)
     }
 
-    func testW9ClientCloseReachesTheServer() async throws {
+    func testClientCloseReachesTheServer() async throws {
         let (port, log, _) = try await startRelay(targets: [echoTarget])
         let client = try await openTunnel(port)
 
@@ -563,9 +563,9 @@ final class RelayServerTests: XCTestCase {
         XCTAssertEqual(log.lines.filter { $0.contains(" closed up=") }.count, 1)
     }
 
-    // MARK: W10
+    // MARK: "Relay file has port token and mode 0600"
 
-    func testW10RelayFileHoldsPortAndTokenWithMode0600() async throws {
+    func testRelayFileHoldsPortAndTokenWithMode0600() async throws {
         let (port, _, _) = try await startRelay(targets: [])
 
         let data = try Data(contentsOf: relayFile)
@@ -579,7 +579,7 @@ final class RelayServerTests: XCTestCase {
         XCTAssertEqual(names, ["relay.json"])
     }
 
-    func testW10EachStartHasANewSystemToken() async throws {
+    func testEachStartHasANewSystemToken() async throws {
         _ = try await startRelay(targets: [], random: SystemRandom())
         let first = RelayFile.token(at: relayFile)
         relay?.stop()
@@ -592,9 +592,9 @@ final class RelayServerTests: XCTestCase {
         XCTAssertNotEqual(first, second)
     }
 
-    // MARK: W11
+    // MARK: "Stop removes only its own relay file"
 
-    func testW11StopDeletesTheFileAndClosesThePort() async throws {
+    func testStopDeletesTheFileAndClosesThePort() async throws {
         let (port, _, _) = try await startRelay(targets: [])
 
         relay?.stop()
@@ -604,7 +604,7 @@ final class RelayServerTests: XCTestCase {
         XCTAssertTrue(refused)
     }
 
-    func testW11StopKeepsAFileWrittenByAnotherInstance() async throws {
+    func testStopKeepsAFileWrittenByAnotherInstance() async throws {
         _ = try await startRelay(targets: [])
         let other = #"{"port": 41000, "token": "\#(String(repeating: "ee", count: 32))"}"#
         try Data(other.utf8).write(to: relayFile)
@@ -614,7 +614,7 @@ final class RelayServerTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: relayFile, encoding: .utf8), other)
     }
 
-    func testW11SecondStartIsRefused() async throws {
+    func testSecondStartIsRefused() async throws {
         let (port, _, _) = try await startRelay(targets: [])
         let fileBefore = try String(contentsOf: relayFile, encoding: .utf8)
 
@@ -631,7 +631,7 @@ final class RelayServerTests: XCTestCase {
         client?.close()
     }
 
-    func testW11StopWhileWaitingForTheAllowListOpensNoUpstream() async throws {
+    func testStopWhileWaitingForTheAllowListOpensNoUpstream() async throws {
         let gate = StopSignal()
         let source = GatedTargets([echoTarget], gate: gate)
         let relay = RelayServer(file: relayFile, random: FixedRandom(bytes: Self.tokenBytes), log: LineLog())
@@ -650,9 +650,9 @@ final class RelayServerTests: XCTestCase {
         client.close()
     }
 
-    // MARK: W12
+    // MARK: "Failed start leaves no listener"
 
-    func testW12UnwritableFolderFailsAndClosesTheListener() async throws {
+    func testUnwritableFolderFailsAndClosesTheListener() async throws {
         let port = try await unusedPort()
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
         let relay = RelayServer(file: relayFile, random: FixedRandom(bytes: Self.tokenBytes), log: LineLog(), limits: RelayLimits(port: port))
@@ -668,7 +668,7 @@ final class RelayServerTests: XCTestCase {
         XCTAssertTrue(refused, "the listener must be closed")
     }
 
-    func testW12PortInUseFailsAndKeepsTheExistingFile() async throws {
+    func testPortInUseFailsAndKeepsTheExistingFile() async throws {
         let existing = #"{"port": 41000, "token": "\#(String(repeating: "ee", count: 32))"}"#
         try Data(existing.utf8).write(to: relayFile)
         let occupied = try await EchoServer.start()

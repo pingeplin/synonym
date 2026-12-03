@@ -1,4 +1,4 @@
-//! S7 (cache and invalidation) and S20 (concurrent callers and network changes),
+//! "Cache serves calls until invalidated" and "Concurrent callers share one resolution",
 //! with a fake `ServClient` and `Prober` on a paused clock.
 
 mod support;
@@ -64,7 +64,7 @@ async fn settle(duration: Duration) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s7_cached_endpoint_is_returned_without_requests_even_a_day_later() {
+async fn cached_endpoint_is_returned_without_requests_even_a_day_later() {
     let f = two_nas(Duration::ZERO, Duration::ZERO);
     let first = f.connector.endpoint().await.unwrap();
     let probes = f.prober.calls().len();
@@ -78,7 +78,7 @@ async fn s7_cached_endpoint_is_returned_without_requests_even_a_day_later() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s7_network_change_resolves_in_the_background() {
+async fn network_change_resolves_in_the_background() {
     let f = two_nas(Duration::ZERO, Duration::from_millis(200));
     f.connector.endpoint().await.unwrap();
 
@@ -93,7 +93,7 @@ async fn s7_network_change_resolves_in_the_background() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s7_three_consecutive_failures_force_a_new_resolution() {
+async fn three_consecutive_failures_force_a_new_resolution() {
     let f = two_nas(Duration::ZERO, Duration::ZERO);
     f.connector.endpoint().await.unwrap();
 
@@ -107,7 +107,7 @@ async fn s7_three_consecutive_failures_force_a_new_resolution() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s7_success_resets_the_failure_count() {
+async fn success_resets_the_failure_count() {
     let f = two_nas(Duration::ZERO, Duration::ZERO);
     f.connector.endpoint().await.unwrap();
 
@@ -122,7 +122,7 @@ async fn s7_success_resets_the_failure_count() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s7_a_new_resolution_resets_the_failure_count() {
+async fn a_new_resolution_resets_the_failure_count() {
     let f = two_nas(Duration::ZERO, Duration::ZERO);
     f.connector.endpoint().await.unwrap();
     for _ in 0..3 {
@@ -138,7 +138,7 @@ async fn s7_a_new_resolution_resets_the_failure_count() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s20_concurrent_callers_share_one_resolution() {
+async fn concurrent_callers_share_one_resolution() {
     let f = two_nas(Duration::from_millis(500), Duration::ZERO);
 
     let results = join_all((0..5).map(|_| f.connector.endpoint())).await;
@@ -149,7 +149,7 @@ async fn s20_concurrent_callers_share_one_resolution() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s20_result_of_a_resolution_started_before_a_network_change_is_not_cached() {
+async fn result_of_a_resolution_started_before_a_network_change_is_not_cached() {
     let f = two_nas(Duration::from_secs(1), Duration::from_millis(500));
     let first = tokio::spawn({
         let connector = f.connector.clone();
@@ -167,7 +167,7 @@ async fn s20_result_of_a_resolution_started_before_a_network_change_is_not_cache
 }
 
 #[tokio::test(start_paused = true)]
-async fn s20_caller_after_a_network_change_waits_for_the_new_resolution() {
+async fn caller_after_a_network_change_waits_for_the_new_resolution() {
     let f = two_nas(Duration::from_millis(500), Duration::from_secs(1));
     let first = tokio::spawn({
         let connector = f.connector.clone();
@@ -185,7 +185,7 @@ async fn s20_caller_after_a_network_change_waits_for_the_new_resolution() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s20_old_resolution_ending_first_does_not_hide_the_new_one() {
+async fn old_resolution_ending_first_does_not_hide_the_new_one() {
     let f = two_nas(Duration::from_millis(500), Duration::from_secs(1));
     let first = tokio::spawn({
         let connector = f.connector.clone();
@@ -203,7 +203,7 @@ async fn s20_old_resolution_ending_first_does_not_hide_the_new_one() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s20_failed_background_resolution_is_retried_by_the_next_caller() {
+async fn failed_background_resolution_is_retried_by_the_next_caller() {
     let a = nas(HOST_A, "111111111");
     let dead = nas(HOST_DEAD, "333333333");
     let serv = sequence(vec![a.clone(), dead, a.clone()]);

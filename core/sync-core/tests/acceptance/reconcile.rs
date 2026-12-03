@@ -15,7 +15,7 @@ fn t0() -> SystemTime {
 const HOUR: Duration = Duration::from_secs(3600);
 
 #[tokio::test(flavor = "current_thread")]
-async fn s14_reconcile_finds_a_change_polling_missed() {
+async fn reconcile_finds_a_change_polling_missed() {
     let logs = LogCapture::start();
     let env = Env::new();
     let root = env.root();
@@ -58,7 +58,7 @@ async fn reconcile_reports_missing_and_unexpected_items() {
 }
 
 #[tokio::test]
-async fn s15_reconcile_is_due_after_the_interval() {
+async fn reconcile_is_due_after_the_interval() {
     let env = Env::new();
     let root = env.root();
     env.sync(&[&root]).await;
@@ -72,7 +72,7 @@ async fn s15_reconcile_is_due_after_the_interval() {
 }
 
 #[tokio::test]
-async fn s15_interval_comes_from_the_config() {
+async fn interval_comes_from_the_config() {
     let env = Env::with_config(StoreConfig { reconcile_interval: Duration::from_secs(600), ..StoreConfig::default() });
     let root = env.root();
     env.sync(&[&root]).await;
@@ -84,7 +84,7 @@ async fn s15_interval_comes_from_the_config() {
 }
 
 #[tokio::test]
-async fn s15_failed_reconcile_does_not_count() {
+async fn failed_reconcile_does_not_count() {
     let env = Env::new();
     let root = env.root();
     env.sync(&[&root]).await;

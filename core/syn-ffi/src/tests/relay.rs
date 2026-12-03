@@ -1,4 +1,4 @@
-//! R18–R22 of spec 2611.0008: the relay file reaches the `Connector` only through `relay_file`.
+//! "Relay file reaches the Connector", "Transport reports whether it uses relay", "Direct core returns its own target", "Constructor does not read the relay file", "Relay target debug hides the host" of spec 2611.0008: the relay file reaches the `Connector` only through `relay_file`.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -58,7 +58,7 @@ fn closed_port() -> u16 {
 }
 
 #[tokio::test]
-async fn r18_relay_file_reaches_the_connector() {
+async fn relay_file_reaches_the_connector() {
     let dir = tempfile::tempdir().unwrap();
     let path = write_relay(dir.path(), 47001);
     let prober = Arc::new(RecordingProber::default());
@@ -69,7 +69,7 @@ async fn r18_relay_file_reaches_the_connector() {
 }
 
 #[tokio::test]
-async fn r18_without_relay_file_the_relay_is_never_used() {
+async fn without_relay_file_the_relay_is_never_used() {
     let dir = tempfile::tempdir().unwrap();
     let _path = write_relay(dir.path(), 47001);
     let prober = Arc::new(RecordingProber::default());
@@ -80,7 +80,7 @@ async fn r18_without_relay_file_the_relay_is_never_used() {
 }
 
 #[test]
-fn r19_uses_relay_follows_the_relay_file_before_any_connection() {
+fn uses_relay_follows_the_relay_file_before_any_connection() {
     let dir = tempfile::tempdir().unwrap();
     let valid = write_relay(dir.path(), 47001);
     let invalid = dir.path().join("invalid.json");
@@ -96,7 +96,7 @@ fn r19_uses_relay_follows_the_relay_file_before_any_connection() {
 }
 
 #[tokio::test]
-async fn r19_uses_relay_is_false_once_the_relay_is_dead() {
+async fn uses_relay_is_false_once_the_relay_is_dead() {
     let dir = tempfile::tempdir().unwrap();
     let path = write_relay(dir.path(), closed_port());
     let transport = transport(Some(path), Arc::new(RecordingProber::default()));
@@ -121,7 +121,7 @@ fn config(dir: &tempfile::TempDir, relay_file: Option<String>) -> CoreConfig {
 }
 
 #[tokio::test]
-async fn r20_direct_relay_targets_are_the_target_itself() {
+async fn direct_relay_targets_are_the_target_itself() {
     let dir = tempfile::tempdir().unwrap();
     let core = SynCore::new(config(&dir, None), None).unwrap();
 
@@ -131,7 +131,7 @@ async fn r20_direct_relay_targets_are_the_target_itself() {
 }
 
 #[tokio::test]
-async fn r20_direct_relay_targets_need_no_network() {
+async fn direct_relay_targets_need_no_network() {
     let serv = Arc::new(CountingServ::default());
     let prober = Arc::new(RecordingProber::default());
     let transport = ConnectorTransport::with_clients(direct(), RelayPolicy::Ask, None, serv.clone(), prober.clone());
@@ -144,7 +144,7 @@ async fn r20_direct_relay_targets_need_no_network() {
 }
 
 #[test]
-fn r21_constructor_does_not_read_the_relay_file() {
+fn constructor_does_not_read_the_relay_file() {
     let dir = tempfile::tempdir().unwrap();
     let unreachable = dir.path().join("no-such-folder/relay.json").to_string_lossy().into_owned();
     assert!(tokio::runtime::Handle::try_current().is_err());
@@ -155,7 +155,7 @@ fn r21_constructor_does_not_read_the_relay_file() {
 }
 
 #[test]
-fn r22_relay_target_debug_hides_the_host() {
+fn relay_target_debug_hides_the_host() {
     let target = RelayTarget { host: "10.11.12.13".into(), port: 5001 };
 
     let text = format!("{target:?}");

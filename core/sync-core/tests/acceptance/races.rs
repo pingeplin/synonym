@@ -4,7 +4,7 @@ use sync_core::{LocalMutation, StoreConfig, SyncError, SyncStore};
 use crate::support::{Env, find, ids, sorted, spawn_child, wait_ok};
 
 #[tokio::test]
-async fn s26_store_change_between_compare_and_write_skips_the_view() {
+async fn store_change_between_compare_and_write_skips_the_view() {
     let env = Env::new();
     let root = env.root();
     let x = env.fake.create_folder(&root, "x");
@@ -29,7 +29,7 @@ async fn s26_store_change_between_compare_and_write_skips_the_view() {
 }
 
 #[tokio::test]
-async fn s30_metadata_follows_each_visible_field_and_ignores_change_id() {
+async fn metadata_follows_each_visible_field_and_ignores_change_id() {
     let env = Env::new();
     let root = env.root();
     let folder = env.fake.create_folder(&root, "F");
@@ -79,7 +79,7 @@ async fn s30_metadata_follows_each_visible_field_and_ignores_change_id() {
 }
 
 #[tokio::test]
-async fn s31_enumeration_older_than_a_poll_is_listed_again() {
+async fn enumeration_older_than_a_poll_is_listed_again() {
     let env = Env::new();
     let root = env.root();
     let a = env.fake.create_folder(&root, "a");
@@ -98,7 +98,7 @@ async fn s31_enumeration_older_than_a_poll_is_listed_again() {
 }
 
 #[tokio::test]
-async fn s32_local_mutation_older_than_a_poll_is_corrected() {
+async fn local_mutation_older_than_a_poll_is_corrected() {
     let env = Env::new();
     let root = env.root();
     let f = env.fake.create_file(&root, "f", "v0");
@@ -118,7 +118,7 @@ async fn s32_local_mutation_older_than_a_poll_is_corrected() {
 }
 
 #[tokio::test]
-async fn s33_re_enumeration_replaces_children_and_unknown_folders_are_refused() {
+async fn re_enumeration_replaces_children_and_unknown_folders_are_refused() {
     let env = Env::new();
     let root = env.root();
     let folder = env.fake.create_folder(&root, "F");

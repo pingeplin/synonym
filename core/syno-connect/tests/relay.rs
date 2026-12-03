@@ -1,4 +1,4 @@
-//! R1–R17 of spec 2611.0008: connections through the HostApp's loopback CONNECT relay,
+//! The `syno-connect` relay scenarios of spec 2611.0008: connections through the HostApp's loopback CONNECT relay,
 //! against a fake proxy and a local TLS server. Names under `.test` (RFC 6761) resolve only
 //! inside the fake proxy, so a request that does not use the relay cannot reach the server.
 
@@ -138,10 +138,10 @@ async fn closed_port() -> u16 {
     listener.local_addr().unwrap().port()
 }
 
-// R1
+// "Relay file gives port and token"
 
 #[tokio::test]
-async fn r1_relay_file_gives_the_port_and_the_token_reaches_the_proxy() {
+async fn relay_file_gives_the_port_and_the_token_reaches_the_proxy() {
     let proxy = FakeProxy::start(Answer::Status(502)).await;
     let file = RelayFile::pointing_to(proxy.port, &TOKEN);
 
@@ -158,16 +158,16 @@ async fn r1_relay_file_gives_the_port_and_the_token_reaches_the_proxy() {
 }
 
 #[test]
-fn r1_missing_relay_file_is_none() {
+fn missing_relay_file_is_none() {
     let file = RelayFile::new();
 
     assert_eq!(file.source().current(), None);
 }
 
-// R2
+// "Relay file is reread only on change"
 
 #[test]
-fn r2_rereads_only_when_the_modification_time_or_size_changes() {
+fn rereads_only_when_the_modification_time_or_size_changes() {
     let file = RelayFile::new();
     let a = relay_text(41001, &TOKEN);
     let b = relay_text(42002, &OTHER_TOKEN);
@@ -197,10 +197,10 @@ fn r2_rereads_only_when_the_modification_time_or_size_changes() {
     assert_eq!(other_size, Some(RelayEndpoint::new(4303, TOKEN)));
 }
 
-// R3
+// "Malformed relay file is ignored"
 
 #[test]
-fn r3_invalid_relay_files_are_none() {
+fn invalid_relay_files_are_none() {
     let hex = hex_of(&TOKEN);
     let cases = [
         "not json".to_owned(),
@@ -220,7 +220,7 @@ fn r3_invalid_relay_files_are_none() {
 }
 
 #[tokio::test]
-async fn r3_uppercase_token_is_valid_and_sent_in_lowercase() {
+async fn uppercase_token_is_valid_and_sent_in_lowercase() {
     let proxy = FakeProxy::start(Answer::Status(502)).await;
     let file = RelayFile::new();
     file.write(&format!(r#"{{"port": {}, "token": "{}"}}"#, proxy.port, hex_of(&SEARCHABLE_TOKEN).to_uppercase()));
@@ -237,17 +237,17 @@ async fn r3_uppercase_token_is_valid_and_sent_in_lowercase() {
 }
 
 #[test]
-fn r3_other_keys_are_ignored() {
+fn other_keys_are_ignored() {
     let file = RelayFile::new();
     file.write(&format!(r#"{{"port": 41234, "token": "{}", "v": 1}}"#, hex_of(&TOKEN)));
 
     assert_eq!(file.source().current().map(|r| r.port()), Some(41234));
 }
 
-// R4
+// "Request goes through the relay"
 
 #[tokio::test]
-async fn r4_request_goes_through_the_relay() {
+async fn request_goes_through_the_relay() {
     let leaf = Leaf::self_signed(&[NAS_HOST]);
     let server = nas(&leaf).await;
     let proxy = tunnel_to(&server, NAS_HOST).await;
@@ -262,7 +262,7 @@ async fn r4_request_goes_through_the_relay() {
 }
 
 #[tokio::test]
-async fn r4_without_the_relay_the_test_name_does_not_resolve() {
+async fn without_the_relay_the_test_name_does_not_resolve() {
     let leaf = Leaf::self_signed(&[NAS_HOST]);
     let server = nas(&leaf).await;
     let proxy = tunnel_to(&server, NAS_HOST).await;
@@ -277,10 +277,10 @@ async fn r4_without_the_relay_the_test_name_does_not_resolve() {
     assert_eq!(server.accepted(), 0);
 }
 
-// R5
+// "Pinning holds through the proxy"
 
 #[tokio::test]
-async fn r5_pinning_and_certificate_errors_are_unchanged_through_the_relay() {
+async fn pinning_and_certificate_errors_are_unchanged_through_the_relay() {
     let leaf = Leaf::self_signed(&[NAS_HOST]);
     let server = TestServer::with_cert(vec![leaf.cert.clone()], leaf.clone_key(), pingpong_handler).await;
     let proxy = tunnel_to(&server, NAS_HOST).await;
@@ -303,7 +303,7 @@ async fn r5_pinning_and_certificate_errors_are_unchanged_through_the_relay() {
 }
 
 #[tokio::test]
-async fn r5_wrong_pin_through_the_relay_sends_no_request() {
+async fn wrong_pin_through_the_relay_sends_no_request() {
     let leaf = Leaf::self_signed(&[NAS_HOST]);
     let server = nas(&leaf).await;
     let proxy = tunnel_to(&server, NAS_HOST).await;
@@ -319,10 +319,10 @@ async fn r5_wrong_pin_through_the_relay_sends_no_request() {
     assert!(server.requests().is_empty());
 }
 
-// R6
+// "Resolution passes the relay to every call"
 
 #[tokio::test]
-async fn r6_resolution_passes_the_relay_to_every_probe_and_serv_request() {
+async fn resolution_passes_the_relay_to_every_probe_and_serv_request() {
     let info = fixture("server_info_dev");
     let id = server_id(&info);
     let file = RelayFile::pointing_to(45678, &TOKEN);
@@ -344,7 +344,7 @@ async fn r6_resolution_passes_the_relay_to_every_probe_and_serv_request() {
 }
 
 #[tokio::test]
-async fn r6_without_a_relay_source_nothing_uses_a_relay() {
+async fn without_a_relay_source_nothing_uses_a_relay() {
     let info = fixture("server_info_dev");
     let id = server_id(&info);
     let _file = RelayFile::pointing_to(45678, &TOKEN);
@@ -359,10 +359,10 @@ async fn r6_without_a_relay_source_nothing_uses_a_relay() {
     assert!(prober.calls().iter().all(|c| c.relay.is_none()));
 }
 
-// R7
+// "Relay change triggers a new resolution"
 
 #[tokio::test]
-async fn r7_a_new_relay_file_resolves_again_and_builds_new_clients() {
+async fn a_new_relay_file_resolves_again_and_builds_new_clients() {
     let leaf = Leaf::self_signed(&[NAS_HOST]);
     let server = nas(&leaf).await;
     let proxy_a = tunnel_to(&server, NAS_HOST).await;
@@ -387,10 +387,10 @@ async fn r7_a_new_relay_file_resolves_again_and_builds_new_clients() {
     assert_eq!(proxy_a.accepted(), accepted_a);
 }
 
-// R8
+// "Deleted relay file returns to direct"
 
 #[tokio::test]
-async fn r8_deleted_relay_file_connects_directly_without_a_failure() {
+async fn deleted_relay_file_connects_directly_without_a_failure() {
     let leaf = Leaf::self_signed(&[NAS_HOST]);
     let server = nas(&leaf).await;
     let proxy = FakeProxy::start(Answer::Tunnel).await;
@@ -413,10 +413,10 @@ async fn r8_deleted_relay_file_connects_directly_without_a_failure() {
     assert_eq!(proxy.accepted(), accepted_before);
 }
 
-// R9
+// "Dead relay falls back after one failure"
 
 #[tokio::test]
-async fn r9_refused_relay_is_dropped_after_one_control_failure() {
+async fn refused_relay_is_dropped_after_one_control_failure() {
     let leaf = Leaf::self_signed(&[NAS_HOST]);
     let server = nas(&leaf).await;
     let proxy_a = FakeProxy::start(Answer::Tunnel).await;
@@ -451,10 +451,10 @@ async fn r9_refused_relay_is_dropped_after_one_control_failure() {
     assert_eq!(last_relay(&prober), Some(proxy_b.endpoint(OTHER_TOKEN)));
 }
 
-// R10
+// "Relay already dead at resolution"
 
 #[tokio::test]
-async fn r10_resolution_through_a_dead_relay_fails_once_then_connects_directly() {
+async fn resolution_through_a_dead_relay_fails_once_then_connects_directly() {
     let file = RelayFile::pointing_to(closed_port().await, &TOKEN);
     let prober = Arc::new(RelayAware::default());
     let cfg = ConnectorConfig { relay: Some(file.source()), ..ConnectorConfig::default() };
@@ -492,10 +492,10 @@ impl Prober for RelayAware {
     }
 }
 
-// R11
+// "Live relay refusals do not mark it dead"
 
 #[tokio::test]
-async fn r11_a_relay_that_answers_is_not_dead() {
+async fn a_relay_that_answers_is_not_dead() {
     for status in [403, 407, 502] {
         let leaf = Leaf::self_signed(&[NAS_HOST]);
         let server = nas(&leaf).await;
@@ -545,7 +545,7 @@ async fn unanswered_port() -> (tokio::net::TcpListener, Vec<std::net::TcpStream>
 }
 
 #[tokio::test]
-async fn r11_a_relay_port_check_that_times_out_does_not_mark_it_dead() {
+async fn a_relay_port_check_that_times_out_does_not_mark_it_dead() {
     let (_listener, _held, port) = unanswered_port().await;
     let file = RelayFile::pointing_to(port, &TOKEN);
     let source = file.source();
@@ -568,7 +568,7 @@ async fn r11_a_relay_port_check_that_times_out_does_not_mark_it_dead() {
 }
 
 #[tokio::test]
-async fn r10_a_resolution_failure_with_a_timed_out_port_check_keeps_the_relay() {
+async fn a_resolution_failure_with_a_timed_out_port_check_keeps_the_relay() {
     let (_listener, _held, port) = unanswered_port().await;
     let file = RelayFile::pointing_to(port, &TOKEN);
     let prober = Arc::new(RelayAware::default());
@@ -585,10 +585,10 @@ async fn r10_a_resolution_failure_with_a_timed_out_port_check_keeps_the_relay() 
     assert!(connector.uses_relay());
 }
 
-// R12
+// "Endpoint and relay share one pool"
 
 #[tokio::test]
-async fn r12_one_endpoint_and_relay_share_a_connection_per_channel() {
+async fn one_endpoint_and_relay_share_a_connection_per_channel() {
     let leaf = Leaf::self_signed(&[NAS_HOST]);
     let server = nas(&leaf).await;
     let proxy = tunnel_to(&server, NAS_HOST).await;
@@ -606,10 +606,10 @@ async fn r12_one_endpoint_and_relay_share_a_connection_per_channel() {
     assert_eq!(server.requests().len(), 3);
 }
 
-// R13
+// "Serv client works with and without relay"
 
 #[tokio::test]
-async fn r13_serv_php_goes_through_the_relay_and_the_client_is_not_fixed() {
+async fn serv_php_goes_through_the_relay_and_the_client_is_not_fixed() {
     let ca = TestCa::new();
     let leaf = ca.issue(&["serv.relay.test", "127.0.0.1"]);
     let server = TestServer::with_cert(vec![leaf.cert.clone()], leaf.clone_key(), |_| {
@@ -630,7 +630,7 @@ async fn r13_serv_php_goes_through_the_relay_and_the_client_is_not_fixed() {
     assert_eq!(proxy.accepted(), accepted_after_relay);
 }
 
-// R14, R14b, R15, R15b
+// "Allow list holds QuickConnect candidates", "Direct target needs no Serv lookup", "Unresolved QuickConnect target resolves once", "Ask policy still records candidates"
 
 fn targets(list: &[(&str, u16)]) -> HashSet<(String, u16)> {
     list.iter().map(|(h, p)| (h.to_string(), *p)).collect()
@@ -665,7 +665,7 @@ fn only_relay_answers(server_id: String) -> Arc<FakeProber> {
 }
 
 #[tokio::test]
-async fn r14_targets_are_every_candidate_of_the_reply() {
+async fn targets_are_every_candidate_of_the_reply() {
     let info = fixture("server_info_full");
     let prober = only_relay_answers(server_id(&info));
     let cfg = ConnectorConfig { relay_policy: RelayPolicy::Allow, ..ConnectorConfig::default() };
@@ -678,7 +678,7 @@ async fn r14_targets_are_every_candidate_of_the_reply() {
 }
 
 #[tokio::test]
-async fn r14_targets_include_the_relay_of_request_tunnel() {
+async fn targets_include_the_relay_of_request_tunnel() {
     let info = fixture("server_info_dev");
     let tunnel = fixture("request_tunnel_dev");
     let serv = FakeServ::new(move |_, _, body| match body["command"].as_str() {
@@ -698,7 +698,7 @@ async fn r14_targets_include_the_relay_of_request_tunnel() {
 }
 
 #[tokio::test]
-async fn r14b_direct_target_needs_no_network() {
+async fn direct_target_needs_no_network() {
     let serv = FakeServ::new(|_, _, _| unreachable!());
     let prober = FakeProber::new(|_| Probe::now(ok_pong()));
     let target = Target::Direct { host: "nas.example".into(), port: 5001, trusted_sha256: None };
@@ -711,7 +711,7 @@ async fn r14b_direct_target_needs_no_network() {
 }
 
 #[tokio::test]
-async fn r15_unresolved_quickconnect_resolves_once_for_concurrent_calls() {
+async fn unresolved_quickconnect_resolves_once_for_concurrent_calls() {
     let info = fixture("server_info_full");
     let serv = FakeServ::info(info);
     let prober = FakeProber::new(|_| Probe::now(refused()));
@@ -725,7 +725,7 @@ async fn r15_unresolved_quickconnect_resolves_once_for_concurrent_calls() {
 }
 
 #[tokio::test]
-async fn r15_serv_failure_gives_an_empty_list_and_is_not_recorded() {
+async fn serv_failure_gives_an_empty_list_and_is_not_recorded() {
     let serv = FakeServ::new(|_, _, _| Err(ConnectError::Network("down".into())));
     let prober = FakeProber::new(|_| Probe::now(refused()));
     let connector = Connector::new(quickconnect("qc"), ConnectorConfig::default(), serv.clone(), prober);
@@ -750,7 +750,7 @@ impl ServClient for StalledServ {
 }
 
 #[tokio::test(start_paused = true)]
-async fn r15_silent_serv_gives_up_after_ten_seconds() {
+async fn silent_serv_gives_up_after_ten_seconds() {
     let prober = FakeProber::new(|_| Probe::now(refused()));
     let connector = Connector::new(quickconnect("qc"), ConnectorConfig::default(), Arc::new(StalledServ), prober);
     let started = tokio::time::Instant::now();
@@ -762,7 +762,7 @@ async fn r15_silent_serv_gives_up_after_ten_seconds() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn r15_returns_when_get_server_info_answers_without_waiting_for_probes() {
+async fn returns_when_get_server_info_answers_without_waiting_for_probes() {
     let info = fixture("server_info_full");
     let prober = FakeProber::new(|_| Probe::After(Duration::from_secs(30), refused()));
     let connector = Connector::new(quickconnect("qc"), ConnectorConfig::default(), FakeServ::info(info), prober);
@@ -775,7 +775,7 @@ async fn r15_returns_when_get_server_info_answers_without_waiting_for_probes() {
 }
 
 #[tokio::test]
-async fn r15b_ask_still_records_the_candidates() {
+async fn ask_still_records_the_candidates() {
     let info = fixture("server_info_full");
     let serv = FakeServ::info(info);
     let prober = FakeProber::new(|_| Probe::now(refused()));
@@ -789,10 +789,10 @@ async fn r15b_ask_still_records_the_candidates() {
     assert_eq!(serv.count("request_tunnel"), 0);
 }
 
-// R16, R17
+// "Token never appears in output", "Proxy 407 is a network error"
 
 #[tokio::test]
-async fn r16_r17_token_never_appears_in_output_and_407_is_a_network_error() {
+async fn token_never_appears_in_output_and_407_is_a_network_error() {
     let hex = hex_of(&SEARCHABLE_TOKEN);
     let proxy = FakeProxy::start(Answer::Status(407)).await;
     let file = RelayFile::pointing_to(proxy.port, &SEARCHABLE_TOKEN);

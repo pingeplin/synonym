@@ -39,7 +39,7 @@ where
 
 #[tokio::test]
 #[ignore]
-async fn s25_basic_flow() {
+async fn basic_flow() {
     with_sandbox(DriveConfig::default(), |sb| async move {
         let views = sb.client.list_views().await.unwrap();
         assert_eq!(views.iter().filter(|v| v.kind == ViewKind::MyDrive).count(), 1);
@@ -70,7 +70,7 @@ async fn s25_basic_flow() {
 
 #[tokio::test]
 #[ignore]
-async fn s27_id_paths_match_ordinary_paths() {
+async fn id_paths_match_ordinary_paths() {
     with_sandbox(DriveConfig::default(), |sb| async move {
         let folder_path = format!("/mydrive/{}", sb.folder_name);
         let x = sb.upload_bytes(&sb.folder, "x.txt", b"x content", MTIME).await;
@@ -138,7 +138,7 @@ async fn s27_id_paths_match_ordinary_paths() {
 
 #[tokio::test]
 #[ignore]
-async fn s28_s29_s30_identity_hash_and_versions() {
+async fn identity_hash_and_versions() {
     with_sandbox(DriveConfig::default(), |sb| async move {
         let first = sb.upload_bytes(&sb.folder, "x.txt", b"first content", MTIME).await;
         let renamed = sb.rename(&first.file_id, "x2.txt").await;
@@ -167,7 +167,7 @@ async fn revisions(id: &FileId) -> u64 {
 
 #[tokio::test]
 #[ignore]
-async fn s31_logged_out_session_error_code() {
+async fn logged_out_session_error_code() {
     let (files, team_folders) = with_raw(|r| async move {
         let env = LiveEnv::from_env();
         let (stale, _) = Raw::login(&env, r.ch.clone(), r.info.clone()).await.unwrap();
@@ -187,7 +187,7 @@ async fn s31_logged_out_session_error_code() {
 
 #[tokio::test]
 #[ignore]
-async fn s32_two_sessions_of_one_account() {
+async fn two_sessions_of_one_account() {
     let env = LiveEnv::from_env();
     let a = connect(&env, Arc::new(PinnedTransport::new(&env)), DriveConfig::default()).await;
     let b = connect(&env, Arc::new(PinnedTransport::new(&env)), DriveConfig::default()).await;
@@ -208,7 +208,7 @@ async fn s32_two_sessions_of_one_account() {
 
 #[tokio::test]
 #[ignore]
-async fn s43_not_found_codes() {
+async fn not_found_codes() {
     with_sandbox(DriveConfig::default(), |sb| async move {
         let x = sb.upload_bytes(&sb.folder, "x.txt", b"x", MTIME).await;
         let deleted = sb.delete(&x.file_id).await;
@@ -240,7 +240,7 @@ async fn s43_not_found_codes() {
 
 #[tokio::test]
 #[ignore]
-async fn s44_wrong_password_code() {
+async fn wrong_password_code() {
     if std::env::var("HM_TEST_ALLOW_BAD_LOGIN").as_deref() != Ok("1") {
         println!("S44 SKIPPED: set HM_TEST_ALLOW_BAD_LOGIN=1 to try one bad login");
         return;
@@ -256,7 +256,7 @@ async fn s44_wrong_password_code() {
 
 #[tokio::test]
 #[ignore]
-async fn s47_enforced_two_factor_code() {
+async fn enforced_two_factor_code() {
     let Ok(account) = std::env::var("HM_TEST_ENFORCED_2FA_ACCOUNT") else {
         println!("S47 SKIPPED: HM_TEST_ENFORCED_2FA_ACCOUNT is not set");
         return;
@@ -276,7 +276,7 @@ async fn s47_enforced_two_factor_code() {
 
 #[tokio::test]
 #[ignore]
-async fn s33_two_factor_login() {
+async fn two_factor_login() {
     let Ok(account) = std::env::var("HM_TEST_2FA_ACCOUNT") else {
         println!("S33 SKIPPED: HM_TEST_2FA_ACCOUNT is not set");
         return;

@@ -6,7 +6,7 @@ use crate::error::from_drive;
 use crate::{CoreError, StorageQuota};
 
 #[tokio::test]
-async fn s59_storage_quota_logs_in_and_returns_the_quota() {
+async fn storage_quota_logs_in_and_returns_the_quota() {
     let env = Env::new();
     env.drive.set_quota(Some(Quota { quota_mb: 4096, used_mb: 1024 }));
 
@@ -19,7 +19,7 @@ async fn s59_storage_quota_logs_in_and_returns_the_quota() {
 }
 
 #[tokio::test]
-async fn s59_storage_quota_is_none_when_the_nas_reports_none() {
+async fn storage_quota_is_none_when_the_nas_reports_none() {
     let env = Env::new();
 
     let quota = env.core.storage_quota().await;
@@ -29,7 +29,7 @@ async fn s59_storage_quota_is_none_when_the_nas_reports_none() {
 }
 
 #[tokio::test]
-async fn s60_storage_quota_maps_an_api_error_like_other_calls() {
+async fn storage_quota_maps_an_api_error_like_other_calls() {
     let env = Env::new();
     let error = DriveError::Api { code: 9999, api: "SYNO.SynologyDrive.Info".into(), method: "quota".into() };
     env.drive.fail_next(Method::Quota, error.clone());
@@ -42,7 +42,7 @@ async fn s60_storage_quota_maps_an_api_error_like_other_calls() {
 }
 
 #[tokio::test]
-async fn s60_storage_quota_replaces_an_expired_session_once() {
+async fn storage_quota_replaces_an_expired_session_once() {
     let env = Env::new();
     env.drive.set_quota(Some(Quota { quota_mb: 0, used_mb: 300 }));
     env.drive.fail_next(Method::Quota, DriveError::SessionExpired);
@@ -55,7 +55,7 @@ async fn s60_storage_quota_replaces_an_expired_session_once() {
 }
 
 #[tokio::test]
-async fn s60_storage_quota_without_a_password_is_not_authenticated() {
+async fn storage_quota_without_a_password_is_not_authenticated() {
     let env = Env::with(Options { secrets: None, ..Options::default() });
     env.drive.set_quota(Some(Quota { quota_mb: 4096, used_mb: 1024 }));
 

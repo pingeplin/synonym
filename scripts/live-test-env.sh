@@ -4,9 +4,10 @@
 # Reads the test account from 1Password into environment variables, then runs <command>.
 # HM_TEST_BASE_URL and HM_TEST_CERT_SHA256 come from the item fields `base_url` and
 # `cert_sha256`; when the item has no such field, the value already in the environment is used.
-# Optional 2FA account (S33): HM_TEST_2FA_ACCOUNT + HM_TEST_2FA_OP_ITEM -> HM_TEST_2FA_PASSWORD.
-# Optional account with enforced 2FA that is not set up (S47): HM_TEST_ENFORCED_2FA_ACCOUNT +
-# HM_TEST_ENFORCED_2FA_OP_ITEM -> HM_TEST_ENFORCED_2FA_PASSWORD.
+# Optional 2FA account (spec 2611.0004 "Live two-factor sign-in flow"):
+# HM_TEST_2FA_ACCOUNT + HM_TEST_2FA_OP_ITEM -> HM_TEST_2FA_PASSWORD.
+# Optional account with enforced 2FA that is not set up (spec 2611.0004 "Live enforced two-factor
+# error code"): HM_TEST_ENFORCED_2FA_ACCOUNT + HM_TEST_ENFORCED_2FA_OP_ITEM -> HM_TEST_ENFORCED_2FA_PASSWORD.
 set -euo pipefail
 
 : "${HM_TEST_OP_ITEM:?set HM_TEST_OP_ITEM to the 1Password item id of the test account}"

@@ -10,7 +10,7 @@ fn runtime() -> tokio::runtime::Runtime {
 }
 
 #[test]
-fn s23_two_threads_and_a_child_process_write_one_database() {
+fn two_threads_and_a_child_process_write_one_database() {
     let env = Env::new();
     let root = env.root();
     let l = env.fake.create_folder(&root, "L");

@@ -22,7 +22,7 @@ struct SyncProgress: Equatable {
     let rateText: String
 }
 
-/// One running transfer in the menu (spec 2611.0007, H84).
+/// One running transfer in the menu (spec 2611.0007, "Active transfer row shows progress").
 struct ActiveTransferRow: Equatable, Identifiable {
     let id: String
     let sign: TransferSign
@@ -51,7 +51,7 @@ struct ActiveTransferRow: Equatable, Identifiable {
     }
 }
 
-/// One finished transfer below 「最近完成」 (spec 2611.0007, H85).
+/// One finished transfer below 「最近完成」 (spec 2611.0007, "Menu lists recent transfers").
 struct RecentTransferRow: Equatable, Identifiable {
     static let retryTitle = "重試"
 
@@ -84,7 +84,8 @@ struct RecentTransferRow: Equatable, Identifiable {
     }
 }
 
-/// What the menu shows of the transfers and the issues (spec 2611.0007, H83–H87).
+/// What the menu shows of the transfers and the issues (spec 2611.0007, "Menu shows sync progress"
+/// to "Menu shows the issue count notice").
 struct SyncStatusModel: Equatable {
     static let activeCap = 3
     static let recentCap = 4

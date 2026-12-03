@@ -2,7 +2,7 @@ import Shared
 import XCTest
 
 /// The transfers and the issue notice in the menu, and the menu-bar mark with issues
-/// (spec 2611.0007, H80–H87).
+/// (spec 2611.0007, "Menu bar icon shows issues while running" to "Menu shows the issue count notice").
 @MainActor
 final class SyncListTests: XCTestCase {
     private static let taipei = TimeZone(secondsFromGMT: 8 * 3600)!
@@ -63,9 +63,9 @@ final class SyncListTests: XCTestCase {
         RecentTransferRow(transfer, now: Self.now, timeZone: Self.taipei)
     }
 
-    // MARK: H80
+    // MARK: "Menu bar icon shows issues while running"
 
-    func testH80IssuesTurnOnlyTheRunningMarkIntoAttention() {
+    func testIssuesTurnOnlyTheRunningMarkIntoAttention() {
         XCTAssertEqual(Self.states.map { MarkVariant(state: $0, hasIssues: true) }, [
             .notReady, .notReady, .attention, .attention, .offline, .attention,
             .attention, .attention, .notReady,
@@ -74,12 +74,12 @@ final class SyncListTests: XCTestCase {
         ])
     }
 
-    func testH80WithoutIssuesTheMarkIsTheMarkOfTheState() {
+    func testWithoutIssuesTheMarkIsTheMarkOfTheState() {
         XCTAssertEqual(Self.states.map { MarkVariant(state: $0, hasIssues: false) }, Self.states.map(MarkVariant.init))
         XCTAssertEqual(MarkVariant(state: .running(lastSync: nil), hasIssues: false), .connected)
     }
 
-    func testH80TheControllerMarkFollowsTheIssuesOfTheFile() async {
+    func testTheControllerMarkFollowsTheIssuesOfTheFile() async {
         let h = Harness()
         await h.signedIn()
         let before = h.controller.markVariant
@@ -95,9 +95,9 @@ final class SyncListTests: XCTestCase {
         XCTAssertEqual(h.controller.markVariant, .connected)
     }
 
-    // MARK: H81
+    // MARK: "Transfer size text uses decimal units"
 
-    func testH81SizeText() {
+    func testSizeText() {
         let sizes: [UInt64] = [
             0, 999, 1000, 1499, 1500, 999_499, 999_500, 84_000_000, 52_149_999, 999_949_999, 999_950_000, 2_560_000_000,
         ]
@@ -106,37 +106,37 @@ final class SyncListTests: XCTestCase {
         ])
     }
 
-    func testH81PairUsesTheUnitOfTheTotalOnce() {
+    func testPairUsesTheUnitOfTheTotalOnce() {
         XCTAssertEqual(TransferSize.pair(done: 61_300_000, total: 161_600_000), "61.3 / 161.6 MB")
         XCTAssertEqual(TransferSize.pair(done: 500, total: 2_000_000), "0.0 / 2.0 MB")
         XCTAssertEqual(TransferSize.pair(done: 1500, total: 900_000), "2 / 900 KB")
         XCTAssertEqual(TransferSize.pair(done: 5, total: 0), "—")
     }
 
-    // MARK: H82
+    // MARK: "Clock text uses 12-hour time"
 
-    func testH82ClockTextOfToday() {
+    func testClockTextOfToday() {
         let times: [Int64] = [Self.afternoon, 1_794_499_500_000, 1_794_542_400_000, 1_794_532_020_000]
         XCTAssertEqual(times.map { ClockText.text(milliseconds: $0, now: Self.now, timeZone: Self.taipei) }, [
             "下午 2:41", "上午 12:05", "下午 12:00", "上午 9:07",
         ])
     }
 
-    func testH82AnotherDayAddsTheMonthAndTheDay() {
+    func testAnotherDayAddsTheMonthAndTheDay() {
         let yesterday: Int64 = 1_794_465_660_000
         XCTAssertEqual(ClockText.text(milliseconds: yesterday, now: Self.now, timeZone: Self.taipei), "11/12 下午 2:41")
     }
 
-    func testH82TheTimeZoneDecidesTheHourAndTheDay() {
+    func testTheTimeZoneDecidesTheHourAndTheDay() {
         let utc = TimeZone(secondsFromGMT: 0)!
         XCTAssertEqual(ClockText.text(milliseconds: Self.afternoon, now: Self.afternoon, timeZone: utc), "上午 6:41")
         // 00:05 on the 13th in UTC+8 is 16:05 on the 12th in UTC; `now` is 15:00 on the 13th there.
         XCTAssertEqual(ClockText.text(milliseconds: 1_794_499_500_000, now: Self.now, timeZone: utc), "11/12 下午 4:05")
     }
 
-    // MARK: H83
+    // MARK: "Menu shows sync progress"
 
-    func testH83RunningTransfersReplaceTheTitleTheDetailsAndTheAction() {
+    func testRunningTransfersReplaceTheTitleTheDetailsAndTheAction() {
         let transfers = [
             active("a", done: 52_100_000, total: 84_000_000, startedAt: 1),
             active("b", .upload, done: 1_900_000, total: 4_200_000, startedAt: 2),
@@ -161,13 +161,13 @@ final class SyncListTests: XCTestCase {
         XCTAssertTrue(shown.sync.hasList)
     }
 
-    func testH83RowsFollowTheStartOrderOfTheDigest() {
+    func testRowsFollowTheStartOrderOfTheDigest() {
         let transfers = [active("late", startedAt: 9), active("early", startedAt: 1), active("middle", startedAt: 5), active("last", startedAt: 10)]
 
         XCTAssertEqual(model(digest(transfers)).sync.activeRows.map(\.id), ["early", "middle", "late"])
     }
 
-    func testH83ExactlyTheCapHasNoMoreLine() {
+    func testExactlyTheCapHasNoMoreLine() {
         let three = model(digest([active("a"), active("b"), active("c")]))
         let four = model(digest([active("a"), active("b"), active("c"), active("d")]))
 
@@ -179,21 +179,21 @@ final class SyncListTests: XCTestCase {
         XCTAssertEqual(four.sync.moreLine, "還有 1 個項目")
     }
 
-    func testH83OneTransferWithoutASize() {
+    func testOneTransferWithoutASize() {
         let shown = model(digest([active("a")]))
 
         XCTAssertEqual(shown.title, "正在同步 1 個項目")
         XCTAssertEqual(shown.sync.progress, SyncProgress(fraction: 0, sizeText: "—", rateText: "下載：—　上傳：—"))
     }
 
-    func testH83RunningTransfersHideTheRecentOnes() {
+    func testRunningTransfersHideTheRecentOnes() {
         let shown = model(digest([active("a"), finished("done", .download)]))
 
         XCTAssertEqual(shown.sync.activeRows.map(\.id), ["a"])
         XCTAssertEqual(shown.sync.recentRows, [])
     }
 
-    func testH83WithoutActivityTheModelIsTheOneOfH45() {
+    func testWithoutActivityTheModelIsTheOneOfH45() {
         let rate = TrafficRate(up: 1, down: 2)
         for state in Self.states {
             let shown = model(.empty, state: state, rate: rate)
@@ -202,9 +202,9 @@ final class SyncListTests: XCTestCase {
         }
     }
 
-    // MARK: H84
+    // MARK: "Active transfer row shows progress"
 
-    func testH84DownloadRow() {
+    func testDownloadRow() {
         var transfer = active("t1", .download, done: 52_100_000, total: 84_000_000)
         transfer.name = "專案簡報.key"
 
@@ -219,7 +219,7 @@ final class SyncListTests: XCTestCase {
         XCTAssertEqual(row.percent, "62%")
     }
 
-    func testH84UploadRow() {
+    func testUploadRow() {
         let row = ActiveTransferRow(active("t2", .upload, done: 1_900_000, total: 4_200_000))
 
         XCTAssertEqual(row.sign, .upload)
@@ -228,14 +228,14 @@ final class SyncListTests: XCTestCase {
         XCTAssertEqual(row.percent, "45%")
     }
 
-    func testH84PercentIsRoundedAndFullOnlyWhenDone() {
+    func testPercentIsRoundedAndFullOnlyWhenDone() {
         let pairs: [(UInt64, UInt64)] = [(7_300_000, 40_600_000), (174, 1000), (175, 1000), (1, 1000), (995, 1000), (999, 1000), (1000, 1000)]
         let percents = pairs.map { ActiveTransferRow(active("t", done: $0.0, total: $0.1)).percent }
 
         XCTAssertEqual(percents, ["18%", "17%", "18%", "0%", "99%", "99%", "100%"])
     }
 
-    func testH84WithoutATotalThereIsNoSizeAndNoPercent() {
+    func testWithoutATotalThereIsNoSizeAndNoPercent() {
         let row = ActiveTransferRow(active("t", .upload, done: 500, total: 0))
 
         XCTAssertEqual(row.fraction, 0)
@@ -243,16 +243,16 @@ final class SyncListTests: XCTestCase {
         XCTAssertNil(row.percent)
     }
 
-    func testH84MoreDoneThanTheTotalIsFull() {
+    func testMoreDoneThanTheTotalIsFull() {
         let row = ActiveTransferRow(active("t", done: 2000, total: 1000))
 
         XCTAssertEqual(row.fraction, 1)
         XCTAssertEqual(row.percent, "100%")
     }
 
-    // MARK: H85
+    // MARK: "Menu lists recent transfers"
 
-    func testH85RecentRowsAreTheFirstFourOfTheDigest() {
+    func testRecentRowsAreTheFirstFourOfTheDigest() {
         let transfers = [
             finished("done-1", .download, at: 1000),
             finished("failed-old", .upload, at: 500, failed: .quota),
@@ -280,7 +280,7 @@ final class SyncListTests: XCTestCase {
         XCTAssertEqual(shown.body, .sync)
     }
 
-    func testH85CompletedRow() {
+    func testCompletedRow() {
         var transfer = finished("t1", .download, total: 84_000_000)
         transfer.name = "專案簡報.key"
 
@@ -295,13 +295,13 @@ final class SyncListTests: XCTestCase {
         XCTAssertNil(row.retry)
     }
 
-    func testH85CompletedUploadWithoutASizeOrAFinishTime() {
+    func testCompletedUploadWithoutASizeOrAFinishTime() {
         XCTAssertEqual(recentRow(finished("t", .upload, total: 4_200_000, at: 1_794_552_000_000)).detail, "已上傳 · 4.2 MB · 下午 2:40")
         XCTAssertEqual(recentRow(finished("t", .upload, at: Self.afternoon)).detail, "已上傳 · 下午 2:41")
         XCTAssertEqual(recentRow(finished("t", .upload, at: nil, startedAt: 1_794_532_020_000)).detail, "已上傳 · 上午 9:07")
     }
 
-    func testH85FailedRowOfEachErrorClass() {
+    func testFailedRowOfEachErrorClass() {
         let classes: [ErrorClass?] = [.quota, .illegalName, .permission, .locked, .other, nil]
 
         let rows = classes.map { recentRow(finished("t", .upload, total: 1000, failed: .some($0))) }
@@ -317,14 +317,14 @@ final class SyncListTests: XCTestCase {
         XCTAssertEqual(RecentTransferRow.retryTitle, "重試")
     }
 
-    func testH85FailedDownload() {
+    func testFailedDownload() {
         XCTAssertEqual(recentRow(finished("t", .download, failed: .some(.other))).detail, "下載失敗")
         XCTAssertEqual(recentRow(finished("t", .download, failed: .some(.locked))).detail, "下載失敗 · 檔案被鎖定")
     }
 
-    // MARK: H86
+    // MARK: "Sync list shows only while running"
 
-    func testH86OnlyRunningShowsTheTransfers() {
+    func testOnlyRunningShowsTheTransfers() {
         let both = digest([active("a", done: 1, total: 2), finished("done", .download)])
         let rate = TrafficRate(up: 1, down: 2)
 
@@ -342,7 +342,7 @@ final class SyncListTests: XCTestCase {
         }
     }
 
-    func testH86TheControllerMenuModelCarriesTheDigest() async {
+    func testTheControllerMenuModelCarriesTheDigest() async {
         let h = Harness()
         await h.signedIn()
         await h.clock.advance(to: 10)
@@ -358,7 +358,7 @@ final class SyncListTests: XCTestCase {
         XCTAssertEqual(h.controller.menuModel.sync.activeRows.map(\.detail), ["上傳中 · 1.0 MB / 4.0 MB"])
     }
 
-    func testH86TheControllerGivesItsTimeToTheRecentRows() async {
+    func testTheControllerGivesItsTimeToTheRecentRows() async {
         let h = Harness()
         await h.signedIn()
         await h.clock.advance(to: 10)
@@ -375,9 +375,9 @@ final class SyncListTests: XCTestCase {
         XCTAssertFalse(time.contains("/"))
     }
 
-    // MARK: H87
+    // MARK: "Menu shows the issue count notice"
 
-    func testH87IssueNoticeCountsTheIssuesInEachState() {
+    func testIssueNoticeCountsTheIssuesInEachState() {
         let three = digest(issues: [issue("a"), issue("b"), issue("c")])
 
         for state in Self.states {
@@ -388,14 +388,14 @@ final class SyncListTests: XCTestCase {
         XCTAssertEqual(SyncStatusModel.issueButtonTitle, "查看")
     }
 
-    func testH87TheNoticeStaysWhileTransfersRun() {
+    func testTheNoticeStaysWhileTransfersRun() {
         let shown = model(digest([active("a")], issues: [issue("a")]))
 
         XCTAssertEqual(shown.title, "正在同步 1 個項目")
         XCTAssertEqual(shown.sync.issueNotice, "1 個項目無法同步")
     }
 
-    func testH87NoIssuesNoNotice() {
+    func testNoIssuesNoNotice() {
         XCTAssertNil(model(digest([finished("done", .download)])).sync.issueNotice)
     }
 }

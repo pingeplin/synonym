@@ -38,9 +38,9 @@ fn parse_fingerprint(text: &str) -> [u8; 32] {
     out
 }
 
-/// Clients from `syno-connect` (the only place that may verify certificates, spec 2611.0003 S17),
+/// Clients from `syno-connect` (the only place that may verify certificates, spec 2611.0003 "Core has no trust-all code"),
 /// pinned to the leaf certificate's SHA-256. Its clients offer only HTTP/1.1, so aborting a request
-/// closes the TCP connection (S26).
+/// closes the TCP connection ("Live upload and download resume").
 pub struct PinnedTransport {
     channels: Channels,
 }

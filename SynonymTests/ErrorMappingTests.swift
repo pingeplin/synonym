@@ -35,7 +35,7 @@ final class ErrorMappingTests: XCTestCase {
         ].map(example)
     }
 
-    func testX6EveryCoreErrorMapsAsTheTableSays() {
+    func testEveryCoreErrorMapsAsTheTableSays() {
         let cocoa = NSCocoaErrorDomain
         let app = ("tech.radiw.synonym", 1)
         let table: [String: (String, Int)] = [
@@ -69,7 +69,7 @@ final class ErrorMappingTests: XCTestCase {
         }
     }
 
-    func testX10EveryCoreErrorHasTheIssueClassOfTheTable() {
+    func testEveryCoreErrorHasTheIssueClassOfTheTable() {
         let table: [String: IssueClassification] = [
             "QuotaExceeded": IssueClassification(errorClass: .quota),
             "IllegalName": IssueClassification(errorClass: .illegalName),
@@ -86,13 +86,13 @@ final class ErrorMappingTests: XCTestCase {
         }
     }
 
-    func testX10ApiKeepsItsOwnNasCode() {
+    func testApiKeepsItsOwnNasCode() {
         let issue = IssueClassification(CoreError.Api(code: 7, api: "SYNO.SynologyDrive.Files"))
 
         XCTAssertEqual(issue?.nasCode, 7)
     }
 
-    func testX10EachErrorClassSuggestsItsAction() {
+    func testEachErrorClassSuggestsItsAction() {
         let expected: [ErrorClass: IssueAction] = [
             .quota: .retry, .illegalName: .rename, .permission: .reveal, .locked: .reveal, .other: .reveal,
         ]
@@ -104,14 +104,14 @@ final class ErrorMappingTests: XCTestCase {
         }
     }
 
-    func testX6ApiDescriptionHasCodeAndApi() {
+    func testApiDescriptionHasCodeAndApi() {
         let mapped = ErrorMapping.nsError(for: CoreError.Api(code: 1002, api: "SYNO.SynologyDrive.Files"))
 
         XCTAssertTrue(mapped.localizedDescription.contains("1002"))
         XCTAssertTrue(mapped.localizedDescription.contains("SYNO.SynologyDrive.Files"))
     }
 
-    func testX7OnlyRelayAndCertificateErrorsLeaveAPendingAttention() {
+    func testOnlyRelayAndCertificateErrorsLeaveAPendingAttention() {
         let expected: [(CoreError, PendingAttention?)] = [
             (.RelayConsentRequired, .relayConsent),
             (.CertificateUntrusted(sha256: sha), .certificateUntrusted(sha256: sha)),

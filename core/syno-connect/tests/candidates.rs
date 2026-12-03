@@ -1,4 +1,7 @@
-//! S5, S9, S9b, S10, S16: which candidates are raced, with which TLS policy, in which order.
+//! "Candidates follow the per-group TLS table", "NULL and empty values add no candidates",
+//! "Unusable fingerprints give an empty pin list", "Distinct external port adds a candidate",
+//! "Total failure lists every attempt in order": which candidates are raced, with which TLS policy,
+//! in which order.
 //! The relay group is included, so these run with `RelayPolicy::Allow`.
 //! Observed through the public API: every probe fails, so `NoReachableCandidate.attempts`
 //! lists all candidates in order and the prober records each candidate's `TlsPolicy`.
@@ -53,7 +56,7 @@ fn of(plan: &[Planned], route: Route) -> Vec<&Planned> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s5_every_route_gets_its_url_and_tls_policy_in_group_order() {
+async fn every_route_gets_its_url_and_tls_policy_in_group_order() {
     let pins = vec![[0x11; 32], [0x22; 32]];
     let pinned = TlsPolicy::Pinned(pins.clone());
     let then_pinned = TlsPolicy::SystemRootsThenPinned(pins.clone());
@@ -80,7 +83,7 @@ async fn s5_every_route_gets_its_url_and_tls_policy_in_group_order() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s5_lan_smartdns_url_host_is_the_smartdns_name_used_for_sni() {
+async fn lan_smartdns_url_host_is_the_smartdns_name_used_for_sni() {
     let plan = plan(fixture("server_info_dev")).await;
 
     let lan = of(&plan, Route::LanSmartDns);
@@ -89,7 +92,7 @@ async fn s5_lan_smartdns_url_host_is_the_smartdns_name_used_for_sni() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s9_null_empty_and_zero_values_produce_no_candidates() {
+async fn null_empty_and_zero_values_produce_no_candidates() {
     let info = edit(fixture("server_info_full"), |i| {
         i["server"]["ddns"] = json!("NULL");
         i["server"]["fqdn"] = json!("");
@@ -108,7 +111,7 @@ async fn s9_null_empty_and_zero_values_produce_no_candidates() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s9b_unusable_fingerprints_leave_pinned_policies_empty() {
+async fn unusable_fingerprints_leave_pinned_policies_empty() {
     for fingerprints in [json!([]), json!(["zz", "1234"])] {
         let info = edit(fixture("server_info_full"), |i| i["server"]["ca_fingerprints"] = fingerprints.clone());
 
@@ -123,7 +126,7 @@ async fn s9b_unusable_fingerprints_leave_pinned_policies_empty() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s9b_uppercase_fingerprint_equals_lowercase() {
+async fn uppercase_fingerprint_equals_lowercase() {
     let upper = "AB".repeat(32);
     let info = edit(fixture("server_info_dev"), |i| i["server"]["ca_fingerprints"] = json!([upper]));
 
@@ -133,7 +136,7 @@ async fn s9b_uppercase_fingerprint_equals_lowercase() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s10_distinct_ext_port_adds_a_second_wan_candidate() {
+async fn distinct_ext_port_adds_a_second_wan_candidate() {
     let info = edit(fixture("server_info_full"), |i| {
         i["service"]["port"] = json!(8443);
         i["service"]["ext_port"] = json!(18443);
@@ -148,7 +151,7 @@ async fn s10_distinct_ext_port_adds_a_second_wan_candidate() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s10_ext_port_equal_to_port_adds_nothing() {
+async fn ext_port_equal_to_port_adds_nothing() {
     let info = edit(fixture("server_info_full"), |i| {
         i["service"]["port"] = json!(8443);
         i["service"]["ext_port"] = json!(8443);
@@ -161,7 +164,7 @@ async fn s10_ext_port_equal_to_port_adds_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s16_attempts_follow_candidate_order_not_completion_order() {
+async fn attempts_follow_candidate_order_not_completion_order() {
     let serv = FakeServ::info(fixture("server_info_full"));
     let prober = FakeProber::new(|c| {
         let delay = match c.base_url.host_str() {

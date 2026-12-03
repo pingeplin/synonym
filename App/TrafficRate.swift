@@ -6,7 +6,7 @@ struct TrafficSample: Equatable {
     let at: Date
 }
 
-/// Bytes per second in each direction between two samples (spec 2611.0007, H43).
+/// Bytes per second in each direction between two samples (spec 2611.0007, "Menu shows download and upload rates").
 struct TrafficRate: Equatable {
     let up: UInt64
     let down: UInt64

@@ -1,7 +1,7 @@
 import Shared
 import XCTest
 
-/// H43 of spec 2611.0007: the download and upload rates in the menu.
+/// "Menu shows download and upload rates" of spec 2611.0007: the download and upload rates in the menu.
 @MainActor
 final class TrafficRateTests: XCTestCase {
     private func rateLines(_ h: Harness) -> [String] {
@@ -24,7 +24,7 @@ final class TrafficRateTests: XCTestCase {
 
     // MARK: Sampling and display
 
-    func testH43RatesAreShownFromTheSecondRead() async {
+    func testRatesAreShownFromTheSecondRead() async {
         let h = Harness()
         h.core.pollResults = [.success(summary(route: .lanIp))]
         await h.signedIn()
@@ -41,7 +41,7 @@ final class TrafficRateTests: XCTestCase {
         XCTAssertEqual(rateLines(h), ["下載：0 KB/s　上傳：0 KB/s"])
     }
 
-    func testH43NoRateLineBeforeTheMenuOpens() async {
+    func testNoRateLineBeforeTheMenuOpens() async {
         let h = Harness()
         await h.signedIn()
 
@@ -51,7 +51,7 @@ final class TrafficRateTests: XCTestCase {
         XCTAssertEqual(h.traffic.reads, 0)
     }
 
-    func testH43ClosingTheMenuStopsSamplingAndDropsTheReads() async {
+    func testClosingTheMenuStopsSamplingAndDropsTheReads() async {
         let h = await afterTwoReads()
         let shown = rateLines(h)
 
@@ -74,7 +74,7 @@ final class TrafficRateTests: XCTestCase {
     }
 
     /// `skew` moves `now` back at the third read: to the time of the second read, or before it.
-    func testH43AReadWithoutLaterTimeKeepsTheRateAndBecomesTheBaseline() async {
+    func testAReadWithoutLaterTimeKeepsTheRateAndBecomesTheBaseline() async {
         for skew in [-1.0, -1.5] {
             let h = Harness()
             let sleeper = SkewedSleeper(clock: h.clock)
@@ -99,7 +99,7 @@ final class TrafficRateTests: XCTestCase {
         }
     }
 
-    func testH43ASecondOpenStartsNoSecondSampler() async {
+    func testASecondOpenStartsNoSecondSampler() async {
         let h = Harness()
         await h.signedIn()
 
@@ -110,7 +110,7 @@ final class TrafficRateTests: XCTestCase {
         XCTAssertEqual(h.traffic.reads, 4)
     }
 
-    func testH43NoRateLineWhileSignedOut() async {
+    func testNoRateLineWhileSignedOut() async {
         let h = Harness()
 
         h.controller.menuOpened()
@@ -121,7 +121,7 @@ final class TrafficRateTests: XCTestCase {
         XCTAssertEqual(h.controller.statusLines, ["尚未登入"])
     }
 
-    func testH43SignOutRemovesTheRateLine() async {
+    func testSignOutRemovesTheRateLine() async {
         let h = Harness()
         await h.signedIn()
         h.controller.menuOpened()
@@ -138,20 +138,20 @@ final class TrafficRateTests: XCTestCase {
 
     // MARK: Rate calculation
 
-    func testH43RateIsTheDifferencePerSecondRoundedDown() {
+    func testRateIsTheDifferencePerSecondRoundedDown() {
         let rate = TrafficRate.between(sample(up: 100, down: 1000, at: 0), sample(up: 400, down: 4001, at: 2))
 
         XCTAssertEqual(rate, TrafficRate(up: 150, down: 1500))
     }
 
-    func testH43NoRateWhenTheTimeDidNotMoveForward() {
+    func testNoRateWhenTheTimeDidNotMoveForward() {
         let earlier = sample(up: 100, down: 1000, at: 2)
 
         XCTAssertNil(TrafficRate.between(earlier, sample(up: 400, down: 4001, at: 2)))
         XCTAssertNil(TrafficRate.between(earlier, sample(up: 400, down: 4001, at: 1)))
     }
 
-    func testH43ASmallerTotalGivesZeroForThatDirectionOnly() {
+    func testASmallerTotalGivesZeroForThatDirectionOnly() {
         let rate = TrafficRate.between(sample(up: 100, down: 1000, at: 0), sample(up: 400, down: 10, at: 2))
 
         XCTAssertEqual(rate, TrafficRate(up: 150, down: 0))
@@ -159,7 +159,7 @@ final class TrafficRateTests: XCTestCase {
 
     // MARK: Rate text
 
-    func testH43RateText() {
+    func testRateText() {
         let expected: [(UInt64, String)] = [
             (0, "0 KB/s"),
             (499, "0 KB/s"),
@@ -174,7 +174,7 @@ final class TrafficRateTests: XCTestCase {
         }
     }
 
-    func testH43RateLineHasDownloadFirstAndAFullWidthSpace() {
+    func testRateLineHasDownloadFirstAndAFullWidthSpace() {
         XCTAssertEqual(TrafficRateText.line(TrafficRate(up: 1_000, down: 2_000_000)), "下載：2.0 MB/s　上傳：1 KB/s")
         XCTAssertEqual(TrafficRateText.line(nil), "下載：—　上傳：—")
         XCTAssertTrue(TrafficRateText.line(nil).unicodeScalars.contains("\u{3000}"))

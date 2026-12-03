@@ -1,5 +1,5 @@
 /// The size of a transfer as text: 1 KB = 1000 bytes, whole KB, one decimal for MB and GB
-/// (spec 2611.0007, H81). It does not depend on the system language.
+/// (spec 2611.0007, "Transfer size text uses decimal units"). It does not depend on the system language.
 enum TransferSize {
     private enum Unit: UInt64 {
         case bytes = 1

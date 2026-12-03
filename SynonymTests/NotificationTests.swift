@@ -77,9 +77,9 @@ final class NotificationTests: XCTestCase {
         }
     }
 
-    // MARK: H54
+    // MARK: "Each notification kind has fixed text"
 
-    func testH54EachNoticeHasItsTitleAndBody() {
+    func testEachNoticeHasItsTitleAndBody() {
         let texts = AttentionNotice.allCases.map { [$0.rawValue, $0.title, $0.body] }
 
         XCTAssertEqual(texts, [
@@ -91,7 +91,7 @@ final class NotificationTests: XCTestCase {
         ])
     }
 
-    func testH54EachAttentionStateHasItsNotice() {
+    func testEachAttentionStateHasItsNotice() {
         XCTAssertEqual(AttentionNotice(.needsRelayConsent), .relayConsent)
         XCTAssertEqual(AttentionNotice(.needsCertificateTrust(expected: nil, actual: Harness.sha)), .certificate)
         XCTAssertEqual(AttentionNotice(.needsCertificateTrust(expected: Harness.sha, actual: Harness.otherSha)), .certificate)
@@ -105,7 +105,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(quiet.map { AttentionNotice($0) }, Array(repeating: nil, count: 7))
     }
 
-    func testH54AChangedCertificatePostsTheCertificateNoticeOnce() async {
+    func testAChangedCertificatePostsTheCertificateNoticeOnce() async {
         let h = Harness()
         await h.signedIn(form: address)
         h.core.pollResults = [.failure(CoreError.CertificateChanged(expected: Harness.sha, actual: Harness.otherSha))]
@@ -123,9 +123,9 @@ final class NotificationTests: XCTestCase {
         }
     }
 
-    // MARK: H55
+    // MARK: "Notice posts on entry and withdraws on exit"
 
-    func testH55StepsCompareTheKindOfNotice() {
+    func testStepsCompareTheKindOfNotice() {
         let certificate = HostState.needsCertificateTrust(expected: nil, actual: Harness.sha)
         let otherCertificate = HostState.needsCertificateTrust(expected: nil, actual: Harness.otherSha)
         let failed = HostState.error(.registerFailed(retries: 0, waited: 0))
@@ -145,7 +145,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(AttentionNotice.steps(from: .registering, to: .needsEnable, menuIsOpen: true), [])
     }
 
-    func testH55RelayConsentPostsOnEntryWithdrawsOnExitAndPostsAgain() async {
+    func testRelayConsentPostsOnEntryWithdrawsOnExitAndPostsAgain() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollResults = [.failure(CoreError.RelayConsentRequired)]
@@ -162,7 +162,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(h.notifier.steps, [.post(.relayConsent), .withdraw(.relayConsent), .post(.relayConsent)])
     }
 
-    func testH55AFailedSignInAgainDoesNotPostAgain() async {
+    func testAFailedSignInAgainDoesNotPostAgain() async {
         let h = await needingSignIn()
         h.core.signInResults = [.failure(CoreError.NotAuthenticated)]
 
@@ -172,7 +172,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(h.notifier.steps, [.post(.signIn)])
     }
 
-    func testH55AnotherAttentionStateWithdrawsThenPosts() async {
+    func testAnotherAttentionStateWithdrawsThenPosts() async {
         let h = await needingSignIn()
         h.core.signInResults = [.failure(CoreError.RelayConsentRequired)]
 
@@ -182,7 +182,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(h.notifier.steps, [.post(.signIn), .withdraw(.signIn), .post(.relayConsent)])
     }
 
-    func testH55ADisabledExtensionPostsUntilItIsEnabled() async {
+    func testADisabledExtensionPostsUntilItIsEnabled() async {
         let h = Harness()
         h.domains.enabled = false
 
@@ -196,7 +196,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(h.notifier.steps, [.post(.enable), .withdraw(.enable)])
     }
 
-    func testH55AFailedRegistrationPostsUntilTheRetry() async {
+    func testAFailedRegistrationPostsUntilTheRetry() async {
         let h = Harness()
         h.domains.addFailures = [-1005]
 
@@ -209,7 +209,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(h.notifier.steps, [.post(.registerFailed), .withdraw(.registerFailed)])
     }
 
-    func testH55SignOutWithdrawsWithoutANewPost() async {
+    func testSignOutWithdrawsWithoutANewPost() async {
         let h = await needingSignIn()
 
         await h.controller.signOut()
@@ -218,7 +218,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(h.notifier.steps, [.post(.signIn), .withdraw(.signIn)])
     }
 
-    func testH55StatesThatNeedNoActionAreQuiet() async {
+    func testStatesThatNeedNoActionAreQuiet() async {
         let h = Harness()
         await h.signedIn()
 
@@ -237,9 +237,9 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(h.notifier.steps, [])
     }
 
-    // MARK: H56
+    // MARK: "Launch notifies for states that need attention"
 
-    func testH56LaunchWithoutAnAccountIsQuiet() async {
+    func testLaunchWithoutAnAccountIsQuiet() async {
         let h = Harness()
 
         await h.controller.start().value
@@ -248,7 +248,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(h.notifier.steps, [])
     }
 
-    func testH56LaunchWithoutThePasswordPosts() async {
+    func testLaunchWithoutThePasswordPosts() async {
         let h = Harness()
         h.accounts.config = AccountConfig(target: .quickConnect(id: "qc"), account: "tester", relayChoice: .ask)
 
@@ -258,7 +258,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(h.notifier.steps, [.post(.signIn)])
     }
 
-    func testH56StoredAttentionPostsAtTheFirstPollAfterLaunch() async {
+    func testStoredAttentionPostsAtTheFirstPollAfterLaunch() async {
         let h = Harness()
         h.storeAccount()
         h.accounts.pendingAttention = .relayConsent
@@ -275,9 +275,9 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(h.notifier.steps, [.post(.relayConsent)])
     }
 
-    // MARK: H57
+    // MARK: "Notifications skip command-line mode and open menu"
 
-    func testH57CommandLineModeNeitherPostsNorWithdraws() async {
+    func testCommandLineModeNeitherPostsNorWithdraws() async {
         let h = Harness(mode: .commandLine)
         h.domains.enabled = false
 
@@ -290,7 +290,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(h.notifier.steps, [])
     }
 
-    func testH57AnOpenMenuSkipsThePostButNotTheWithdrawal() async {
+    func testAnOpenMenuSkipsThePostButNotTheWithdrawal() async {
         let h = Harness()
         await h.signedIn()
         h.controller.menuOpened()
@@ -309,7 +309,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(h.notifier.steps, [.withdraw(.relayConsent)])
     }
 
-    func testH57AnOpenMenuStillWithdraws() async {
+    func testAnOpenMenuStillWithdraws() async {
         let h = await needingSignIn()
         h.controller.menuOpened()
 
@@ -318,20 +318,20 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(h.notifier.steps, [.post(.signIn), .withdraw(.signIn)])
     }
 
-    // MARK: H58
+    // MARK: "Clicking a notification selects the settings tab"
 
-    func testH58EachNoticeSelectsItsSettingsTab() {
+    func testEachNoticeSelectsItsSettingsTab() {
         XCTAssertEqual(AttentionNotice.allCases.map(\.settingsTab), [.account, .account, .account, .advanced, .advanced])
     }
 
-    func testH58Identifiers() {
+    func testIdentifiers() {
         XCTAssertEqual(
             AttentionNotice.allCases.map(\.identifier),
             ["attention.relayConsent", "attention.certificate", "attention.signIn", "attention.enable", "attention.registerFailed"]
         )
     }
 
-    func testH58AClickReportsTheNotice() {
+    func testAClickReportsTheNotice() {
         let center = FakeNotificationCenter()
         let notifier = SystemNotifier(center: center, log: FakeHostLog())
         var opened: [AttentionNotice] = []
@@ -345,9 +345,9 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(opened, [.enable, .signIn])
     }
 
-    // MARK: H59
+    // MARK: "Notifier asks permission and keeps the order"
 
-    func testH59ThePostAsksForAuthorizationFirst() async {
+    func testThePostAsksForAuthorizationFirst() async {
         let center = FakeNotificationCenter()
         let notifier = SystemNotifier(center: center, log: FakeHostLog())
         await settle()
@@ -363,7 +363,7 @@ final class NotificationTests: XCTestCase {
         ])
     }
 
-    func testH59ADenialPostsNothingAndLogsOnce() async {
+    func testADenialPostsNothingAndLogsOnce() async {
         let center = FakeNotificationCenter()
         center.granted = false
         let log = FakeHostLog()
@@ -378,7 +378,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(log.infos.filter { $0.contains("notifications") }.count, 1)
     }
 
-    func testH59ALaterGrantPosts() async {
+    func testALaterGrantPosts() async {
         let center = FakeNotificationCenter()
         center.granted = false
         let notifier = SystemNotifier(center: center, log: FakeHostLog())
@@ -392,7 +392,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(center.deliveries.map(\.identifier), ["attention.enable"])
     }
 
-    func testH59AWithdrawalRemovesWithoutAuthorization() async {
+    func testAWithdrawalRemovesWithoutAuthorization() async {
         let center = FakeNotificationCenter()
         let notifier = SystemNotifier(center: center, log: FakeHostLog())
 
@@ -403,7 +403,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(center.removed, ["attention.signIn"])
     }
 
-    func testH59AWithdrawalWaitsForThePostBeforeIt() async {
+    func testAWithdrawalWaitsForThePostBeforeIt() async {
         let center = FakeNotificationCenter()
         center.granted = nil
         let notifier = SystemNotifier(center: center, log: FakeHostLog())
@@ -419,7 +419,7 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(center.calls, ["requestAuthorization", "deliver", "removeDelivered"])
     }
 
-    func testH59AFailedDeliveryIsLoggedAndTheNextStepRuns() async {
+    func testAFailedDeliveryIsLoggedAndTheNextStepRuns() async {
         let center = FakeNotificationCenter()
         center.deliverError = FakeFailure()
         let log = FakeHostLog()

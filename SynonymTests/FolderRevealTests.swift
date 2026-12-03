@@ -1,10 +1,10 @@
 import Shared
 import XCTest
 
-/// 「在 Finder 中顯示」 of the 進階 tab (spec 2611.0007, H51).
+/// 「在 Finder 中顯示」 of the 進階 tab (spec 2611.0007, "Reveal in Finder opens the synced folder").
 @MainActor
 final class FolderRevealTests: XCTestCase {
-    func testH51RevealShowsTheFolderOfTheDomain() async {
+    func testRevealShowsTheFolderOfTheDomain() async {
         let h = Harness()
         h.domains.url = URL(fileURLWithPath: "/Users/tester/Library/CloudStorage/Synonym-Reveal")
         await h.signedIn()
@@ -19,7 +19,7 @@ final class FolderRevealTests: XCTestCase {
         XCTAssertTrue(h.hostLog.warnings.isEmpty)
     }
 
-    func testH51MissingFolderIsLoggedAndChangesNothing() async {
+    func testMissingFolderIsLoggedAndChangesNothing() async {
         let h = Harness()
         await h.signedIn()
         let state = h.controller.state
@@ -32,7 +32,7 @@ final class FolderRevealTests: XCTestCase {
         XCTAssertEqual(h.controller.state, state)
     }
 
-    func testH51NothingIsRevealedWhileTheExtensionDoesNotRun() async {
+    func testNothingIsRevealedWhileTheExtensionDoesNotRun() async {
         for arrangement in [ScreenState.signedOut, .needsEnable, .registering, .registerFailed] {
             let h = Harness()
             await arrangement.arrange(h)
@@ -46,7 +46,7 @@ final class FolderRevealTests: XCTestCase {
         }
     }
 
-    func testH51OnlyARunningExtensionCanRevealTheFolder() {
+    func testOnlyARunningExtensionCanRevealTheFolder() {
         let all: [ExtensionStatus] = [.running, .needsEnable, .preparing, .failed, .signedOut, .paused]
         XCTAssertEqual(all.map(\.canRevealFolder), [true, false, false, false, false, true])
     }

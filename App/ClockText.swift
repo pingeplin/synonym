@@ -1,7 +1,7 @@
 import Foundation
 
 /// A time of day as text, 12-hour, with the month and day when it is not today
-/// (spec 2611.0007, H82). It does not depend on the system language.
+/// (spec 2611.0007, "Clock text uses 12-hour time"). It does not depend on the system language.
 enum ClockText {
     /// `milliseconds` and `now` are Unix milliseconds.
     static func text(milliseconds: Int64, now: Int64, timeZone: TimeZone) -> String {

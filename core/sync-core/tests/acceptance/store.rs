@@ -10,7 +10,7 @@ fn open(path: &std::path::Path) -> SyncStore {
 }
 
 #[test]
-fn s1_a_new_database_is_empty_and_in_wal_mode() {
+fn a_new_database_is_empty_and_in_wal_mode() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("a.db");
 
@@ -29,7 +29,7 @@ fn s1_a_new_database_is_empty_and_in_wal_mode() {
 }
 
 #[test]
-fn s1_two_new_databases_have_different_store_ids() {
+fn two_new_databases_have_different_store_ids() {
     let dir = tempfile::tempdir().unwrap();
 
     let a = open(&dir.path().join("a.db")).current_anchor().unwrap();
@@ -39,7 +39,7 @@ fn s1_two_new_databases_have_different_store_ids() {
 }
 
 #[test]
-fn s16_anchor_encoding_round_trips_and_is_big_endian() {
+fn anchor_encoding_round_trips_and_is_big_endian() {
     for s in [0, 1, 2, 0x0102_0304_0506_0708, u64::MAX] {
         for v in [0, 1, 0x1122_3344_5566_7788, u64::MAX] {
             let bytes = Anchor { store_id: s, seq: v }.to_bytes();
@@ -56,7 +56,7 @@ fn s16_anchor_encoding_round_trips_and_is_big_endian() {
 }
 
 #[tokio::test]
-async fn s21_journal_keeps_the_newest_rows_and_expires_older_anchors() {
+async fn journal_keeps_the_newest_rows_and_expires_older_anchors() {
     let env =
         Env::with_config(StoreConfig { journal_retention: NonZeroU32::new(100).unwrap(), ..StoreConfig::default() });
     let root = env.root();
@@ -77,7 +77,7 @@ async fn s21_journal_keeps_the_newest_rows_and_expires_older_anchors() {
 }
 
 #[tokio::test]
-async fn s21_short_journal_is_returned_from_seq_zero() {
+async fn short_journal_is_returned_from_seq_zero() {
     let env =
         Env::with_config(StoreConfig { journal_retention: NonZeroU32::new(100).unwrap(), ..StoreConfig::default() });
     let root = env.root();
@@ -95,7 +95,7 @@ async fn s21_short_journal_is_returned_from_seq_zero() {
 }
 
 #[test]
-fn s27_newer_schema_is_refused_without_touching_the_file() {
+fn newer_schema_is_refused_without_touching_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("new.db");
     drop(open(&path));
@@ -112,7 +112,7 @@ fn s27_newer_schema_is_refused_without_touching_the_file() {
 }
 
 #[test]
-fn s28_random_bytes_are_reported_as_an_error() {
+fn random_bytes_are_reported_as_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
     for (i, len) in [16usize, 512, 4096, 65536].into_iter().enumerate() {
@@ -134,7 +134,7 @@ fn s28_random_bytes_are_reported_as_an_error() {
 }
 
 #[tokio::test]
-async fn s29_anchors_from_the_future_or_another_store_are_rejected() {
+async fn anchors_from_the_future_or_another_store_are_rejected() {
     let env = Env::new();
     let root = env.root();
     env.poll().await;
@@ -155,7 +155,7 @@ async fn s29_anchors_from_the_future_or_another_store_are_rejected() {
 }
 
 #[tokio::test]
-async fn s29_anchor_from_a_deleted_database_is_expired_after_the_new_journal_passes_it() {
+async fn anchor_from_a_deleted_database_is_expired_after_the_new_journal_passes_it() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("sync.db");
     let fake = sync_core::testing::FakeDrive::new();
@@ -190,7 +190,7 @@ async fn s29_anchor_from_a_deleted_database_is_expired_after_the_new_journal_pas
 }
 
 #[test]
-fn s35_concurrent_creation_yields_one_schema_and_one_store_id() {
+fn concurrent_creation_yields_one_schema_and_one_store_id() {
     let dir = tempfile::tempdir().unwrap();
     for round in 0..20 {
         let path = dir.path().join(format!("race{round}.db"));
@@ -218,7 +218,7 @@ fn s35_concurrent_creation_yields_one_schema_and_one_store_id() {
 }
 
 #[test]
-fn s36_upload_journal_survives_reopening() {
+fn upload_journal_survives_reopening() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("u.db");
     let k = UploadKey { parent: FileId::new("p"), name: "a.bin".into(), size: 10, modified_time: 1000 };
@@ -240,7 +240,7 @@ fn s36_upload_journal_survives_reopening() {
 }
 
 #[test]
-fn s36_size_and_modified_time_are_part_of_the_key() {
+fn size_and_modified_time_are_part_of_the_key() {
     let dir = tempfile::tempdir().unwrap();
     let store = open(&dir.path().join("u.db"));
     let k = UploadKey { parent: FileId::new("p"), name: "a.bin".into(), size: 10, modified_time: 1000 };

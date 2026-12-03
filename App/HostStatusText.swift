@@ -31,7 +31,8 @@ enum HostStatusText {
         return lines
     }
 
-    /// Why the menu shows this state, below the title. It never names the NAS (H39).
+    /// Why the menu shows this state, below the title. It never names the NAS
+    /// ("Menu shows the current connection route").
     static func reason(for state: HostState) -> String? {
         switch state {
         case .error(.unreachable):

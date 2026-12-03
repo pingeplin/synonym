@@ -51,7 +51,7 @@ fn classify(table: &ErrorTable, endpoint: Endpoint, code: i64) -> DriveError {
         .unwrap_or_else(|| DriveError::Api { code, api: endpoint.api.to_owned(), method: endpoint.method.to_owned() })
 }
 
-/// DSM Login Web API Guide [L]; none of these codes is measured yet (S33, S44 not run).
+/// DSM Login Web API Guide [L]; none of these codes is measured yet ("Live two-factor sign-in flow", "Live wrong password error code" not run).
 pub(crate) fn login_error(endpoint: Endpoint, code: i64) -> DriveError {
     match code {
         400 => DriveError::InvalidCredentials,
@@ -97,14 +97,14 @@ mod tests {
     }
 
     #[test]
-    fn s56_an_injected_row_gives_each_class_that_has_no_measured_code() {
+    fn an_injected_row_gives_each_class_that_has_no_measured_code() {
         assert_eq!(classify(INJECTED, SYNTHETIC_CALL, 1), DriveError::QuotaExceeded);
         assert_eq!(classify(INJECTED, SYNTHETIC_CALL, 2), DriveError::IllegalName);
         assert_eq!(classify(INJECTED, SYNTHETIC_CALL, 3), DriveError::PermissionDenied);
     }
 
     #[test]
-    fn s56_a_row_matches_only_its_own_api_and_code() {
+    fn a_row_matches_only_its_own_api_and_code() {
         let files_list = Endpoint { api: FILES, method: "list", version: 2 };
 
         assert_eq!(classify(INJECTED, SYNTHETIC_CALL, 4), unclassified(SYNTHETIC_CALL, 4));
@@ -112,7 +112,7 @@ mod tests {
     }
 
     #[test]
-    fn s57_measured_quota_and_name_codes_of_files() {
+    fn measured_quota_and_name_codes_of_files() {
         let upload = Endpoint { api: FILES, method: "upload", version: 2 };
         let create = Endpoint { api: FILES, method: "create", version: 2 };
 
@@ -124,7 +124,7 @@ mod tests {
     }
 
     #[test]
-    fn s56_the_measured_table_does_not_know_the_injected_rows() {
+    fn the_measured_table_does_not_know_the_injected_rows() {
         for code in [1, 2, 3] {
             assert_eq!(api_error(SYNTHETIC_CALL, code), unclassified(SYNTHETIC_CALL, code));
         }

@@ -3,7 +3,7 @@ import XCTest
 
 @MainActor
 final class PollingTests: XCTestCase {
-    func testH3PollsEveryIntervalFromThePreviousStart() async {
+    func testPollsEveryIntervalFromThePreviousStart() async {
         let h = Harness()
         await h.signedIn()
 
@@ -13,7 +13,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .running(lastSync: h.clock.date(90)))
     }
 
-    func testH4NewJournalRowsSignalTheWorkingSet() async {
+    func testNewJournalRowsSignalTheWorkingSet() async {
         let h = Harness()
         await h.signedIn()
         let signalsAtSignIn = h.log.count("signalWorkingSet(synonym)")
@@ -28,7 +28,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.log.count("signalWorkingSet(synonym)") - signalsAtSignIn, 1)
     }
 
-    func testH4FailedSignalKeepsPolling() async {
+    func testFailedSignalKeepsPolling() async {
         let h = Harness()
         await h.signedIn()
         h.domains.signalError = FakeFailure()
@@ -42,7 +42,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [0, 30, 60])
     }
 
-    func testH5NewIntervalCountsFromTheChange() async {
+    func testNewIntervalCountsFromTheChange() async {
         let h = Harness()
         await h.signedIn()
 
@@ -54,7 +54,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.accounts.config?.pollIntervalSeconds, 60)
     }
 
-    func testH5IntervalIsClampedTo10Through600() async {
+    func testIntervalIsClampedTo10Through600() async {
         let h = Harness()
         await h.signedIn()
 
@@ -66,7 +66,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.accounts.config?.pollIntervalSeconds, 600)
     }
 
-    func testH6DiscrepanciesAreLoggedAndSignalled() async {
+    func testDiscrepanciesAreLoggedAndSignalled() async {
         let h = Harness()
         await h.signedIn()
         let signalsAtSignIn = h.log.count("signalWorkingSet(synonym)")
@@ -80,7 +80,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.log.count("signalWorkingSet(synonym)") - signalsAtSignIn, 1)
     }
 
-    func testH6NoDiscrepanciesNoWarningNoSignal() async {
+    func testNoDiscrepanciesNoWarningNoSignal() async {
         let h = Harness()
         await h.signedIn()
         let signalsAtSignIn = h.log.count("signalWorkingSet(synonym)")
@@ -93,7 +93,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.log.count("signalWorkingSet(synonym)") - signalsAtSignIn, 0)
     }
 
-    func testH6ReconcileErrorKeepsRunning() async {
+    func testReconcileErrorKeepsRunning() async {
         let h = Harness()
         await h.signedIn()
         h.core.reconcileResults = [.failure(CoreError.ServerUnreachable(detail: "x"))]
@@ -106,7 +106,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [0, 30, 60])
     }
 
-    func testH6FailedPollDoesNotReconcile() async {
+    func testFailedPollDoesNotReconcile() async {
         let h = Harness()
         await h.signedIn()
         let reconciles = h.log.count("reconcileIfDue")
@@ -117,7 +117,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.log.count("reconcileIfDue"), reconciles)
     }
 
-    func testH15PollsNeverOverlapAndADueTimeDuringAPollIsSkipped() async {
+    func testPollsNeverOverlapAndADueTimeDuringAPollIsSkipped() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollDuration = 45
@@ -130,7 +130,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.core.maxConcurrentPolls, 1)
     }
 
-    func testH16NetworkBackPollsAtOnce() async {
+    func testNetworkBackPollsAtOnce() async {
         let h = Harness()
         await h.signedIn()
         h.network.send(false)
@@ -147,7 +147,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .running(lastSync: h.clock.date(5)))
     }
 
-    func testH17NetworkLostStopsPolling() async {
+    func testNetworkLostStopsPolling() async {
         let h = Harness()
         await h.signedIn()
 
@@ -158,7 +158,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [0])
     }
 
-    func testH18WakePollsAtOnce() async {
+    func testWakePollsAtOnce() async {
         let h = Harness()
         await h.signedIn()
         await h.clock.advance(to: 12)
@@ -170,7 +170,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [0, 12])
     }
 
-    func testH18WakeWhileOfflineDoesNotPoll() async {
+    func testWakeWhileOfflineDoesNotPoll() async {
         let h = Harness()
         await h.signedIn()
         h.network.send(false)
@@ -183,7 +183,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .offline)
     }
 
-    func testH29UnreachableKeepsPollingAndRecovers() async {
+    func testUnreachableKeepsPollingAndRecovers() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollResults = [.failure(CoreError.ServerUnreachable(detail: "x"))]
@@ -198,7 +198,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .running(lastSync: h.clock.date(60)))
     }
 
-    func testH30NetworkEventsInOtherStatesDoNotPoll() async {
+    func testNetworkEventsInOtherStatesDoNotPoll() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollResults = [.failure(CoreError.NotAuthenticated)]
@@ -216,7 +216,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .needsSignIn)
     }
 
-    func testH31NetworkChangesDuringAPollBecomeOnePollAfterIt() async {
+    func testNetworkChangesDuringAPollBecomeOnePollAfterIt() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollDuration = 20
@@ -233,7 +233,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(h.core.maxConcurrentPolls, 1)
     }
 
-    func testH32OtherPollErrorsAreLoggedAndPollingGoesOn() async {
+    func testOtherPollErrorsAreLoggedAndPollingGoesOn() async {
         for error in [CoreError.Api(code: 1002, api: "SYNO.SynologyDrive.Files"), CoreError.Internal(detail: "db")] {
             let h = Harness()
             await h.signedIn()
@@ -253,7 +253,7 @@ final class PollingTests: XCTestCase {
         h.controller.statusLines.filter { $0.hasPrefix("連線方式：") }
     }
 
-    func testH39EachRouteHasItsOwnLine() async {
+    func testEachRouteHasItsOwnLine() async {
         let expected: [(ConnectionRoute, String)] = [
             (.lanSmartDns, "連線方式：區域網路直連"),
             (.lanIp, "連線方式：區域網路直連"),
@@ -278,7 +278,7 @@ final class PollingTests: XCTestCase {
         }
     }
 
-    func testH39TheLineFollowsTheLatestPoll() async {
+    func testTheLineFollowsTheLatestPoll() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollResults = [.success(summary(route: .relay)), .success(summary(route: .lanIp))]
@@ -292,7 +292,7 @@ final class PollingTests: XCTestCase {
         XCTAssertFalse(h.controller.statusLines.contains { $0.contains("Synology 中繼") })
     }
 
-    func testH39NoRouteNoLine() async {
+    func testNoRouteNoLine() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollResults = [.success(summary(route: .relay)), .success(summary(route: nil))]
@@ -306,7 +306,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(routeLines(h), [])
     }
 
-    func testH39SignOutRemovesTheLine() async {
+    func testSignOutRemovesTheLine() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollResults = [.success(summary(route: .ddns))]
@@ -321,7 +321,7 @@ final class PollingTests: XCTestCase {
         XCTAssertNil(h.controller.route)
     }
 
-    func testH39AFailedPollRemovesTheLineUntilTheNextSuccess() async {
+    func testAFailedPollRemovesTheLineUntilTheNextSuccess() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollResults = [
@@ -342,7 +342,7 @@ final class PollingTests: XCTestCase {
         XCTAssertEqual(routeLines(h), ["連線方式：Synology 中繼"])
     }
 
-    func testH39AFailedPollThatKeepsTheStateRunningAlsoRemovesTheLine() async {
+    func testAFailedPollThatKeepsTheStateRunningAlsoRemovesTheLine() async {
         for error in [CoreError.Api(code: 1002, api: "SYNO.SynologyDrive.Files"), CoreError.Internal(detail: "db")] {
             let h = Harness()
             await h.signedIn()
@@ -360,7 +360,7 @@ final class PollingTests: XCTestCase {
         }
     }
 
-    func testH39TheLineIsShownOnlyWhileTheStatePolls() async {
+    func testTheLineIsShownOnlyWhileTheStatePolls() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollResults = [.success(summary(route: .wanIp))]

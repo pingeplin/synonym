@@ -1,4 +1,4 @@
-//! S22: info-level logs never contain the QuickConnect ID or NAS IP addresses.
+//! "Logs hide the QuickConnect ID and IPs": info-level logs never contain the QuickConnect ID or NAS IP addresses.
 
 mod support;
 
@@ -36,7 +36,7 @@ impl<'a> MakeWriter<'a> for Captured {
 }
 
 #[tokio::test(start_paused = true)]
-async fn s22_info_logs_do_not_contain_the_id_or_ips() {
+async fn info_logs_do_not_contain_the_id_or_ips() {
     let logs = Captured::default();
     let subscriber = tracing_subscriber::fmt()
         .with_max_level(tracing::Level::INFO)

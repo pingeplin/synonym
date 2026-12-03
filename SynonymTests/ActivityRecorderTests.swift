@@ -168,13 +168,13 @@ private let notIssues: [Error] = [
 final class ActivityRecorderTests: XCTestCase {
     // MARK: Happy path
 
-    func testA1StartWithoutAFileWritesAnEmptySnapshot() async {
+    func testStartWithoutAFileWritesAnEmptySnapshot() async {
         let h = await RecorderBench()
 
         XCTAssertEqual(h.store.writes, [ActivitySnapshot(writer: "w1", writtenAt: t0)])
     }
 
-    func testA2AnUploadIsActiveThenShowsProgressThenCompletes() async {
+    func testAnUploadIsActiveThenShowsProgressThenCompletes() async {
         let h = await RecorderBench()
         let inner = SinkSpy()
 
@@ -203,7 +203,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(h.store.writes.count, 4)
     }
 
-    func testA3ADownloadIsNamedByTheLookupAndCompletes() async {
+    func testADownloadIsNamedByTheLookupAndCompletes() async {
         let h = await RecorderBench()
 
         let operation = await ActivityOperation.download(id: "f2") { id in ("p", id == "f2" ? "b.pdf" : "wrong") }
@@ -217,7 +217,7 @@ final class ActivityRecorderTests: XCTestCase {
         ])
     }
 
-    func testA4OperationsWithoutContentWriteNothingOnSuccess() async throws {
+    func testOperationsWithoutContentWriteNothingOnSuccess() async throws {
         let h = await RecorderBench()
         let rename = try XCTUnwrap(ActivityOperation.modify(
             id: "f1", parentID: "p", name: "new.txt", changes: FpModify(newParent: nil, newName: "new.txt", content: false)
@@ -234,7 +234,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(h.timing.waitingCount, 0)
     }
 
-    func testA5AModificationMapsToItsOperations() {
+    func testAModificationMapsToItsOperations() {
         func modify(parent: String? = nil, name: String? = nil, content: Bool = false) -> ActivityOperation? {
             .modify(id: "f1", parentID: "p", name: "n", changes: FpModify(newParent: parent, newName: name, content: content))
         }
@@ -249,7 +249,7 @@ final class ActivityRecorderTests: XCTestCase {
 
     // MARK: Edge cases
 
-    func testA6ProgressIsWrittenAtMostEveryHalfSecond() async {
+    func testProgressIsWrittenAtMostEveryHalfSecond() async {
         let h = await RecorderBench()
         let ticket = await h.begin(uploadA)
         let sink = ticket.sink(over: SinkSpy())
@@ -264,7 +264,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(progress.map { $0.transfers.map(\.doneBytes) }, [[50], [100], [150], [200]])
     }
 
-    func testA7TheLastProgressIsWrittenAtTheNextTick() async {
+    func testTheLastProgressIsWrittenAtTheNextTick() async {
         let h = await RecorderBench()
         let ticket = await h.begin(uploadA)
         let sink = ticket.sink(over: SinkSpy())
@@ -278,7 +278,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(h.last?.transfers.map(\.doneBytes), [7])
     }
 
-    func testA8AnActiveTransferWithoutProgressIsWrittenEveryTwoSeconds() async {
+    func testAnActiveTransferWithoutProgressIsWrittenEveryTwoSeconds() async {
         let h = await RecorderBench()
         let ticket = await h.begin(uploadA)
 
@@ -291,7 +291,7 @@ final class ActivityRecorderTests: XCTestCase {
         ])
     }
 
-    func testA9TheTimerStopsWithoutAnActiveTransferAndStartsAgain() async {
+    func testTheTimerStopsWithoutAnActiveTransferAndStartsAgain() async {
         let h = await RecorderBench()
         let first = await h.begin(uploadA)
         await h.succeed(first, itemID: "f1")
@@ -308,7 +308,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(h.store.writes.dropFirst(idleFrom).map(\.writtenAt), [t0 + 10_000, t0 + 12_000])
     }
 
-    func testA10ProgressAfterTheEndIsIgnored() async {
+    func testProgressAfterTheEndIsIgnored() async {
         let h = await RecorderBench()
         let ticket = await h.begin(uploadA)
         let sink = ticket.sink(over: SinkSpy())
@@ -326,7 +326,7 @@ final class ActivityRecorderTests: XCTestCase {
         ])
     }
 
-    func testA11TheSinkForwardsToTheInnerSink() async {
+    func testTheSinkForwardsToTheInnerSink() async {
         let h = await RecorderBench()
         let inner = SinkSpy()
         let ticket = await h.begin(uploadA)
@@ -338,7 +338,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(h.last?.transfers.map { [$0.doneBytes, $0.totalBytes] }, [[3, 9]])
     }
 
-    func testA12ConcurrentOperationsAreAllRecorded() async {
+    func testConcurrentOperationsAreAllRecorded() async {
         let h = await RecorderBench()
 
         let ids = await withTaskGroup(of: (String, Int).self, returning: [String: Int].self) { group in
@@ -367,7 +367,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(Set(transfers.map(\.id)), Set(ids.keys))
     }
 
-    func testA13OneWriteCarriesTheProgressOfEveryActiveTransfer() async {
+    func testOneWriteCarriesTheProgressOfEveryActiveTransfer() async {
         let h = await RecorderBench()
         let first = await h.begin(uploadA)
         let second = await h.begin(.create(parentID: "p", name: "b.txt", hasContent: true))
@@ -381,7 +381,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(h.last?.transfers.map { [$0.doneBytes, $0.totalBytes] }, [[1, 10], [2, 20]])
     }
 
-    func testA14StartMarksAnotherWritersActiveTransfersInterrupted() async {
+    func testStartMarksAnotherWritersActiveTransfersInterrupted() async {
         let done = TransferRecord(id: "t2", itemID: "f2", parentID: "p", name: "b", direction: .download, doneBytes: 4,
                                   totalBytes: 4, state: .completed, startedAt: 1_000, finishedAt: 2_000)
         let old = ActivitySnapshot(writer: "old", writtenAt: 5_000, transfers: [
@@ -399,7 +399,7 @@ final class ActivityRecorderTests: XCTestCase {
         ], issues: [issue("f3", "c", .rename)])])
     }
 
-    func testA15StartKeepsTheSameWritersActiveTransfers() async {
+    func testStartKeepsTheSameWritersActiveTransfers() async {
         let active = TransferRecord(id: "t1", itemID: "f1", parentID: "p", name: "a", direction: .upload, startedAt: 3_000)
 
         let h = await RecorderBench(existing: ActivitySnapshot(writer: "w1", writtenAt: 5_000, transfers: [active]))
@@ -407,7 +407,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(h.store.writes, [ActivitySnapshot(writer: "w1", writtenAt: t0, transfers: [active])])
     }
 
-    func testA16TheWrittenSnapshotIsWithinTheLimits() async {
+    func testTheWrittenSnapshotIsWithinTheLimits() async {
         let finished = (1...50).map {
             TransferRecord(id: "t\($0)", itemID: "f\($0)", parentID: "p", name: "n\($0)", direction: .upload, state: .completed,
                            startedAt: 0, finishedAt: Int64($0))
@@ -428,7 +428,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(written.map(\.lastSeen).min(), 2)
     }
 
-    func testA17AnItemThatCannotBeLookedUpIsNamedByItsIdentifier() async {
+    func testAnItemThatCannotBeLookedUpIsNamedByItsIdentifier() async {
         let download = await ActivityOperation.download(id: "f9") { _ in throw CoreError.NotFound }
         let delete = await ActivityOperation.delete(id: "f9") { _ in throw CoreError.NotFound }
 
@@ -438,7 +438,7 @@ final class ActivityRecorderTests: XCTestCase {
 
     // MARK: Errors
 
-    func testA18AFailedUploadIsAFailedTransferAndAnIssue() async {
+    func testAFailedUploadIsAFailedTransferAndAnIssue() async {
         let h = await RecorderBench()
         let ticket = await h.begin(uploadA)
         ticket.sink(over: SinkSpy()).update(done: 10, total: 50)
@@ -455,7 +455,7 @@ final class ActivityRecorderTests: XCTestCase {
         ]))
     }
 
-    func testA19TheSameKeyFailingAgainUpdatesTheOneIssue() async {
+    func testTheSameKeyFailingAgainUpdatesTheOneIssue() async {
         let h = await RecorderBench()
         let first = await h.begin(uploadA)
         await h.fail(first, api1002)
@@ -472,7 +472,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(h.last?.transfers.map(\.state), [.failed, .failed])
     }
 
-    func testA20ALaterSuccessRemovesTheIssueOfThatKeyOnly() async {
+    func testALaterSuccessRemovesTheIssueOfThatKeyOnly() async {
         let other = issue(nil, "b.txt", .create)
         let h = await RecorderBench(existing: ActivitySnapshot(writer: "old", writtenAt: 9, issues: [other]))
         let failed = await h.begin(uploadA)
@@ -486,7 +486,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(h.last?.issues, [other])
     }
 
-    func testA21ASuccessRemovesOnlyTheIssuesOfItsOperations() async throws {
+    func testASuccessRemovesOnlyTheIssuesOfItsOperations() async throws {
         let rename = issue("f1", "bad:name", .rename)
         let h = await RecorderBench(existing: ActivitySnapshot(writer: "old", writtenAt: 9, issues: [rename]))
         func modify(name: String?, parent: String?) throws -> ActivityOperation {
@@ -503,7 +503,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(h.last?.issues, [])
     }
 
-    func testA22ACombinedModificationFailsAsItsFirstOperation() async throws {
+    func testACombinedModificationFailsAsItsFirstOperation() async throws {
         let h = await RecorderBench()
         let operation = try XCTUnwrap(ActivityOperation.modify(
             id: "f1", parentID: "p2", name: "new", changes: FpModify(newParent: "p2", newName: "new", content: true)
@@ -518,7 +518,7 @@ final class ActivityRecorderTests: XCTestCase {
         ])
     }
 
-    func testA23ADeleteRemovesEveryIssueOfTheItemAndAFailedDeleteIsAnIssue() async {
+    func testADeleteRemovesEveryIssueOfTheItemAndAFailedDeleteIsAnIssue() async {
         let kept = issue("f2", "b", .rename)
         let h = await RecorderBench(existing: ActivitySnapshot(writer: "old", writtenAt: 9, issues: [
             issue("f1", "a", .rename), issue("f1", "a", .modifyContent), kept,
@@ -539,7 +539,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(h.last?.transfers, [])
     }
 
-    func testA24AFailedDownloadIsNotAnIssue() async {
+    func testAFailedDownloadIsNotAnIssue() async {
         let h = await RecorderBench()
 
         let ticket = await h.begin(await .download(id: "f2") { _ in ("p", "b.pdf") })
@@ -552,7 +552,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(h.last?.issues, [])
     }
 
-    func testA25CancelledAndConnectionErrorsInterruptAndLeaveTheIssuesAlone() async {
+    func testCancelledAndConnectionErrorsInterruptAndLeaveTheIssuesAlone() async {
         let earlier = issue(nil, "a.txt", .create)
         for error in notIssues {
             let h = await RecorderBench(existing: ActivitySnapshot(writer: "old", writtenAt: 9, issues: [earlier]))
@@ -568,7 +568,7 @@ final class ActivityRecorderTests: XCTestCase {
         }
     }
 
-    func testA26TheClassification() {
+    func testTheClassification() {
         let other = IssueVerdict(errorClass: .other, nasCode: nil, action: .reveal)
 
         XCTAssertEqual(IssueVerdict.classify(api1002), IssueVerdict(errorClass: .other, nasCode: 1002, action: .reveal))
@@ -585,7 +585,7 @@ final class ActivityRecorderTests: XCTestCase {
         }
     }
 
-    func testA27AFailingStoreNeverFailsAnOperation() async {
+    func testAFailingStoreNeverFailsAnOperation() async {
         let h = await RecorderBench()
         let inner = SinkSpy()
         h.store.failWrites(.max)
@@ -610,7 +610,7 @@ final class ActivityRecorderTests: XCTestCase {
         XCTAssertEqual(h.log.lines, ["cannot write activity: NSPOSIXErrorDomain 5", "activity write recovered"])
     }
 
-    func testA28AFailedWriteIsTriedAgainAtTheNextTick() async {
+    func testAFailedWriteIsTriedAgainAtTheNextTick() async {
         let h = await RecorderBench()
         let ticket = await h.begin(uploadA)
         h.store.failWrites(1)

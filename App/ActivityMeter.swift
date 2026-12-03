@@ -1,8 +1,8 @@
 import Foundation
 import Shared
 
-/// Reads `activity.json` once a second while it runs, and once on demand (spec 2611.0007, H76).
-/// It does not wake up while stopped.
+/// Reads `activity.json` once a second while it runs, and once on demand (spec 2611.0007,
+/// "Activity file is read on polls and ticks"). It does not wake up while stopped.
 @MainActor
 final class ActivityMeter {
     static let interval = 1.0

@@ -2,8 +2,9 @@ import FileProvider
 import Shared
 import XCTest
 
-/// How the HostApp reads `activity.json`, deletes it and shows the item of an issue
-/// (spec 2611.0007, H76, H78, H79).
+/// How the HostApp reads `activity.json`, deletes it and shows the item of an issue (spec
+/// 2611.0007, "Activity file is read on polls and ticks", "Sign-out deletes the activity file",
+/// "Reveal issue opens the item in Finder").
 @MainActor
 final class ActivityReadTests: XCTestCase {
     private func transfer(_ id: String, state: TransferState, startedAt: Int64) -> TransferRecord {
@@ -14,9 +15,9 @@ final class ActivityReadTests: XCTestCase {
         IssueRecord(itemID: nil, parentID: parentID, name: name, operation: .create, errorClass: .quota, action: .retry, firstSeen: 1, lastSeen: 2)
     }
 
-    // MARK: H76
+    // MARK: "Activity file is read on polls and ticks"
 
-    func testH76WithTheMenuClosedEachSuccessfulPollReadsOnce() async {
+    func testWithTheMenuClosedEachSuccessfulPollReadsOnce() async {
         let h = Harness()
         await h.signedIn()
 
@@ -26,7 +27,7 @@ final class ActivityReadTests: XCTestCase {
         XCTAssertEqual(h.activity.readTimes, [0, 30, 60])
     }
 
-    func testH76AFailedPollDoesNotRead() async {
+    func testAFailedPollDoesNotRead() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollResults = [.failure(CoreError.ServerUnreachable(detail: "x"))]
@@ -37,7 +38,7 @@ final class ActivityReadTests: XCTestCase {
         XCTAssertEqual(h.activity.readTimes, [0, 60])
     }
 
-    func testH76TheOpenMenuReadsAtOnceThenEverySecondUntilItCloses() async {
+    func testTheOpenMenuReadsAtOnceThenEverySecondUntilItCloses() async {
         let h = Harness()
         await h.signedIn()
         await h.clock.advance(to: 10)
@@ -51,7 +52,7 @@ final class ActivityReadTests: XCTestCase {
         XCTAssertEqual(h.activity.readTimes, [0, 10, 11, 12])
     }
 
-    func testH76TheOpenMenuAlsoReadsAfterAPoll() async {
+    func testTheOpenMenuAlsoReadsAfterAPoll() async {
         let h = Harness()
         await h.signedIn()
         await h.clock.advance(to: 28)
@@ -62,7 +63,7 @@ final class ActivityReadTests: XCTestCase {
         XCTAssertEqual(h.activity.readTimes.sorted(), [0, 28, 29, 30, 30])
     }
 
-    func testH76TheSnapshotIsPublishedAsItWasRead() async {
+    func testTheSnapshotIsPublishedAsItWasRead() async {
         let h = Harness()
         await h.signedIn()
         let snapshot = ActivitySnapshot(
@@ -84,7 +85,7 @@ final class ActivityReadTests: XCTestCase {
         XCTAssertEqual(h.controller.activityDigest, .empty)
     }
 
-    func testH76ActiveTransfersLeaveTheDigestWhenTheFileGetsStale() async {
+    func testActiveTransfersLeaveTheDigestWhenTheFileGetsStale() async {
         let h = Harness()
         await h.signedIn()
         let snapshot = ActivitySnapshot(
@@ -103,9 +104,9 @@ final class ActivityReadTests: XCTestCase {
         XCTAssertEqual(h.controller.activity, snapshot)
     }
 
-    // MARK: H78
+    // MARK: "Sign-out deletes the activity file"
 
-    func testH78SignOutDeletesTheActivityFileAndForgetsTheSnapshot() async {
+    func testSignOutDeletesTheActivityFileAndForgetsTheSnapshot() async {
         let h = Harness()
         await h.signedIn()
         h.activity.snapshot = ActivitySnapshot(writer: "w", writtenAt: h.milliseconds(30), issues: [issue()])
@@ -121,7 +122,7 @@ final class ActivityReadTests: XCTestCase {
         XCTAssertEqual(h.controller.activityDigest, .empty)
     }
 
-    func testH78AFileThatCannotBeDeletedIsLoggedAndTheSignOutEnds() async {
+    func testAFileThatCannotBeDeletedIsLoggedAndTheSignOutEnds() async {
         let h = Harness()
         await h.signedIn()
         h.cleaner.activityDeleteError = FakeFailure()
@@ -133,7 +134,7 @@ final class ActivityReadTests: XCTestCase {
         XCTAssertNil(h.accounts.config)
     }
 
-    func testH78LocalDataDeletesOnlyTheActivityFile() throws {
+    func testLocalDataDeletesOnlyTheActivityFile() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("synonym-tests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -155,11 +156,11 @@ final class ActivityReadTests: XCTestCase {
         XCTAssertEqual(activity.lastPathComponent, "activity.json")
     }
 
-    // MARK: H79
+    // MARK: "Reveal issue opens the item in Finder"
 
     private let folder = URL(fileURLWithPath: "/Users/tester/Library/CloudStorage/Synonym-Synonym/文件")
 
-    func testH79RevealShowsTheNameInsideTheParentFolder() async {
+    func testRevealShowsTheNameInsideTheParentFolder() async {
         let h = Harness()
         await h.signedIn()
         h.domains.itemURLs = ["folder-1": folder, "folder-2": URL(fileURLWithPath: "/other")]
@@ -174,7 +175,7 @@ final class ActivityReadTests: XCTestCase {
         XCTAssertEqual(h.hostLog.warnings, [])
     }
 
-    func testH79TheRootIsPassedAsTheCoreID() async {
+    func testTheRootIsPassedAsTheCoreID() async {
         let h = Harness()
         await h.signedIn()
         h.domains.itemURLs = [Identifiers.rootContainer: h.domains.url]
@@ -185,7 +186,7 @@ final class ActivityReadTests: XCTestCase {
         XCTAssertEqual(h.log.count("itemURL(synonym,__root__)"), 1)
     }
 
-    func testH79AnUnknownFolderIsLoggedWithoutTheName() async {
+    func testAnUnknownFolderIsLoggedWithoutTheName() async {
         let h = Harness()
         await h.signedIn()
         let state = h.controller.state
@@ -197,7 +198,7 @@ final class ActivityReadTests: XCTestCase {
         XCTAssertEqual(h.controller.state, state)
     }
 
-    func testH79NothingIsLookedUpWithoutADomainFolder() async {
+    func testNothingIsLookedUpWithoutADomainFolder() async {
         let h = Harness()
         h.domains.itemURLs = ["folder-1": folder]
 
@@ -207,7 +208,7 @@ final class ActivityReadTests: XCTestCase {
         XCTAssertEqual(h.log.names, [])
     }
 
-    func testH79ThePausedStateCanReveal() async {
+    func testThePausedStateCanReveal() async {
         let h = Harness()
         await ScreenState.paused.arrange(h)
         h.domains.itemURLs = ["folder-1": folder]

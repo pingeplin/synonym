@@ -5,7 +5,7 @@ import XCTest
 final class PromptTests: XCTestCase {
     private let address = SignInForm(target: .address("nas.local"), account: "tester", password: "pw")
 
-    func testH21RelayConsentFromPollingStopsPolling() async {
+    func testRelayConsentFromPollingStopsPolling() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollResults = [.failure(CoreError.RelayConsentRequired)]
@@ -18,7 +18,7 @@ final class PromptTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [0, 30])
     }
 
-    func testH21AllowingTheRelaySignalsAndPollsAtOnce() async {
+    func testAllowingTheRelaySignalsAndPollsAtOnce() async {
         let h = Harness()
         await h.signedIn()
         let signalsAtSignIn = h.log.count("signalWorkingSet(synonym)")
@@ -37,7 +37,7 @@ final class PromptTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .running(lastSync: h.clock.date(40)))
     }
 
-    func testH21DenyingTheRelayPollsWithoutSignalling() async {
+    func testDenyingTheRelayPollsWithoutSignalling() async {
         let h = Harness()
         await h.signedIn()
         let signalsAtSignIn = h.log.count("signalWorkingSet(synonym)")
@@ -57,7 +57,7 @@ final class PromptTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [0, 30, 40, 70])
     }
 
-    func testH22RelayConsentFromTheExtensionReplacesThePoll() async {
+    func testRelayConsentFromTheExtensionReplacesThePoll() async {
         let h = Harness()
         await h.signedIn()
         h.accounts.pendingAttention = .relayConsent
@@ -68,7 +68,7 @@ final class PromptTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [0])
     }
 
-    func testH24ChangedCertificateFromTheExtension() async {
+    func testChangedCertificateFromTheExtension() async {
         let h = Harness()
         await h.signedIn(form: address)
         h.accounts.pendingAttention = .certificateChanged(expected: Harness.sha, actual: Harness.otherSha)
@@ -80,7 +80,7 @@ final class PromptTests: XCTestCase {
         XCTAssertEqual(h.controller.certificateActions, [.trust, .signOut])
     }
 
-    func testH24TrustingTheNewCertificateRecreatesTheCoreAndPolls() async {
+    func testTrustingTheNewCertificateRecreatesTheCoreAndPolls() async {
         let h = Harness()
         let renewed = h.another()
         h.factory.cores = [h.core, renewed]
@@ -98,7 +98,7 @@ final class PromptTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .running(lastSync: h.clock.date(30)))
     }
 
-    func testH24SigningOutFromTheCertificatePrompt() async {
+    func testSigningOutFromTheCertificatePrompt() async {
         let h = Harness()
         await h.signedIn(form: address)
         h.accounts.pendingAttention = .certificateChanged(expected: Harness.sha, actual: Harness.otherSha)
@@ -113,7 +113,7 @@ final class PromptTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .signedOut)
     }
 
-    func testH24OtherCertificateSources() async {
+    func testOtherCertificateSources() async {
         let untrusted = Harness()
         await untrusted.signedIn(form: address)
         untrusted.accounts.pendingAttention = .certificateUntrusted(sha256: Harness.sha)
@@ -128,7 +128,7 @@ final class PromptTests: XCTestCase {
         XCTAssertEqual(changed.controller.state, .needsCertificateTrust(expected: Harness.sha, actual: Harness.otherSha))
     }
 
-    func testH34RelayCanBeSetBackToAsk() async {
+    func testRelayCanBeSetBackToAsk() async {
         let h = Harness()
         h.storeAccount(relayChoice: .allow)
         await h.controller.start().value
@@ -139,7 +139,7 @@ final class PromptTests: XCTestCase {
         XCTAssertEqual(h.core.relayPolicies, [.ask])
     }
 
-    func testH40QuickConnectCertificateErrorOffersRetryNotTrust() async {
+    func testQuickConnectCertificateErrorOffersRetryNotTrust() async {
         let h = Harness()
         let retried = h.another()
         h.factory.cores = [h.core, retried]
@@ -160,7 +160,7 @@ final class PromptTests: XCTestCase {
         XCTAssertEqual(h.accounts.savedConfigs.count, saved)
     }
 
-    func testH40QuickConnectSignInOffersRetryAndCancel() async {
+    func testQuickConnectSignInOffersRetryAndCancel() async {
         let h = Harness()
         h.core.signInResults = [.failure(CoreError.CertificateUntrusted(sha256: Harness.sha))]
 

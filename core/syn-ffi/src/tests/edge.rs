@@ -24,7 +24,7 @@ fn all_capabilities() -> Capabilities {
 }
 
 #[tokio::test]
-async fn s15_view_roots_cannot_be_renamed_moved_or_deleted() {
+async fn view_roots_cannot_be_renamed_moved_or_deleted() {
     let env = Env::new();
     let root = env.my_drive();
     let folder = env.fake().create_folder(&root, "folder");
@@ -52,7 +52,7 @@ async fn s15_view_roots_cannot_be_renamed_moved_or_deleted() {
 }
 
 #[tokio::test]
-async fn s16_nothing_is_created_or_moved_into_the_domain_root() {
+async fn nothing_is_created_or_moved_into_the_domain_root() {
     let env = Env::new();
     let root = env.my_drive();
     let file = env.drive.add_file(&root, "a.txt", b"a");
@@ -69,7 +69,7 @@ async fn s16_nothing_is_created_or_moved_into_the_domain_root() {
 }
 
 #[tokio::test]
-async fn s17_move_onto_a_taken_name_returns_the_new_name() {
+async fn move_onto_a_taken_name_returns_the_new_name() {
     let env = Env::new();
     let root = env.my_drive();
     let moving = env.drive.add_file(&root, "b.txt", b"mine");
@@ -91,7 +91,7 @@ async fn s17_move_onto_a_taken_name_returns_the_new_name() {
 }
 
 #[tokio::test]
-async fn s18_unknown_move_outcome_is_settled_by_get_and_a_failed_one_is_an_api_error() {
+async fn unknown_move_outcome_is_settled_by_get_and_a_failed_one_is_an_api_error() {
     let env = Env::new();
     let root = env.my_drive();
     let a = env.drive.add_file(&root, "a.txt", b"a");
@@ -112,7 +112,7 @@ async fn s18_unknown_move_outcome_is_settled_by_get_and_a_failed_one_is_an_api_e
 }
 
 #[tokio::test]
-async fn s19_deleting_a_gone_item_succeeds_and_a_refused_delete_keeps_the_item() {
+async fn deleting_a_gone_item_succeeds_and_a_refused_delete_keeps_the_item() {
     let env = Env::new();
     let root = env.my_drive();
     let gone = env.drive.add_file(&root, "gone.txt", b"g");
@@ -132,7 +132,7 @@ async fn s19_deleting_a_gone_item_succeeds_and_a_refused_delete_keeps_the_item()
 }
 
 #[tokio::test]
-async fn s20_anchor_from_another_store_expires_and_a_short_one_is_invalid() {
+async fn anchor_from_another_store_expires_and_a_short_one_is_invalid() {
     let env = Env::new();
     let mut foreign = env.core.current_anchor().unwrap();
     foreign[0] ^= 0xff;
@@ -142,7 +142,7 @@ async fn s20_anchor_from_another_store_expires_and_a_short_one_is_invalid() {
 }
 
 #[tokio::test]
-async fn s21_folder_outside_the_store_is_listed_each_time_and_not_stored() {
+async fn folder_outside_the_store_is_listed_each_time_and_not_stored() {
     let env = Env::with(Options { page_size: 2, ..Options::default() });
     let root = env.my_drive();
     let parent = env.fake().create_folder(&root, "parent");
@@ -167,7 +167,7 @@ async fn s21_folder_outside_the_store_is_listed_each_time_and_not_stored() {
 }
 
 #[tokio::test]
-async fn s22_a_poll_in_one_process_reaches_the_other() {
+async fn a_poll_in_one_process_reaches_the_other() {
     let env = Env::new();
     let root = env.my_drive();
     env.sync().await;
@@ -184,7 +184,7 @@ async fn s22_a_poll_in_one_process_reaches_the_other() {
 }
 
 #[tokio::test]
-async fn s15_capabilities_map_field_by_field() {
+async fn capabilities_map_field_by_field() {
     let env = Env::new();
     let root = env.my_drive();
     let file = env.drive.add_file(&root, "a.txt", b"a");

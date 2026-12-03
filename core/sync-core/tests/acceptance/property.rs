@@ -290,7 +290,7 @@ proptest! {
     #![proptest_config(ProptestConfig { cases: 256, ..ProptestConfig::default() })]
 
     #[test]
-    fn s24_random_operations_never_lose_or_invent_a_change(
+    fn random_operations_never_lose_or_invent_a_change(
         initial in vec((any::<usize>(), any::<bool>()), 0..12),
         listed in vec(any::<usize>(), 0..6),
         ops in vec(op(), 1..30),

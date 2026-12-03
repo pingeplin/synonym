@@ -20,7 +20,7 @@ async fn quota_of(data: Value) -> (Env, Result<Option<Quota>, DriveError>) {
 }
 
 #[tokio::test]
-async fn s48_quota_is_a_get_without_a_body_and_returns_the_home_entry() {
+async fn quota_is_a_get_without_a_body_and_returns_the_home_entry() {
     let data = json!({"share_list": [
         {"name": "team", "is_home": false, "quota": 100, "used": 50, "share_quota": 0, "share_used": 9, "support_per_share_quota": true},
         {"name": "homes", "is_home": true, "quota": 4_194_304, "used": 1_258_291, "share_quota": 0, "share_used": 7, "support_per_share_quota": true},
@@ -44,7 +44,7 @@ async fn s48_quota_is_a_get_without_a_body_and_returns_the_home_entry() {
 }
 
 #[tokio::test]
-async fn s48_measured_response_with_a_fractional_share_used() {
+async fn measured_response_with_a_fractional_share_used() {
     let env = env().await;
     let client = env.client().await;
 
@@ -55,7 +55,7 @@ async fn s48_measured_response_with_a_fractional_share_used() {
 }
 
 #[tokio::test]
-async fn s49_no_quota_is_zero_and_keeps_the_usage() {
+async fn no_quota_is_zero_and_keeps_the_usage() {
     let (_env, unused) = quota_of(home(json!(0), json!(0))).await;
     let (_env, used) = quota_of(home(json!(0), json!(300))).await;
 
@@ -64,7 +64,7 @@ async fn s49_no_quota_is_zero_and_keeps_the_usage() {
 }
 
 #[tokio::test]
-async fn s50_sizes_may_have_a_fraction_or_be_numeric_strings() {
+async fn sizes_may_have_a_fraction_or_be_numeric_strings() {
     let expected = Ok(Some(Quota { quota_mb: 2048, used_mb: 512 }));
 
     let (_env, fractions) = quota_of(home(json!(2048.9), json!(512.25))).await;
@@ -75,7 +75,7 @@ async fn s50_sizes_may_have_a_fraction_or_be_numeric_strings() {
 }
 
 #[tokio::test]
-async fn s50_is_home_may_be_a_number_or_a_string_and_other_fields_may_be_absent() {
+async fn is_home_may_be_a_number_or_a_string_and_other_fields_may_be_absent() {
     for flag in [json!(1), json!("true"), json!("1")] {
         let data = json!({"share_list": [{"is_home": flag, "quota": 2048, "used": 512}]});
 
@@ -86,7 +86,7 @@ async fn s50_is_home_may_be_a_number_or_a_string_and_other_fields_may_be_absent(
 }
 
 #[tokio::test]
-async fn s51_no_home_entry_is_none() {
+async fn no_home_entry_is_none() {
     let other = |flag: Value| json!({"share_list": [{"is_home": flag, "quota": 100, "used": 50}]});
     let cases = [
         json!({"share_list": []}),
@@ -103,7 +103,7 @@ async fn s51_no_home_entry_is_none() {
 }
 
 #[tokio::test]
-async fn s52_unreadable_home_entry_is_an_error_and_never_zero() {
+async fn unreadable_home_entry_is_an_error_and_never_zero() {
     let cases = [
         json!({"share_list": [{"is_home": true, "quota": 100}]}),
         home(json!("abc"), json!(50)),
@@ -126,7 +126,7 @@ async fn s52_unreadable_home_entry_is_an_error_and_never_zero() {
 }
 
 #[tokio::test]
-async fn s55_codes_measured_for_files_mean_nothing_for_another_api() {
+async fn codes_measured_for_files_mean_nothing_for_another_api() {
     let env = env().await;
     let client = env.client().await;
 
@@ -140,7 +140,7 @@ async fn s55_codes_measured_for_files_mean_nothing_for_another_api() {
 }
 
 #[tokio::test]
-async fn s53_api_error_is_returned_without_a_retry() {
+async fn api_error_is_returned_without_a_retry() {
     let env = env().await;
     let client = env.client().await;
     env.transport.reset_counts();
@@ -155,7 +155,7 @@ async fn s53_api_error_is_returned_without_a_retry() {
 }
 
 #[tokio::test]
-async fn s53_dropped_connection_is_a_network_error() {
+async fn dropped_connection_is_a_network_error() {
     let env = env().await;
     let client = env.client().await;
     env.transport.reset_counts();
@@ -168,7 +168,7 @@ async fn s53_dropped_connection_is_a_network_error() {
 }
 
 #[tokio::test]
-async fn s54_nas_without_the_quota_api_connects_and_reports_none() {
+async fn nas_without_the_quota_api_connects_and_reports_none() {
     let absent = |info: &mut Value| {
         info.as_object_mut().unwrap().remove(INFO);
     };

@@ -15,7 +15,7 @@ final class RemovalTests: XCTestCase {
         return outcome
     }
 
-    func testH7SignOutOrder() async {
+    func testSignOutOrder() async {
         let h = Harness()
         await h.signedIn()
 
@@ -32,7 +32,7 @@ final class RemovalTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [0])
     }
 
-    func testH7SignOutWaitsForTheRunningPoll() async {
+    func testSignOutWaitsForTheRunningPoll() async {
         let h = Harness()
         await h.signedIn()
         h.core.pollDuration = 10
@@ -46,7 +46,7 @@ final class RemovalTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .signedOut)
     }
 
-    func testH12StuckRemovalIsRecoveredByAddingAndRemovingAgain() async {
+    func testStuckRemovalIsRecoveredByAddingAndRemovingAgain() async {
         let h = Harness()
         h.domains.ids = [Identifiers.domainID]
         h.domains.stuckForRecoveries = 1
@@ -59,7 +59,7 @@ final class RemovalTests: XCTestCase {
         XCTAssertEqual(h.log.times(FakeDomains.addCall), [120])
     }
 
-    func testH13RemovalGivesUpAfterTwoRecoveries() async {
+    func testRemovalGivesUpAfterTwoRecoveries() async {
         let h = Harness()
         h.domains.ids = [Identifiers.domainID]
         h.domains.stuckForRecoveries = .max
@@ -70,7 +70,7 @@ final class RemovalTests: XCTestCase {
         XCTAssertEqual(h.log.count(FakeDomains.addCall), 2)
     }
 
-    func testH13FailedRemovalStillDeletesTheAccountAndRetryOnlyRemoves() async {
+    func testFailedRemovalStillDeletesTheAccountAndRetryOnlyRemoves() async {
         let h = Harness()
         await h.signedIn()
         h.domains.stuckForRecoveries = .max
@@ -93,7 +93,7 @@ final class RemovalTests: XCTestCase {
         XCTAssertEqual(h.log.count("deleteStoreFiles"), 1)
     }
 
-    func testH14FolderMustBeGoneToo() async {
+    func testFolderMustBeGoneToo() async {
         let h = Harness()
         h.domains.ids = [Identifiers.domainID]
         h.probe.existsUntil = 10
@@ -104,7 +104,7 @@ final class RemovalTests: XCTestCase {
         XCTAssertEqual(h.log.times("exists").prefix(3), [0, 5, 10])
     }
 
-    func testH14FolderThatStaysTriggersRecovery() async {
+    func testFolderThatStaysTriggersRecovery() async {
         let h = Harness()
         h.domains.ids = [Identifiers.domainID]
         h.probe.existsUntil = .infinity

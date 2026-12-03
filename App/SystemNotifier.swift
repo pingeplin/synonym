@@ -11,7 +11,7 @@ protocol NotificationDelivering: Sendable {
 }
 
 /// Posts and withdraws in the order of the calls: a withdrawal never overtakes a post that still
-/// waits for the authorization (spec 2611.0007, H59).
+/// waits for the authorization (spec 2611.0007, "Notifier asks permission and keeps the order").
 final class SystemNotifier: UserNotifying {
     private let center: NotificationDelivering
     private let steps: AsyncStream<NoticeStep>.Continuation

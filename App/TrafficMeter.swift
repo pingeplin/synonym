@@ -1,7 +1,7 @@
 import Foundation
 
 /// Reads the traffic totals once a second while it runs and reports the rate between two
-/// reads (spec 2611.0007, H43). It does not wake up while stopped.
+/// reads (spec 2611.0007, "Menu shows download and upload rates"). It does not wake up while stopped.
 @MainActor
 final class TrafficMeter {
     static let interval = 1.0

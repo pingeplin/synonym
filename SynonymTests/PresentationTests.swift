@@ -2,7 +2,9 @@ import Shared
 import XCTest
 
 /// How a state maps to the menu-bar mark, the menu and the Settings tabs (spec 2611.0007,
-/// H44–H47, H50, H52–H53, H72).
+/// "Menu bar icon follows the state" to "Advanced and connection tabs show status text",
+/// "Sign-in screen shows the right buttons", "Menu shows the reason for the state" and
+/// "Menu offers Open Settings for failures", "Paused state shows in the menu and settings").
 @MainActor
 final class PresentationTests: XCTestCase {
     private static let states: [HostState] = [
@@ -12,7 +14,7 @@ final class PresentationTests: XCTestCase {
         .paused,
     ]
 
-    func testH44MarkVariantOfEveryState() {
+    func testMarkVariantOfEveryState() {
         let expected: [MarkVariant] = [
             .notReady, .notReady, .attention, .connected, .offline, .attention,
             .attention, .attention, .notReady,
@@ -22,7 +24,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(Self.states.map(MarkVariant.init), expected)
     }
 
-    func testH45MenuBodyAndToneOfEveryState() {
+    func testMenuBodyAndToneOfEveryState() {
         let models = Self.states.map { MenuModel(state: $0, route: nil, menuIsOpen: false, trafficRate: nil) }
         XCTAssertEqual(models.map(\.body), [
             .signIn, .none, .enableExtension, .sync, .none, .signIn,
@@ -38,14 +40,14 @@ final class PresentationTests: XCTestCase {
         ])
     }
 
-    func testH45MenuTitleAndDetailsAreTheStatusLines() {
+    func testMenuTitleAndDetailsAreTheStatusLines() {
         let rate = TrafficRate(up: 340_000, down: 1_200_000)
         let model = MenuModel(state: .running(lastSync: nil), route: .lanIp, menuIsOpen: true, trafficRate: rate)
         XCTAssertEqual(model.title, "已連線")
         XCTAssertEqual(model.details, ["連線方式：區域網路直連", "下載：1.2 MB/s　上傳：340 KB/s"])
     }
 
-    func testH46AccountPaneOfEveryState() {
+    func testAccountPaneOfEveryState() {
         XCTAssertEqual(Self.states.map { AccountPane(state: $0, needsOtp: false) }, [
             .signIn(reauthenticate: false), .signedIn, .signedIn, .signedIn, .signedIn, .signIn(reauthenticate: true),
             .relayConsent, .certificate(expected: "E", actual: "A"), .signingOut,
@@ -54,13 +56,13 @@ final class PresentationTests: XCTestCase {
         ])
     }
 
-    func testH46OtpReplacesTheSignInForm() {
+    func testOtpReplacesTheSignInForm() {
         XCTAssertEqual(AccountPane(state: .signedOut, needsOtp: true), .otp)
         XCTAssertEqual(AccountPane(state: .needsSignIn, needsOtp: true), .otp)
         XCTAssertEqual(AccountPane(state: .running(lastSync: nil), needsOtp: true), .signedIn)
     }
 
-    func testH46AccountSummaryShowsTheAccountAndTheTarget() async {
+    func testAccountSummaryShowsTheAccountAndTheTarget() async {
         let h = Harness()
         XCTAssertNil(h.controller.accountSummary)
 
@@ -71,12 +73,12 @@ final class PresentationTests: XCTestCase {
         XCTAssertNil(h.controller.accountSummary)
     }
 
-    func testH46TargetDisplayName() {
+    func testTargetDisplayName() {
         XCTAssertEqual(ConnectTarget.quickConnect(id: "my-id").displayName, "my-id")
         XCTAssertEqual(ConnectTarget.direct(host: "nas.example", port: 5001, trustedSha256: nil).displayName, "nas.example:5001")
     }
 
-    func testH47ExtensionStatusOfEveryState() {
+    func testExtensionStatusOfEveryState() {
         XCTAssertEqual(Self.states.map(ExtensionStatus.init), [
             .signedOut, .preparing, .needsEnable, .running, .running, .running,
             .running, .running, .signedOut,
@@ -85,12 +87,12 @@ final class PresentationTests: XCTestCase {
         ])
     }
 
-    func testH47RouteNameIsTheStatusLineWithoutItsLabel() {
+    func testRouteNameIsTheStatusLineWithoutItsLabel() {
         XCTAssertEqual(ConnectionRoute.lanIp.name, "區域網路直連")
         XCTAssertEqual(ConnectionRoute.relay.statusLine, "連線方式：Synology 中繼")
     }
 
-    func testH45StatusTitleOfEveryState() {
+    func testStatusTitleOfEveryState() {
         let titles = Self.states.map { MenuModel(state: $0, route: nil, menuIsOpen: false, trafficRate: nil).title }
         XCTAssertEqual(titles, [
             "尚未登入", "正在設定", "需要啟用延伸功能", "已連線", "離線", "請重新登入",
@@ -100,7 +102,7 @@ final class PresentationTests: XCTestCase {
         ])
     }
 
-    func testH45ControllerMenuModelCarriesTheRouteAndTheRate() async {
+    func testControllerMenuModelCarriesTheRouteAndTheRate() async {
         let h = Harness()
         h.core.pollResults = [.success(summary(route: .lanIp))]
         await h.signedIn()
@@ -114,18 +116,18 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(model.details, Array(h.controller.statusLines.dropFirst()))
     }
 
-    func testH46RemoveFailedWithOtpShowsTheOtpPane() {
+    func testRemoveFailedWithOtpShowsTheOtpPane() {
         XCTAssertEqual(AccountPane(state: .error(.removeFailed(recoveries: 1, waited: 2)), needsOtp: true), .otp)
     }
 
-    func testH46ControllerAccountPaneFollowsTheState() async {
+    func testControllerAccountPaneFollowsTheState() async {
         let h = Harness()
         XCTAssertEqual(h.controller.accountPane, .signIn(reauthenticate: false))
         await h.signedIn()
         XCTAssertEqual(h.controller.accountPane, .signedIn)
     }
 
-    func testH46Headline() {
+    func testHeadline() {
         func headline(_ pane: AccountPane, hasAccount: Bool, isSigningIn: Bool = false) -> String {
             AccountHeadline(pane: pane, hasAccount: hasAccount, isSigningIn: isSigningIn).title
         }
@@ -140,7 +142,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(AccountHeadline(pane: .relayConsent, hasAccount: true, isSigningIn: false).tone, .warning)
     }
 
-    func testH50SignInButtonsFromLeftToRight() {
+    func testSignInButtonsFromLeftToRight() {
         func titles(needsOtp: Bool, reauthenticate: Bool, busy: Bool) -> [String] {
             SignInAction.available(needsOtp: needsOtp, reauthenticate: reauthenticate, busy: busy).map(\.title)
         }
@@ -153,12 +155,12 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(titles(needsOtp: false, reauthenticate: true, busy: true), ["取消"])
     }
 
-    func testH50OnlyConfirmAndSignInArePrimary() {
+    func testOnlyConfirmAndSignInArePrimary() {
         let all: [SignInAction] = [.signOut, .cancel, .confirm, .signIn]
         XCTAssertEqual(all.map(\.isPrimary), [false, false, true, true])
     }
 
-    func testH52MenuReasonOfEveryState() {
+    func testMenuReasonOfEveryState() {
         let reasons = Self.states.map { MenuModel(state: $0, route: nil, menuIsOpen: false, trafficRate: nil).reason }
         XCTAssertEqual(reasons, [
             nil, nil, nil, nil, "沒有網路。連上網路後會自動同步。", nil,
@@ -170,7 +172,7 @@ final class PresentationTests: XCTestCase {
         ])
     }
 
-    func testH52ReasonUsesTheNumbersOfTheFailure() {
+    func testReasonUsesTheNumbersOfTheFailure() {
         func reason(_ failure: HostFailure) -> String? {
             MenuModel(state: .error(failure), route: nil, menuIsOpen: false, trafficRate: nil).reason
         }
@@ -182,7 +184,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(reason(.removeFailed(recoveries: 0, waited: 0)), "Finder 沒有移除 Synonym。")
     }
 
-    func testH52ReasonIsNotOneOfTheStatusLines() {
+    func testReasonIsNotOneOfTheStatusLines() {
         let rate = TrafficRate(up: 340_000, down: 1_200_000)
         let model = MenuModel(state: .error(.unreachable), route: .lanIp, menuIsOpen: true, trafficRate: rate)
         XCTAssertEqual(model.title, "無法連線")
@@ -190,7 +192,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(model.details, ["連線方式：區域網路直連", "下載：1.2 MB/s　上傳：340 KB/s"])
     }
 
-    func testH52ControllerMenuModelCarriesTheRegistrationNumbers() async {
+    func testControllerMenuModelCarriesTheRegistrationNumbers() async {
         let h = Harness()
         await ScreenState.registerFailed.arrange(h)
 
@@ -198,7 +200,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(h.controller.menuModel.reason, "重試了 24 次（120 秒），Finder 還是沒有加入 Synonym。")
     }
 
-    func testH53OnlyTheFailedStatesOfferTheAdvancedTab() {
+    func testOnlyTheFailedStatesOfferTheAdvancedTab() {
         let shortcuts = Self.states.map { MenuModel(state: $0, route: nil, menuIsOpen: false, trafficRate: nil).settingsShortcut }
         XCTAssertEqual(shortcuts, [
             nil, nil, nil, nil, nil, nil,
@@ -208,13 +210,13 @@ final class PresentationTests: XCTestCase {
         ])
     }
 
-    func testH47ExtensionStatusTitles() {
+    func testExtensionStatusTitles() {
         let all: [ExtensionStatus] = [.running, .needsEnable, .preparing, .failed, .signedOut, .paused]
         XCTAssertEqual(all.map(\.title), ["執行中", "需要啟用", "正在設定", "無法完成設定", "未登入", "已暫停"])
         XCTAssertEqual(all.map(\.tone), [.ok, .warning, .busy, .error, .idle, .paused])
     }
 
-    func testH72PauseItemOfEveryState() {
+    func testPauseItemOfEveryState() {
         XCTAssertEqual(Self.states.map { SyncPauseAction($0)?.title }, [
             nil, nil, nil, "暫停同步", "暫停同步", nil,
             nil, nil, nil,
@@ -223,20 +225,20 @@ final class PresentationTests: XCTestCase {
         ])
     }
 
-    func testH72NoNoticeForThePausedState() {
+    func testNoNoticeForThePausedState() {
         XCTAssertNil(AttentionNotice(.paused))
         XCTAssertEqual(AttentionNotice.steps(from: .running(lastSync: nil), to: .paused, menuIsOpen: false), [])
         XCTAssertEqual(AttentionNotice.steps(from: .paused, to: .running(lastSync: nil), menuIsOpen: false), [])
     }
 
-    func testH72PausedMenuHasNoRouteAndNoRate() {
+    func testPausedMenuHasNoRouteAndNoRate() {
         let rate = TrafficRate(up: 340_000, down: 1_200_000)
         let model = MenuModel(state: .paused, route: .lanIp, menuIsOpen: true, trafficRate: rate)
         XCTAssertEqual(model.title, "已暫停同步")
         XCTAssertEqual(model.details, [])
     }
 
-    func testH72PausedMarkSplitsTheBarInTwoStrokes() {
+    func testPausedMarkSplitsTheBarInTwoStrokes() {
         func ends(_ path: CGPath) -> [CGPoint] {
             [path.boundingBoxOfPath.origin, CGPoint(x: path.boundingBoxOfPath.maxX, y: path.boundingBoxOfPath.maxY)]
         }

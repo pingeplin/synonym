@@ -1,4 +1,4 @@
-//! Acceptance tests S1–S70 of spec 2611.0006 against `Core<FakeWrite>` and a real `SyncStore`.
+//! Acceptance tests of spec 2611.0006 against `Core<FakeWrite>` and a real `SyncStore`.
 
 mod branches;
 mod edge;

@@ -1,4 +1,4 @@
-//! S8, S15 (Direct target certificate errors) and S21 (`HttpsServClient`),
+//! "Direct target resolves without Serv requests", "TLS rules never fall back to trust-all" (Direct target certificate errors) and "Serv client posts JSON over HTTPS",
 //! against a local TLS server in real time.
 
 mod support;
@@ -22,7 +22,7 @@ fn direct(server: &TestServer, host: &str, trusted_sha256: Option<Sha256>, extra
 }
 
 #[tokio::test]
-async fn s8_direct_target_with_a_trusted_ca_resolves_without_serv_php() {
+async fn direct_target_with_a_trusted_ca_resolves_without_serv_php() {
     let ca = TestCa::new();
     let leaf = ca.issue(&["localhost"]);
     let server = TestServer::with_cert(vec![leaf.cert.clone()], leaf.clone_key(), pingpong_handler).await;
@@ -38,7 +38,7 @@ async fn s8_direct_target_with_a_trusted_ca_resolves_without_serv_php() {
 }
 
 #[tokio::test]
-async fn s8_system_trust_wins_over_a_stale_pin() {
+async fn system_trust_wins_over_a_stale_pin() {
     let ca = TestCa::new();
     let leaf = ca.issue(&["localhost"]);
     let server = TestServer::with_cert(vec![leaf.cert.clone()], leaf.clone_key(), pingpong_handler).await;
@@ -50,7 +50,7 @@ async fn s8_system_trust_wins_over_a_stale_pin() {
 }
 
 #[tokio::test]
-async fn s15_untrusted_direct_certificate_reports_its_fingerprint_and_can_be_pinned() {
+async fn untrusted_direct_certificate_reports_its_fingerprint_and_can_be_pinned() {
     let leaf = Leaf::self_signed(&["nas.invalid"]);
     let server = TestServer::with_cert(vec![leaf.cert.clone()], leaf.clone_key(), pingpong_handler).await;
 
@@ -65,7 +65,7 @@ async fn s15_untrusted_direct_certificate_reports_its_fingerprint_and_can_be_pin
 }
 
 #[tokio::test]
-async fn s15_changed_direct_certificate_reports_expected_and_actual() {
+async fn changed_direct_certificate_reports_expected_and_actual() {
     let leaf = Leaf::self_signed(&["nas.invalid"]);
     let server = TestServer::with_cert(vec![leaf.cert.clone()], leaf.clone_key(), pingpong_handler).await;
     let (connector, _) = direct(&server, "localhost", Some([0; 32]), Vec::new());
@@ -83,7 +83,7 @@ async fn serv_server(reply: impl Fn() -> Reply + Send + Sync + 'static) -> (Test
 }
 
 #[tokio::test]
-async fn s21_posts_json_as_text_plain_and_returns_errno_replies() {
+async fn posts_json_as_text_plain_and_returns_errno_replies() {
     let (server, ca) = serv_server(|| Reply::json(r#"{"errno":4,"suberrno":1}"#)).await;
     let client = HttpsServClient::new(vec![ca.der()]);
     let body = json!({"version": 1, "command": "get_server_info", "serverID": "mynas"});
@@ -98,7 +98,7 @@ async fn s21_posts_json_as_text_plain_and_returns_errno_replies() {
 }
 
 #[tokio::test]
-async fn s21_http_error_is_a_network_error() {
+async fn http_error_is_a_network_error() {
     let (server, ca) = serv_server(|| Reply::status(500, r#"{"errno":0}"#)).await;
     let client = HttpsServClient::new(vec![ca.der()]);
 
@@ -108,7 +108,7 @@ async fn s21_http_error_is_a_network_error() {
 }
 
 #[tokio::test]
-async fn s21_non_json_body_is_a_network_error() {
+async fn non_json_body_is_a_network_error() {
     let (server, ca) = serv_server(|| Reply::json("<html>portal</html>")).await;
     let client = HttpsServClient::new(vec![ca.der()]);
 
@@ -118,7 +118,7 @@ async fn s21_non_json_body_is_a_network_error() {
 }
 
 #[tokio::test]
-async fn s21_untrusted_certificate_is_a_network_error() {
+async fn untrusted_certificate_is_a_network_error() {
     let leaf = Leaf::self_signed(&["localhost"]);
     let server = TestServer::with_cert(vec![leaf.cert.clone()], leaf.clone_key(), |_| Reply::json(r#"{"errno":0}"#)).await;
     let client = HttpsServClient::new(vec![TestCa::new().der()]);
@@ -130,7 +130,7 @@ async fn s21_untrusted_certificate_is_a_network_error() {
 }
 
 #[tokio::test]
-async fn s21_slow_reply_fails_at_the_total_timeout() {
+async fn slow_reply_fails_at_the_total_timeout() {
     let short = std::time::Duration::from_millis(300);
     let (server, ca) = serv_server(move || Reply::json(r#"{"errno":0}"#).delayed(short * 2)).await;
     let client = HttpsServClient::with_timeout(vec![ca.der()], short);
@@ -144,7 +144,7 @@ async fn s21_slow_reply_fails_at_the_total_timeout() {
 }
 
 #[tokio::test]
-async fn s15_certificate_errors_are_reported_only_for_direct_targets() {
+async fn certificate_errors_are_reported_only_for_direct_targets() {
     let leaf = Leaf::self_signed(&["nas.invalid"]);
     let server = TestServer::with_cert(vec![leaf.cert.clone()], leaf.clone_key(), pingpong_handler).await;
     let prober = HttpsProber::new(Vec::new());

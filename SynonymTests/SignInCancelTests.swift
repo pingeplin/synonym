@@ -1,7 +1,8 @@
 import Shared
 import XCTest
 
-/// Cancelling the code step or a running sign-in call (spec 2611.0007, H48–H49).
+/// Cancelling the code step or a running sign-in call (spec 2611.0007,
+/// "Cancel at the OTP step discards the sign-in" and "Cancel stops a sign-in in progress").
 @MainActor
 final class SignInCancelTests: XCTestCase {
     private final class Moment {
@@ -46,9 +47,9 @@ final class SignInCancelTests: XCTestCase {
         h.factory.cores = [candidate]
     }
 
-    // MARK: H48
+    // MARK: "Cancel at the OTP step discards the sign-in"
 
-    func testH48CancelAtTheCodeStepGoesBackAndShutsTheCoreDown() async {
+    func testCancelAtTheCodeStepGoesBackAndShutsTheCoreDown() async {
         let h = Harness()
         h.core.signInResults = [.failure(CoreError.OtpRequired)]
         await h.controller.signIn(Harness.form)
@@ -66,7 +67,7 @@ final class SignInCancelTests: XCTestCase {
         XCTAssertEqual(h.core.shutdowns, 1)
     }
 
-    func testH48CodeAfterCancelDoesNotSignIn() async {
+    func testCodeAfterCancelDoesNotSignIn() async {
         let h = Harness()
         h.core.signInResults = [.failure(CoreError.OtpRequired)]
         await h.controller.signIn(Harness.form)
@@ -80,7 +81,7 @@ final class SignInCancelTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .signedOut)
     }
 
-    func testH48CancelAtTheCodeStepOfANewSignInKeepsTheStoredAccount() async {
+    func testCancelAtTheCodeStepOfANewSignInKeepsTheStoredAccount() async {
         let h = Harness()
         let candidate = h.another()
         await needingSignIn(candidate: candidate, in: h)
@@ -103,9 +104,9 @@ final class SignInCancelTests: XCTestCase {
         XCTAssertEqual(h.log.count("remove(synonym)"), 0)
     }
 
-    // MARK: H49
+    // MARK: "Cancel stops a sign-in in progress"
 
-    func testH49LateSuccessOfACancelledSignInWritesNothing() async {
+    func testLateSuccessOfACancelledSignInWritesNothing() async {
         let h = await cancelledInFlight(.success(SignInResult(deviceName: "Synonym", did: "did-1")))
 
         XCTAssertTrue(h.accounts.savedSecrets.isEmpty)
@@ -116,21 +117,21 @@ final class SignInCancelTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .signedOut)
     }
 
-    func testH49LateCodeRequestOfACancelledSignInDoesNotAskForACode() async {
+    func testLateCodeRequestOfACancelledSignInDoesNotAskForACode() async {
         let h = await cancelledInFlight(.failure(CoreError.OtpRequired))
 
         XCTAssertFalse(h.controller.needsOtp)
         XCTAssertEqual(h.controller.accountPane, .signIn(reauthenticate: false))
     }
 
-    func testH49LateFailureOfACancelledSignInShowsNoError() async {
+    func testLateFailureOfACancelledSignInShowsNoError() async {
         let h = await cancelledInFlight(.failure(CoreError.NotAuthenticated))
 
         XCTAssertNil(h.controller.signInError)
         XCTAssertEqual(h.controller.state, .signedOut)
     }
 
-    func testH49LatePromptOfACancelledSignInDoesNotChangeTheState() async {
+    func testLatePromptOfACancelledSignInDoesNotChangeTheState() async {
         for error in [CoreError.CertificateUntrusted(sha256: Harness.sha), .RelayConsentRequired] {
             let h = await cancelledInFlight(.failure(error))
 
@@ -139,7 +140,7 @@ final class SignInCancelTests: XCTestCase {
         }
     }
 
-    func testH49CancelWhileTheCodeIsCheckedWritesNothing() async {
+    func testCancelWhileTheCodeIsCheckedWritesNothing() async {
         let h = Harness()
         h.core.signInResults = [.failure(CoreError.OtpRequired), .success(SignInResult(deviceName: "Synonym", did: "did-1"))]
         await h.controller.signIn(Harness.form)
@@ -166,7 +167,7 @@ final class SignInCancelTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .signedOut)
     }
 
-    func testH49SignInAfterCancelIsNotDisturbedByTheOldResult() async {
+    func testSignInAfterCancelIsNotDisturbedByTheOldResult() async {
         let h = Harness()
         let second = h.another()
         h.factory.cores = [h.core, second]
@@ -191,7 +192,7 @@ final class SignInCancelTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [])
     }
 
-    func testH49CancelBetweenTheResultAndItsHandlingWritesNothing() async {
+    func testCancelBetweenTheResultAndItsHandlingWritesNothing() async {
         let h = Harness()
         h.core.signInDuration = 10
         h.core.beforeSignInReturns = { Task { @MainActor in h.controller.cancelSignIn() } }
@@ -207,7 +208,7 @@ final class SignInCancelTests: XCTestCase {
         XCTAssertEqual(h.log.times("shutdown"), [10])
     }
 
-    func testH49CancelAfterTrustingACertificateGoesBackToTheStart() async {
+    func testCancelAfterTrustingACertificateGoesBackToTheStart() async {
         let h = Harness()
         h.core.signInResults = [.failure(CoreError.CertificateUntrusted(sha256: Harness.sha))]
         await h.controller.signIn(Self.address)
@@ -228,7 +229,7 @@ final class SignInCancelTests: XCTestCase {
         XCTAssertEqual(h.log.times("shutdown"), [10])
     }
 
-    func testH49CancelledNewSignInKeepsTheStoredAccountAndThePollingCore() async {
+    func testCancelledNewSignInKeepsTheStoredAccountAndThePollingCore() async {
         let h = Harness()
         let candidate = h.another()
         await needingSignIn(candidate: candidate, in: h)
@@ -248,7 +249,7 @@ final class SignInCancelTests: XCTestCase {
         XCTAssertEqual(candidate.pollStarts, [])
     }
 
-    func testH49CancelWithoutASignInDoesNothing() async {
+    func testCancelWithoutASignInDoesNothing() async {
         let h = Harness()
         await h.signedIn()
 
@@ -261,7 +262,7 @@ final class SignInCancelTests: XCTestCase {
         XCTAssertEqual(h.core.pollStarts, [0, 30])
     }
 
-    func testH49CancelDuringTheFirstPollDoesNothing() async {
+    func testCancelDuringTheFirstPollDoesNothing() async {
         let h = Harness()
         h.core.pollDuration = 5
 

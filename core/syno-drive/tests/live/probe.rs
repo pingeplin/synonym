@@ -363,7 +363,7 @@ pub(crate) fn assert_folder_gone(root_listing: &Result<Value, RawError>, folder_
 async fn probe_body(main: &Raw, rec: &Recorder, folder: &str, folder_id: &str) {
     let id_folder = format!("id:{folder_id}");
 
-    // S27: id: paths, compared with ordinary paths.
+    // "Live id paths work like plain paths": id: paths, compared with ordinary paths.
     let mtime = 1_600_000_000;
     let content = pattern(1024 * 1024, 7);
     let (query, x) = main.upload_whole(&format!("{id_folder}/x.txt"), mtime, content.clone()).await;
@@ -465,7 +465,7 @@ async fn probe_body(main: &Raw, rec: &Recorder, folder: &str, folder_id: &str) {
     );
     rec.save("files_list", &list_id);
 
-    // S27 move and delete by id:.
+    // "Live id paths work like plain paths" move and delete by id:.
     let moved = main
         .call(
             FILES,
@@ -510,7 +510,7 @@ async fn probe_body(main: &Raw, rec: &Recorder, folder: &str, folder_id: &str) {
     let failed = main.wait_task(&s(&clash_move, "async_task_id"), rec, "move_conflict").await;
     rec.observe("conflicting move result", failed);
 
-    // S28–S30: file_id, hash, revisions across rename and a versioned re-upload.
+    // "Live file id stays the same", "Live rename keeps the hash", "Live versioned upload adds a revision": file_id, hash, revisions across rename and a versioned re-upload.
     let (_, a) = main.upload_whole(&format!("{id_folder}/a.txt"), mtime, pattern(5000, 11)).await;
     let a_id = s(&a, "file_id");
     let a0 = main.get(&format!("id:{a_id}")).await.unwrap();
@@ -546,7 +546,7 @@ async fn probe_body(main: &Raw, rec: &Recorder, folder: &str, folder_id: &str) {
     let reused = main.slice(&target, &tmp_id, mtime, false, Vec::new()).await.unwrap();
     rec.observe("query after completion", reused);
 
-    // S43: NotFound.
+    // "Live not-found error codes": NotFound.
     let del = main
         .call(
             FILES,
@@ -565,13 +565,13 @@ async fn probe_body(main: &Raw, rec: &Recorder, folder: &str, folder_id: &str) {
     let still_listed = listing["items"].as_array().unwrap().iter().any(|i| i["file_id"] == a_id);
     rec.observe("A7 deleted item still in list", json!(still_listed));
 
-    // S31: a logged-out session.
+    // "Live logged-out session error codes": a logged-out session.
     let (other, _) = Raw::login(&LiveEnv::from_env(), main.ch.clone(), main.info.clone()).await.expect("second login");
     other.logout().await.expect("logout second");
     let stale = other.list(&id_folder, 0, 10).await;
     rec.observe("S31 list with logged-out sid", result_value(&stale));
 
-    // S32: two sessions at once.
+    // "Live two sessions work side by side": two sessions at once.
     let env = LiveEnv::from_env();
     let (a, _) = Raw::login(&env, main.ch.clone(), main.info.clone()).await.expect("session A");
     let (b, _) = Raw::login(&env, main.ch.clone(), main.info.clone()).await.expect("session B");

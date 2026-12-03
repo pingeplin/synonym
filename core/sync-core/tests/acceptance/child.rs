@@ -1,4 +1,6 @@
-//! Work done in a second process (S23, S30, S35). The parent re-runs this test binary with
+//! Work done in a second process ("Concurrent process writes all succeed", "Visible field
+//! change changes the metadata version", "Two processes create the database together").
+//! The parent re-runs this test binary with
 //! `--ignored --exact child::child_process_entry` and `CHILD_ROLE` set. Without `CHILD_ROLE`
 //! (for example in a plain `-- --ignored` run) the entry point returns at once.
 

@@ -6,7 +6,7 @@ import XCTest
 final class RegistrationTests: XCTestCase {
     private let add = FakeDomains.addCall
 
-    func testH8ProviderNotFoundIsRetriedAfterRemoving() async {
+    func testProviderNotFoundIsRetriedAfterRemoving() async {
         let h = Harness()
         h.storeAccount()
         h.domains.addFailures = [-2001, -2001]
@@ -21,7 +21,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .running(lastSync: nil))
     }
 
-    func testH9RegistrationGivesUpAfter120Seconds() async {
+    func testRegistrationGivesUpAfter120Seconds() async {
         let h = Harness()
         h.storeAccount()
         h.domains.addAlwaysFails = -2001
@@ -40,7 +40,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertEqual(h.log.count(add), 26)
     }
 
-    func testH10UnreadableFolderIsCheckedAgainWithoutAdding() async {
+    func testUnreadableFolderIsCheckedAgainWithoutAdding() async {
         let h = Harness()
         h.storeAccount()
         h.probe.unlistableChecks = 3
@@ -57,7 +57,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertEqual(h.controller.lastRegisterReport, RegisterReport(retries: 0, waited: 15))
     }
 
-    func testH11DisabledDomainWaitsForTheUserWithoutAdding() async {
+    func testDisabledDomainWaitsForTheUserWithoutAdding() async {
         let h = Harness()
         h.storeAccount()
         h.domains.enabled = false
@@ -79,7 +79,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertEqual(h.log.count("signalWorkingSet(synonym)"), 1)
     }
 
-    func testH11BecomingActiveChecksAtOnce() async {
+    func testBecomingActiveChecksAtOnce() async {
         let h = Harness()
         h.storeAccount()
         h.domains.enabled = false
@@ -95,7 +95,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .needsEnable)
     }
 
-    func testH19SpikeDomainIsRemovedAfterRegistration() async {
+    func testSpikeDomainIsRemovedAfterRegistration() async {
         let h = Harness()
         h.storeAccount()
         h.domains.ids = [Identifiers.spikeDomainID, Identifiers.domainID]
@@ -108,7 +108,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertGreaterThan(h.log.index(of: "remove(spike)") ?? -1, registered)
     }
 
-    func testH19NoSpikeDomainNoRemoval() async {
+    func testNoSpikeDomainNoRemoval() async {
         let h = Harness()
         h.storeAccount()
 
@@ -117,7 +117,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertEqual(h.log.count("remove(spike)"), 0)
     }
 
-    func testH19FailedSpikeRemovalKeepsTheState() async {
+    func testFailedSpikeRemovalKeepsTheState() async {
         let h = Harness()
         h.storeAccount()
         h.domains.ids = [Identifiers.spikeDomainID, Identifiers.domainID]
@@ -133,7 +133,7 @@ final class RegistrationTests: XCTestCase {
         }
     }
 
-    func testH20StoredAccountRegistersOnEveryStart() async {
+    func testStoredAccountRegistersOnEveryStart() async {
         let h = Harness()
         h.storeAccount()
 
@@ -146,7 +146,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertFalse(afterStart.contains(.signedOut))
     }
 
-    func testH42RegisteredDomainIsAskedToListItsChangesOnce() async {
+    func testRegisteredDomainIsAskedToListItsChangesOnce() async {
         let h = Harness()
         h.storeAccount()
 
@@ -156,7 +156,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertTrue(h.log.contains(inOrder: [add, "signalWorkingSet(synonym)"]))
     }
 
-    func testH20MissingPasswordAsksToSignIn() async {
+    func testMissingPasswordAsksToSignIn() async {
         let h = Harness()
         h.storeAccount()
         h.accounts.secrets = [:]
@@ -167,7 +167,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertEqual(h.log.count(add), 0)
     }
 
-    func testH20LockedKeychainWaitsForTheUnlockAndKeepsTheAccount() async {
+    func testLockedKeychainWaitsForTheUnlockAndKeepsTheAccount() async {
         let h = Harness()
         h.storeAccount()
         let locked = KeychainError(status: errSecInteractionNotAllowed)
@@ -186,7 +186,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertEqual(h.log.count("updateSecretsAccessibility"), 1)
     }
 
-    func testH20UnreadableKeychainAsksToSignInAndLogsTheStatus() async {
+    func testUnreadableKeychainAsksToSignInAndLogsTheStatus() async {
         let h = Harness()
         h.storeAccount()
         h.accounts.loadSecretsErrors = [KeychainError(status: errSecMissingEntitlement)]
@@ -197,7 +197,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertTrue(h.hostLog.warnings.contains("cannot read the keychain: KeychainError\(errSecMissingEntitlement)"))
     }
 
-    func testH20NoAccountIsSignedOut() async {
+    func testNoAccountIsSignedOut() async {
         let h = Harness()
 
         await h.controller.start().value
@@ -206,7 +206,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertEqual(h.log.count(add), 0)
     }
 
-    func testH27OtherAddErrorsFailAtOnce() async {
+    func testOtherAddErrorsFailAtOnce() async {
         let h = Harness()
         h.storeAccount()
         h.domains.addFailures = [-1005]
@@ -219,7 +219,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertEqual(h.log.count("signalWorkingSet(synonym)"), 0)
     }
 
-    func testH38MissingDomainPollsBeforeAdding() async {
+    func testMissingDomainPollsBeforeAdding() async {
         let h = Harness()
         h.storeAccount(domain: false)
 
@@ -232,7 +232,7 @@ final class RegistrationTests: XCTestCase {
         XCTAssertLessThan(poll ?? .max, added ?? .min)
     }
 
-    func testH38ExistingDomainIsAddedWithoutPollingFirst() async {
+    func testExistingDomainIsAddedWithoutPollingFirst() async {
         let h = Harness()
         h.storeAccount()
 

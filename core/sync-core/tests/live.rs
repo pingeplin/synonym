@@ -1,6 +1,7 @@
-//! Live scenarios L1 and L2 of spec 2611.0005 against the dev NAS.
-//! L1: `cargo test -p sync-core --features live -- --ignored --test-threads=1`.
-//! L2 (manual) also needs the `live-manual` feature; see `l2_web_ui_rename_is_found_by_one_poll`.
+//! Live scenarios "Deep change from another session is seen", "Manual web UI rename is seen" and
+//! "Automatic web API rename is seen" of spec 2611.0005 against the dev NAS.
+//! "Deep change from another session is seen": `cargo test -p sync-core --features live -- --ignored --test-threads=1`.
+//! "Manual web UI rename is seen" also needs the `live-manual` feature; see `l2_web_ui_rename_is_found_by_one_poll`.
 //! Credentials: the `HM_TEST_*` variables, or a local mode-600 file named by `HM_TEST_ENV_FILE`.
 //! Writes stay inside a fresh `/mydrive/hm-test-<16 hex>/`, deleted at the end; team folders are only read.
 #![cfg(feature = "live")]
@@ -220,7 +221,7 @@ async fn synced_tree(a: &Arc<DriveClient>, root: &FileId, folder: &FileId, files
     Synced { dir, poller, ext, levels, files: ids }
 }
 
-/// L1: changes made by another session five levels deep reach the store in one poll.
+/// "Deep change from another session is seen": changes made by another session five levels deep reach the store in one poll.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "live NAS"]
 async fn l1_deep_changes_from_another_session_are_found_by_one_poll() {
@@ -326,7 +327,7 @@ async fn assert_rename_found(s: &Synced, seen: RenameSeen, file: &FileId, before
     assert!(changes.deleted.is_empty(), "a rename must not be sent as a delete");
 }
 
-/// L2 without a person: a session that logs in after setup renames a file 5 levels deep with
+/// "Automatic web API rename is seen": a session that logs in after setup renames a file 5 levels deep with
 /// `Files update` v2 `path="id:…"`, the call the Drive web UI sends (docs/research/web-ui-change-id.md §1).
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "live NAS"]
@@ -357,7 +358,7 @@ fn tell(text: &str) {
     err.flush().unwrap();
 }
 
-/// L2 (manual): a rename in the Drive web UI is found by one poll. Same flow and checks as
+/// "Manual web UI rename is seen": a rename in the Drive web UI is found by one poll. Same flow and checks as
 /// `l2_auto_rename_by_a_new_session_is_found_by_one_poll`; a person does the rename. Built only with
 /// the `live-manual` feature:
 /// `cargo test -p sync-core --features live-manual --test live -- --ignored --test-threads=1 l2_web_ui`.

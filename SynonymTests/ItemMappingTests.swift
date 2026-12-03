@@ -26,27 +26,27 @@ func makeItem(
 }
 
 final class ItemMappingTests: XCTestCase {
-    func testX1RootAndPlainIdentifiersMapBothWays() throws {
+    func testRootAndPlainIdentifiersMapBothWays() throws {
         XCTAssertEqual(ItemMapping.identifier(forCoreID: "__root__"), .rootContainer)
         XCTAssertEqual(ItemMapping.identifier(forCoreID: "123"), NSFileProviderItemIdentifier("123"))
         XCTAssertEqual(try ItemMapping.coreID(for: .rootContainer), "__root__")
         XCTAssertEqual(try ItemMapping.coreID(for: NSFileProviderItemIdentifier("123")), "123")
     }
 
-    func testX1RootItemParentIsTheRootContainer() {
+    func testRootItemParentIsTheRootContainer() {
         let root = FileProviderItem(rootItem())
 
         XCTAssertEqual(root.itemIdentifier, .rootContainer)
         XCTAssertEqual(root.parentItemIdentifier, .rootContainer)
     }
 
-    func testX1TrashContainerIsNoSuchItem() {
+    func testTrashContainerIsNoSuchItem() {
         XCTAssertThrowsError(try ItemMapping.coreID(for: .trashContainer)) { error in
             XCTAssertEqual((error as? NSFileProviderError)?.code, .noSuchItem)
         }
     }
 
-    func testX1InitialPagesBecomeNilAndOtherPagesPassThrough() {
+    func testInitialPagesBecomeNilAndOtherPagesPassThrough() {
         let page = Data([0, 0, 0, 0, 0, 0, 0, 2])
 
         XCTAssertNil(ItemMapping.corePage(NSFileProviderPage(NSFileProviderPage.initialPageSortedByName as Data)))
@@ -54,21 +54,21 @@ final class ItemMappingTests: XCTestCase {
         XCTAssertEqual(ItemMapping.corePage(NSFileProviderPage(page)), page)
     }
 
-    func testX2RootItemHasTheFilenameSynonym() {
+    func testRootItemHasTheFilenameSynonym() {
         let root = FileProviderItem(rootItem())
 
         XCTAssertEqual(root.filename, "Synonym")
         XCTAssertFalse(root.filename.isEmpty)
     }
 
-    func testX3SizeAndDateAreDeclared() {
+    func testSizeAndDateAreDeclared() {
         let item = FileProviderItem(makeItem(size: 5_242_880, modifiedTime: 1_700_000_000))
 
         XCTAssertEqual(item.documentSize?.uint64Value, 5_242_880)
         XCTAssertEqual(item.contentModificationDate?.timeIntervalSince1970, 1_700_000_000)
     }
 
-    func testX4ItemVersionCarriesBothVersions() {
+    func testItemVersionCarriesBothVersions() {
         let fp = makeItem()
 
         let version = FileProviderItem(fp).itemVersion
@@ -77,7 +77,7 @@ final class ItemMappingTests: XCTestCase {
         XCTAssertEqual(version.metadataVersion, fp.metadataVersion)
     }
 
-    func testX5EachFlagAddsOnlyItsCapability() {
+    func testEachFlagAddsOnlyItsCapability() {
         let none = FpCapabilities(read: false, write: false, rename: false, reparent: false, delete: false, addSubItems: false)
         let cases: [(FpCapabilities, NSFileProviderItemCapabilities)] = [
             (FpCapabilities(read: true, write: false, rename: false, reparent: false, delete: false, addSubItems: false), [.allowsReading, .allowsEvicting]),
@@ -94,7 +94,7 @@ final class ItemMappingTests: XCTestCase {
         }
     }
 
-    func testX5FoldersAreEnumerableAndNothingIsTrashable() {
+    func testFoldersAreEnumerableAndNothingIsTrashable() {
         let all = FpCapabilities(read: true, write: true, rename: true, reparent: true, delete: true, addSubItems: true)
 
         let none = FpCapabilities(read: false, write: false, rename: false, reparent: false, delete: false, addSubItems: false)
@@ -109,7 +109,7 @@ final class ItemMappingTests: XCTestCase {
         XCTAssertFalse(file.contains(.allowsTrashing))
     }
 
-    func testX5ReadableItemsCanBeEvicted() {
+    func testReadableItemsCanBeEvicted() {
         let readOnly = FpCapabilities(read: true, write: false, rename: false, reparent: false, delete: false, addSubItems: false)
         let writeOnly = FpCapabilities(read: false, write: true, rename: true, reparent: true, delete: true, addSubItems: true)
 
@@ -118,7 +118,7 @@ final class ItemMappingTests: XCTestCase {
         XCTAssertFalse(FileProviderItem(makeItem(isFolder: false, capabilities: writeOnly)).capabilities.contains(.allowsEvicting))
     }
 
-    func testX9SyncAnchorCarriesTheCoreAnchorAndTheMappingEpoch() {
+    func testSyncAnchorCarriesTheCoreAnchorAndTheMappingEpoch() {
         let core = Data((0..<16).map { UInt8($0) })
 
         let anchor = ItemMapping.syncAnchor(forCoreAnchor: core)
@@ -127,7 +127,7 @@ final class ItemMappingTests: XCTestCase {
         XCTAssertEqual(ItemMapping.coreAnchor(from: anchor), core)
     }
 
-    func testX9AnchorFromAnotherEpochIsRefused() {
+    func testAnchorFromAnotherEpochIsRefused() {
         let core = Data(repeating: 7, count: 16)
         let withoutEpoch = NSFileProviderSyncAnchor(core)
         let otherEpoch = NSFileProviderSyncAnchor(core + [ItemMapping.mappingEpoch &+ 1])
@@ -147,19 +147,19 @@ final class ItemMappingTests: XCTestCase {
 
     private let lock = [NSFileProviderItemDecorationIdentifier("tech.radiw.synonym.fileprovider.read-only")]
 
-    func testD1FileWithoutWriteHasTheLock() {
+    func testFileWithoutWriteHasTheLock() {
         XCTAssertEqual(FileProviderItem(makeItem(capabilities: flags(organize: true))).decorations, lock)
         XCTAssertEqual(FileProviderItem(makeItem(capabilities: flags(addSubItems: true))).decorations, lock)
         XCTAssertEqual(FileProviderItem(makeItem(capabilities: flags(write: true))).decorations, [])
     }
 
-    func testD2FolderWithoutAddingSubItemsHasTheLock() {
+    func testFolderWithoutAddingSubItemsHasTheLock() {
         XCTAssertEqual(FileProviderItem(makeItem(isFolder: true, capabilities: flags(organize: true))).decorations, lock)
         XCTAssertEqual(FileProviderItem(makeItem(isFolder: true, capabilities: flags(write: true))).decorations, lock)
         XCTAssertEqual(FileProviderItem(makeItem(isFolder: true, capabilities: flags(addSubItems: true))).decorations, [])
     }
 
-    func testD3ViewRootFollowsTheFolderRule() {
+    func testViewRootFollowsTheFolderRule() {
         let writable = makeItem(parentId: "__root__", name: "My Drive", isFolder: true, capabilities: flags(write: true, addSubItems: true))
         let readOnly = makeItem(parentId: "__root__", name: "video", isFolder: true, capabilities: flags())
 
@@ -167,12 +167,12 @@ final class ItemMappingTests: XCTestCase {
         XCTAssertEqual(FileProviderItem(readOnly).decorations, lock)
     }
 
-    func testD4DomainRootHasNoLock() {
+    func testDomainRootHasNoLock() {
         XCTAssertFalse(rootItem().capabilities.addSubItems)
         XCTAssertEqual(FileProviderItem(rootItem()).decorations, [])
     }
 
-    func testD5InfoPlistsDeclareTheLockDecorationAndItsBadgeType() throws {
+    func testInfoPlistsDeclareTheLockDecorationAndItsBadgeType() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         func plist(_ path: String) throws -> [String: Any] {
             let data = try Data(contentsOf: repo.appendingPathComponent(path))

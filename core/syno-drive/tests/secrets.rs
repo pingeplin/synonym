@@ -1,4 +1,4 @@
-//! S40 in its own process: it installs a global `tracing` subscriber and `log` bridge.
+//! "Secrets never appear in output" in its own process: it installs a global `tracing` subscriber and `log` bridge.
 
 #[allow(dead_code)]
 #[path = "mock_nas/mod.rs"]
@@ -42,7 +42,7 @@ fn capture_all_logs() -> SharedBuffer {
 }
 
 #[tokio::test]
-async fn s40_debug_output_and_logs_do_not_contain_secrets() {
+async fn debug_output_and_logs_do_not_contain_secrets() {
     let logs = capture_all_logs();
     let env = env().await;
     env.nas.state().did = "unit-did-D".into();

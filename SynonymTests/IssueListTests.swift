@@ -2,7 +2,7 @@ import Shared
 import XCTest
 
 /// The issue list: its rows, its header, its actions and when its tab shows
-/// (spec 2611.0007, H88–H91).
+/// (spec 2611.0007, "Issue row shows reason and action" to "Issues tab appears only when needed").
 @MainActor
 final class IssueListTests: XCTestCase {
     private let quotaSignal = "signalErrorResolved(synonym,insufficientQuota)"
@@ -22,9 +22,9 @@ final class IssueListTests: XCTestCase {
         h.log.names.filter { $0.hasPrefix("signalErrorResolved") }
     }
 
-    // MARK: H88
+    // MARK: "Issue row shows reason and action"
 
-    func testH88ReasonOfEachErrorClass() {
+    func testReasonOfEachErrorClass() {
         let rows = [
             IssueRow(issue(.quota, .retry)),
             IssueRow(issue(.illegalName, .rename)),
@@ -50,7 +50,7 @@ final class IssueListTests: XCTestCase {
         XCTAssertEqual(IssueSign.locked.accessibilityLabel, "沒有權限")
     }
 
-    func testH88TheReasonNamesTheOperation() {
+    func testTheReasonNamesTheOperation() {
         let operations: [IssueOperation] = [.create, .modifyContent, .rename, .move, .delete]
 
         XCTAssertEqual(operations.map { IssueRow(issue(.other, .reveal, operation: $0, nasCode: 1002)).reason }, [
@@ -61,7 +61,7 @@ final class IssueListTests: XCTestCase {
         XCTAssertEqual(IssueRow(issue(.locked, .reveal, operation: .delete)).reason, "刪除失敗：檔案被鎖定，稍後會自動重試。")
     }
 
-    func testH88TheRowKeepsTheNameTheKeyAndTheRecord() {
+    func testTheRowKeepsTheNameTheKeyAndTheRecord() {
         let record = issue(.illegalName, .rename, name: "報告:最終版.docx", itemID: "file-9")
 
         let row = IssueRow(record)
@@ -72,7 +72,7 @@ final class IssueListTests: XCTestCase {
         XCTAssertEqual(row.issue, record)
     }
 
-    func testH88ButtonOfEachAction() {
+    func testButtonOfEachAction() {
         let rows = [
             IssueRow(issue(.quota, .retry)),
             IssueRow(issue(.locked, .retry)),
@@ -85,9 +85,9 @@ final class IssueListTests: XCTestCase {
         XCTAssertEqual(rows.map(\.action), [.retry(.quota), .retry(.locked), .reveal, .reveal, .reveal])
     }
 
-    // MARK: H89
+    // MARK: "Issue list shows title and retry all"
 
-    func testH89TitleCountsTheRowsInTheOrderOfTheIssues() {
+    func testTitleCountsTheRowsInTheOrderOfTheIssues() {
         let issues = [issue(.permission, .reveal, name: "c"), issue(.quota, .retry, name: "a"), issue(.illegalName, .rename, name: "b")]
 
         let list = IssueListModel(issues: issues)
@@ -97,7 +97,7 @@ final class IssueListTests: XCTestCase {
         XCTAssertEqual(list.rows, issues.map(IssueRow.init))
     }
 
-    func testH89WithoutIssues() {
+    func testWithoutIssues() {
         let list = IssueListModel(issues: [])
 
         XCTAssertEqual(list.title, "沒有無法同步的項目")
@@ -106,7 +106,7 @@ final class IssueListTests: XCTestCase {
         XCTAssertNil(list.retryNote)
     }
 
-    func testH89RetryAllCoversEachRetriedClassOnce() {
+    func testRetryAllCoversEachRetriedClassOnce() {
         let list = IssueListModel(issues: [
             issue(.locked, .retry, name: "a"), issue(.quota, .retry, name: "b"), issue(.quota, .retry, name: "c"),
             issue(.permission, .reveal, name: "d"), issue(.other, .retry, name: "e"),
@@ -117,7 +117,7 @@ final class IssueListTests: XCTestCase {
         XCTAssertEqual(IssueListModel.retryAllTitle, "全部重試")
     }
 
-    func testH89WithoutARetryRowThereIsNoRetryAllAndNoNote() {
+    func testWithoutARetryRowThereIsNoRetryAllAndNoNote() {
         let list = IssueListModel(issues: [issue(.permission, .reveal, name: "a"), issue(.illegalName, .rename, name: "b")])
 
         XCTAssertEqual(list.title, "2 個項目無法同步")
@@ -125,9 +125,9 @@ final class IssueListTests: XCTestCase {
         XCTAssertNil(list.retryNote)
     }
 
-    // MARK: H90
+    // MARK: "Issue list actions signal or reveal"
 
-    func testH90RetryRowSignalsItsClassAndRevealsNothing() async {
+    func testRetryRowSignalsItsClassAndRevealsNothing() async {
         let h = Harness()
         await h.signedIn()
         h.domains.itemURLs = ["folder-1": URL(fileURLWithPath: "/sync/文件")]
@@ -138,7 +138,7 @@ final class IssueListTests: XCTestCase {
         XCTAssertEqual(h.revealer.revealed, [])
     }
 
-    func testH90RevealRowShowsTheItemAndSignalsNothing() async {
+    func testRevealRowShowsTheItemAndSignalsNothing() async {
         let h = Harness()
         await h.signedIn()
         h.domains.itemURLs = ["folder-1": URL(fileURLWithPath: "/sync/文件")]
@@ -149,7 +149,7 @@ final class IssueListTests: XCTestCase {
         XCTAssertEqual(signals(h), [])
     }
 
-    func testH90RetryAllSignalsEachClassOnce() async {
+    func testRetryAllSignalsEachClassOnce() async {
         let h = Harness()
         await h.signedIn()
         let list = IssueListModel(issues: [
@@ -162,7 +162,7 @@ final class IssueListTests: XCTestCase {
         XCTAssertEqual(h.revealer.revealed, [])
     }
 
-    func testH90TheControllerListIsTheListOfTheDigest() async {
+    func testTheControllerListIsTheListOfTheDigest() async {
         let h = Harness()
         await h.signedIn()
         let empty = h.controller.issueList
@@ -176,14 +176,14 @@ final class IssueListTests: XCTestCase {
         XCTAssertEqual(h.controller.issueList, IssueListModel(issues: h.controller.activityDigest.issues))
     }
 
-    // MARK: H91
+    // MARK: "Issues tab appears only when needed"
 
-    func testH91TabsAndTheTitleOfTheIssueTab() {
+    func testTabsAndTheTitleOfTheIssueTab() {
         XCTAssertEqual(SettingsTab.allCases, [.account, .general, .connection, .advanced, .issues, .about])
         XCTAssertEqual(SettingsTab.allCases.map(\.title), ["帳號", "一般", "連線", "進階", "問題", "關於"])
     }
 
-    func testH91TheIssueTabShowsWithIssuesOrWhileItIsSelected() {
+    func testTheIssueTabShowsWithIssuesOrWhileItIsSelected() {
         let withoutIssueTab: [SettingsTab] = [.account, .general, .connection, .advanced, .about]
 
         XCTAssertEqual(SettingsTab.shown(hasIssues: true, selected: .account), SettingsTab.allCases)

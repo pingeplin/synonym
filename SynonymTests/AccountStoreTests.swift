@@ -40,7 +40,7 @@ final class AccountStoreTests: XCTestCase {
         defaults.removePersistentDomain(forName: suiteName)
     }
 
-    func testX8ConfigRoundTrips() throws {
+    func testConfigRoundTrips() throws {
         let configs = [
             AccountConfig(target: .quickConnect(id: "qc"), account: "me", relayChoice: .allow, pollIntervalSeconds: 60),
             AccountConfig(target: .direct(host: "nas.local", port: 8443, trustedSha256: String(repeating: "0f", count: 32)), account: "me", relayChoice: .deny),
@@ -55,7 +55,7 @@ final class AccountStoreTests: XCTestCase {
         XCTAssertNil(store.loadConfig())
     }
 
-    func testH70AConfigStoredBeforeThePauseChoiceIsNotPaused() throws {
+    func testAConfigStoredBeforeThePauseChoiceIsNotPaused() throws {
         let stored = #"{"target":{"kind":"direct","host":"nas.local","port":8443},"account":"me","relayChoice":"deny","pollIntervalSeconds":60}"#
         defaults.set(Data(stored.utf8), forKey: "account-config")
 
@@ -68,7 +68,7 @@ final class AccountStoreTests: XCTestCase {
         XCTAssertFalse(loaded.syncPaused)
     }
 
-    func testH70ThePauseChoiceRoundTrips() throws {
+    func testThePauseChoiceRoundTrips() throws {
         var config = AccountConfig(target: .quickConnect(id: "qc"), account: "me", relayChoice: .ask)
         let byDefault = config.syncPaused
         config.syncPaused = true
@@ -80,7 +80,7 @@ final class AccountStoreTests: XCTestCase {
         XCTAssertEqual(store.loadConfig(), config)
     }
 
-    func testX8SecretsRoundTripThroughTheKeychainOnly() throws {
+    func testSecretsRoundTripThroughTheKeychainOnly() throws {
         let secrets = Secrets(password: "pw-SENTINEL", deviceName: "Synonym", did: "did-SENTINEL")
 
         try store.saveSecrets(secrets, account: "me")
@@ -97,7 +97,7 @@ final class AccountStoreTests: XCTestCase {
         }
     }
 
-    func testX8DeletedSecretsAreGone() throws {
+    func testDeletedSecretsAreGone() throws {
         try store.saveSecrets(Secrets(password: "pw", deviceName: nil, did: nil), account: "me")
 
         try store.deleteSecrets()
@@ -105,7 +105,7 @@ final class AccountStoreTests: XCTestCase {
         XCTAssertNil(try store.loadSecrets(account: "me"))
     }
 
-    func testX8PendingAttentionRoundTrips() {
+    func testPendingAttentionRoundTrips() {
         let values: [PendingAttention] = [
             .relayConsent,
             .certificateUntrusted(sha256: "aa"),

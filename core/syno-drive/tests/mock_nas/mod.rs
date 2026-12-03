@@ -96,7 +96,7 @@ pub struct Faults {
     pub throttle_upload_bytes_per_sec: Option<u64>,
     /// Close the download connection after this many bytes, this many times.
     pub download_drop: Option<(usize, usize)>,
-    /// Not NAS behavior (the NAS answers 206): a proxy that ignores `Range` (S14).
+    /// Not NAS behavior (the NAS answers 206): a proxy that ignores `Range` ("Ignored Range restarts the download from zero").
     pub ignore_range: bool,
     /// Auth codes from the DSM Login guide [L]; not measured.
     pub login_error: Option<i64>,
@@ -119,7 +119,7 @@ pub struct State {
     pub quota: Value,
     pub sessions: HashMap<String, String>,
     pub logins: Vec<HashMap<String, String>>,
-    /// Every session is answered as logged out (S20).
+    /// Every session is answered as logged out ("Expired session signs in again once").
     pub reject_sessions: bool,
     pub tmp: HashMap<String, TmpFile>,
     pub tasks: HashMap<String, Task>,
@@ -182,7 +182,7 @@ impl MockNas {
         nas
     }
 
-    /// Another address served by the same NAS state (S36).
+    /// Another address served by the same NAS state ("New address keeps the same session").
     pub async fn add_listener(&mut self) -> url::Url {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();

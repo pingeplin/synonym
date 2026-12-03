@@ -18,7 +18,7 @@ final class ChangeFeedTests: XCTestCase {
         }
     }
 
-    func testX9ChangesAskTheJournalWithTheCoreAnchorAndAnswerWithAnEpochAnchor() throws {
+    func testChangesAskTheJournalWithTheCoreAnchorAndAnswerWithAnEpochAnchor() throws {
         let journal = Journal()
         let core = Data((100..<116).map { UInt8($0) })
         let next = Data((200..<216).map { UInt8($0) })
@@ -32,7 +32,7 @@ final class ChangeFeedTests: XCTestCase {
         XCTAssertEqual(batch.next.rawValue, next + [ItemMapping.mappingEpoch])
     }
 
-    func testX9AnchorWithoutTheEpochExpiresAndTheJournalIsNotAsked() {
+    func testAnchorWithoutTheEpochExpiresAndTheJournalIsNotAsked() {
         let journal = Journal()
         let legacy = NSFileProviderSyncAnchor(Data(repeating: 9, count: 16))
 
@@ -42,7 +42,7 @@ final class ChangeFeedTests: XCTestCase {
         XCTAssertEqual(journal.asked, [])
     }
 
-    func testX9JournalErrorsPassThrough() {
+    func testJournalErrorsPassThrough() {
         let journal = Journal()
         journal.answer = .failure(CoreError.AnchorExpired)
 
@@ -51,7 +51,7 @@ final class ChangeFeedTests: XCTestCase {
         }
     }
 
-    func testX9CurrentAnchorCarriesTheEpoch() {
+    func testCurrentAnchorCarriesTheEpoch() {
         let journal = Journal()
         let core = Data((0..<16).map { UInt8($0) })
         journal.current = .success(core)
@@ -59,7 +59,7 @@ final class ChangeFeedTests: XCTestCase {
         XCTAssertEqual(ChangeFeed.currentAnchor(of: journal)?.rawValue, core + [ItemMapping.mappingEpoch])
     }
 
-    func testX9NoCurrentAnchorWhenTheJournalFails() {
+    func testNoCurrentAnchorWhenTheJournalFails() {
         let journal = Journal()
         journal.current = .failure(CoreError.Internal(detail: "store"))
 

@@ -8,7 +8,7 @@ use crate::mock_nas::{FILES, UploadDrop};
 use crate::support::{CONTROL_AGENT, KIB, MIB, MemJournal, TRANSFER_AGENT, TestProgress, chunked, env, pattern};
 
 #[tokio::test]
-async fn s6_download_streams_the_whole_file() {
+async fn download_streams_the_whole_file() {
     let env = env().await;
     let content = pattern(5 * MIB, 1);
     let file = env.nas.add_file(&env.nas.my_drive(), "big.bin", content.clone(), 1);
@@ -27,7 +27,7 @@ async fn s6_download_streams_the_whole_file() {
 }
 
 #[tokio::test]
-async fn s13_download_resumes_with_range_after_a_break() {
+async fn download_resumes_with_range_after_a_break() {
     let env = env().await;
     let content = pattern(5 * MIB, 2);
     let file = env.nas.add_file(&env.nas.my_drive(), "big.bin", content.clone(), 1);
@@ -46,7 +46,7 @@ async fn s13_download_resumes_with_range_after_a_break() {
 
 /// Defensive: the NAS answers 206 (live-probe §3, §7.1). This guards against a proxy that ignores `Range`.
 #[tokio::test]
-async fn s14_resume_answered_with_200_rewrites_from_the_start() {
+async fn resume_answered_with_200_rewrites_from_the_start() {
     let env = env().await;
     let content = pattern(5 * MIB, 3);
     let file = env.nas.add_file(&env.nas.my_drive(), "big.bin", content.clone(), 1);
@@ -65,7 +65,7 @@ async fn s14_resume_answered_with_200_rewrites_from_the_start() {
 }
 
 #[tokio::test]
-async fn s41_download_replaces_a_longer_existing_file() {
+async fn download_replaces_a_longer_existing_file() {
     let env = env().await;
     let content = pattern(100 * KIB, 4);
     let file = env.nas.add_file(&env.nas.my_drive(), "small.bin", content.clone(), 1);
@@ -106,7 +106,7 @@ async fn download_error_pages_until_the_limit_fail() {
 }
 
 #[tokio::test]
-async fn s46_missing_local_file_is_local_io_and_sends_nothing() {
+async fn missing_local_file_is_local_io_and_sends_nothing() {
     let env = env().await;
     let client = env.client().await;
     let before = env.nas.requests().len();
@@ -124,7 +124,7 @@ async fn s46_missing_local_file_is_local_io_and_sends_nothing() {
 }
 
 #[tokio::test]
-async fn s46_unwritable_destination_is_local_io_not_network() {
+async fn unwritable_destination_is_local_io_not_network() {
     let env = env().await;
     let file = env.nas.add_file(&env.nas.my_drive(), "f.bin", pattern(KIB, 1), 1);
     let client = env.client().await;
@@ -137,7 +137,7 @@ async fn s46_unwritable_destination_is_local_io_not_network() {
 }
 
 #[tokio::test]
-async fn s42_download_gives_up_after_the_resume_limit() {
+async fn download_gives_up_after_the_resume_limit() {
     let env = env().await;
     let file = env.nas.add_file(&env.nas.my_drive(), "big.bin", pattern(10 * MIB, 5), 1);
     env.nas.state().faults.download_drop = Some((MIB, usize::MAX));
@@ -163,7 +163,7 @@ async fn download_cancel_stops_at_once() {
 }
 
 #[tokio::test]
-async fn s35_only_control_requests_report_connection_state() {
+async fn only_control_requests_report_connection_state() {
     let env = env().await;
     let root = FileId::from(env.nas.my_drive());
     let client = env.client_with(chunked(MIB)).await;
@@ -190,7 +190,7 @@ async fn s35_only_control_requests_report_connection_state() {
 }
 
 #[tokio::test]
-async fn s22_list_during_a_slow_upload_uses_another_connection() {
+async fn list_during_a_slow_upload_uses_another_connection() {
     let env = env().await;
     let root = env.nas.my_drive();
     env.nas.state().faults.throttle_upload_bytes_per_sec = Some(256 * KIB as u64);

@@ -12,7 +12,7 @@ fn root_container() -> FileId {
 }
 
 #[tokio::test]
-async fn s2_first_enumeration_is_stored_without_a_journal_row() {
+async fn first_enumeration_is_stored_without_a_journal_row() {
     let env = Env::new();
     let root = env.root();
     let a = env.fake.create_file(&root, "a", "1");
@@ -33,7 +33,7 @@ async fn s2_first_enumeration_is_stored_without_a_journal_row() {
 }
 
 #[tokio::test]
-async fn s3_unchanged_drive_costs_one_request_per_view_plus_one() {
+async fn unchanged_drive_costs_one_request_per_view_plus_one() {
     let env = Env::new();
     let root = env.root();
     let team = env.fake.add_team_folder("T");
@@ -50,7 +50,7 @@ async fn s3_unchanged_drive_costs_one_request_per_view_plus_one() {
 }
 
 #[tokio::test]
-async fn s4_deep_create_sends_only_the_new_file() {
+async fn deep_create_sends_only_the_new_file() {
     let env = Env::new();
     let root = env.root();
     let a = env.fake.create_folder(&root, "a");
@@ -69,7 +69,7 @@ async fn s4_deep_create_sends_only_the_new_file() {
 }
 
 #[tokio::test]
-async fn s5_modified_content_is_sent_with_the_new_hash() {
+async fn modified_content_is_sent_with_the_new_hash() {
     let env = Env::new();
     let root = env.root();
     let f = env.fake.create_file(&root, "f", "old");
@@ -86,7 +86,7 @@ async fn s5_modified_content_is_sent_with_the_new_hash() {
 }
 
 #[tokio::test]
-async fn s5_new_content_with_the_same_size_and_modified_time_is_sent() {
+async fn new_content_with_the_same_size_and_modified_time_is_sent() {
     let env = Env::new();
     let root = env.root();
     let f = env.fake.create_file(&root, "f", "aaaa");
@@ -154,7 +154,7 @@ async fn unenumerated_view_root_is_not_walked() {
 }
 
 #[tokio::test]
-async fn s6_deleted_file_is_sent_as_deleted() {
+async fn deleted_file_is_sent_as_deleted() {
     let env = Env::new();
     let root = env.root();
     let f = env.fake.create_file(&root, "f", "x");
@@ -169,7 +169,7 @@ async fn s6_deleted_file_is_sent_as_deleted() {
 }
 
 #[tokio::test]
-async fn s7_rename_keeps_the_file_id() {
+async fn rename_keeps_the_file_id() {
     let env = Env::new();
     let root = env.root();
     let f = env.fake.create_file(&root, "f", "x");
@@ -185,7 +185,7 @@ async fn s7_rename_keeps_the_file_id() {
 }
 
 #[tokio::test]
-async fn s8_move_between_listed_folders_is_an_update() {
+async fn move_between_listed_folders_is_an_update() {
     let env = Env::new();
     let root = env.root();
     let x = env.fake.create_folder(&root, "x");
@@ -203,7 +203,7 @@ async fn s8_move_between_listed_folders_is_an_update() {
 }
 
 #[tokio::test]
-async fn s9_unlisted_subtree_is_not_walked() {
+async fn unlisted_subtree_is_not_walked() {
     let env = Env::new();
     let root = env.root();
     let a = env.fake.create_folder(&root, "a");
@@ -221,7 +221,7 @@ async fn s9_unlisted_subtree_is_not_walked() {
 }
 
 #[tokio::test]
-async fn s10_unchanged_sibling_subtree_is_not_walked() {
+async fn unchanged_sibling_subtree_is_not_walked() {
     let env = Env::new();
     let root = env.root();
     let a = env.fake.create_folder(&root, "a");
@@ -238,7 +238,7 @@ async fn s10_unchanged_sibling_subtree_is_not_walked() {
 }
 
 #[tokio::test]
-async fn s11_team_folder_added_then_removed() {
+async fn team_folder_added_then_removed() {
     let env = Env::new();
     let root = env.root();
     env.sync(&[&root]).await;
@@ -266,7 +266,7 @@ async fn s11_team_folder_added_then_removed() {
 }
 
 #[tokio::test]
-async fn s12_own_upload_is_not_sent_again() {
+async fn own_upload_is_not_sent_again() {
     let env = Env::new();
     let root = env.root();
     let f = env.fake.create_file(&root, "f", "old");
@@ -281,7 +281,7 @@ async fn s12_own_upload_is_not_sent_again() {
 }
 
 #[tokio::test]
-async fn s13_own_delete_is_not_sent_again() {
+async fn own_delete_is_not_sent_again() {
     let env = Env::new();
     let root = env.root();
     let f = env.fake.create_file(&root, "f", "x");
@@ -296,7 +296,7 @@ async fn s13_own_delete_is_not_sent_again() {
 }
 
 #[tokio::test]
-async fn s17_deleting_a_folder_deletes_its_stored_descendants() {
+async fn deleting_a_folder_deletes_its_stored_descendants() {
     let env = Env::new();
     let root = env.root();
     let d = env.fake.create_folder(&root, "d");
@@ -326,7 +326,7 @@ async fn tree_x_y_d_g() -> (Env, FileId, FileId, FileId, FileId) {
 }
 
 #[tokio::test]
-async fn s18_remote_folder_move_keeps_its_children() {
+async fn remote_folder_move_keeps_its_children() {
     let (env, _x, y, d, g) = tree_x_y_d_g().await;
     let before = env.anchor();
 
@@ -340,7 +340,7 @@ async fn s18_remote_folder_move_keeps_its_children() {
 }
 
 #[tokio::test]
-async fn s18_local_folder_move_keeps_its_children_and_tracking() {
+async fn local_folder_move_keeps_its_children_and_tracking() {
     let (env, _x, y, d, g) = tree_x_y_d_g().await;
 
     env.fake.move_to(&d, &y);
@@ -355,7 +355,7 @@ async fn s18_local_folder_move_keeps_its_children_and_tracking() {
 }
 
 #[tokio::test]
-async fn s19_moving_out_of_and_back_into_tracked_folders() {
+async fn moving_out_of_and_back_into_tracked_folders() {
     let env = Env::new();
     let root = env.root();
     let x = env.fake.create_folder(&root, "x");
@@ -375,7 +375,7 @@ async fn s19_moving_out_of_and_back_into_tracked_folders() {
 }
 
 #[tokio::test]
-async fn s20_large_folder_sends_only_the_new_child() {
+async fn large_folder_sends_only_the_new_child() {
     let env = Env::new();
     let root = env.root();
     let big = env.fake.create_folder(&root, "big");
@@ -394,7 +394,7 @@ async fn s20_large_folder_sends_only_the_new_child() {
 }
 
 #[tokio::test]
-async fn s22_several_changes_of_one_item_are_returned_once() {
+async fn several_changes_of_one_item_are_returned_once() {
     let env = Env::new();
     let root = env.root();
     let f = env.fake.create_file(&root, "f", "v0");
@@ -422,7 +422,7 @@ async fn s22_several_changes_of_one_item_are_returned_once() {
 }
 
 #[tokio::test]
-async fn s25_network_error_mid_poll_leaves_the_database_untouched() {
+async fn network_error_mid_poll_leaves_the_database_untouched() {
     let env = Env::new();
     let root = env.root();
     let a = env.fake.create_folder(&root, "a");
@@ -444,7 +444,7 @@ async fn s25_network_error_mid_poll_leaves_the_database_untouched() {
 }
 
 #[tokio::test]
-async fn s25_a_failing_view_does_not_block_the_others() {
+async fn a_failing_view_does_not_block_the_others() {
     let env = Env::new();
     let root = env.root();
     let team = env.fake.add_team_folder("T");
@@ -467,7 +467,7 @@ async fn s25_a_failing_view_does_not_block_the_others() {
 }
 
 #[tokio::test]
-async fn s25_list_views_failure_is_an_error_and_writes_nothing() {
+async fn list_views_failure_is_an_error_and_writes_nothing() {
     let env = Env::new();
     let root = env.root();
     env.sync(&[&root]).await;
@@ -506,7 +506,7 @@ async fn a_permanently_failing_view_still_lets_other_views_upsert_and_delete() {
 }
 
 #[tokio::test]
-async fn s34_team_folder_rename_updates_its_root_item() {
+async fn team_folder_rename_updates_its_root_item() {
     let env = Env::new();
     let root = env.root();
     let team = env.fake.add_team_folder("T");
@@ -534,7 +534,7 @@ async fn cross_view_tree() -> (Env, FileId, FileId, FileId) {
 }
 
 #[tokio::test]
-async fn s37_move_across_views_is_merged_into_an_update() {
+async fn move_across_views_is_merged_into_an_update() {
     let (env, team, d, g) = cross_view_tree().await;
     let before = env.anchor();
 
@@ -548,7 +548,7 @@ async fn s37_move_across_views_is_merged_into_an_update() {
 }
 
 #[tokio::test]
-async fn s37_half_of_a_cross_view_move_is_not_written_alone() {
+async fn half_of_a_cross_view_move_is_not_written_alone() {
     let (env, team, d, g) = cross_view_tree().await;
     let before = env.anchor();
 
@@ -665,7 +665,7 @@ async fn folder_moved_to_another_view_out_of_a_deleted_folder_keeps_its_children
 }
 
 #[tokio::test]
-async fn s38_change_during_listing_is_listed_again() {
+async fn change_during_listing_is_listed_again() {
     let env = Env::new();
     let root = env.root();
     let folder = env.fake.create_folder(&root, "F");
@@ -695,7 +695,7 @@ async fn s38_change_during_listing_is_listed_again() {
 }
 
 #[tokio::test]
-async fn s38_folder_changing_on_every_list_is_listed_twice_and_caught_up_next_poll() {
+async fn folder_changing_on_every_list_is_listed_twice_and_caught_up_next_poll() {
     let env = Env::new();
     let root = env.root();
     let folder = env.fake.create_folder(&root, "F");

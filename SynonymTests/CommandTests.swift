@@ -39,7 +39,7 @@ final class CommandTests: XCTestCase {
 
     private static let upperColonSha = (0..<32).map { _ in "AB" }.joined(separator: ":")
 
-    func testH35DevSignInUsesTheFileAndDeletesIt() async throws {
+    func testDevSignInUsesTheFileAndDeletesIt() async throws {
         let h = Harness(mode: .commandLine)
         try writeCredentials(sha: Self.upperColonSha)
 
@@ -51,7 +51,7 @@ final class CommandTests: XCTestCase {
         XCTAssertFalse(result.contains("SENTINEL"))
     }
 
-    func testH35DevSignInReportsTheCoreError() async throws {
+    func testDevSignInReportsTheCoreError() async throws {
         let h = Harness(mode: .commandLine)
         h.core.signInResults = [.failure(CoreError.NotAuthenticated)]
         try writeCredentials(sha: Self.upperColonSha)
@@ -62,7 +62,7 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(result, "ERROR dev-sign-in NotAuthenticated")
     }
 
-    func testH35DevSignInReportsADisabledDomainWithoutWaiting() async throws {
+    func testDevSignInReportsADisabledDomainWithoutWaiting() async throws {
         let h = Harness(mode: .commandLine)
         h.domains.enabled = false
         try writeCredentials(sha: Self.upperColonSha)
@@ -73,7 +73,7 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(h.clock.seconds, 0)
     }
 
-    func testH35DevSignInWithoutTheFile() async {
+    func testDevSignInWithoutTheFile() async {
         let h = Harness(mode: .commandLine)
 
         let result = await run(h, ["--dev-sign-in"])
@@ -82,7 +82,7 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(h.log.count("make"), 0)
     }
 
-    func testH35DevSignInRejectsAShortFingerprint() async throws {
+    func testDevSignInRejectsAShortFingerprint() async throws {
         let h = Harness(mode: .commandLine)
         try writeCredentials(sha: String(repeating: "a", count: 62))
 
@@ -93,7 +93,7 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(h.log.count("make"), 0)
     }
 
-    func testH36DomainPath() async {
+    func testDomainPath() async {
         let registered = Harness(mode: .commandLine)
         registered.domains.ids = [Identifiers.domainID]
         let missing = Harness(mode: .commandLine)
@@ -105,7 +105,7 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(notFound, "ERROR domain-path notRegistered")
     }
 
-    func testH36RemoveDomainReportsRecoveries() async {
+    func testRemoveDomainReportsRecoveries() async {
         let h = Harness(mode: .commandLine)
         h.domains.ids = [Identifiers.domainID]
         h.domains.stuckForRecoveries = 1
@@ -117,7 +117,7 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(result, "OK remove-domain recoveries=1 waited=120")
     }
 
-    func testH36PollSignalsNewChanges() async {
+    func testPollSignalsNewChanges() async {
         let h = Harness(mode: .commandLine)
         h.storeAccount()
         h.core.pollResults = [.success(summary(journalAdded: 2))]
@@ -129,7 +129,7 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(h.core.shutdowns, 1)
     }
 
-    func testH36PollWithoutAnAccount() async {
+    func testPollWithoutAnAccount() async {
         let h = Harness(mode: .commandLine)
 
         let result = await run(h, ["--poll"])
@@ -137,7 +137,7 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(result, "ERROR poll NotAuthenticated")
     }
 
-    func testH36UnknownAction() async {
+    func testUnknownAction() async {
         let h = Harness(mode: .commandLine)
 
         let result = await run(h, ["--bogus"])
@@ -146,7 +146,7 @@ final class CommandTests: XCTestCase {
         XCTAssertNil(HostCommand(arguments: []))
     }
 
-    func testH36Status() async {
+    func testStatus() async {
         let h = Harness(mode: .commandLine)
         h.storeAccount()
 
@@ -155,7 +155,7 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(result, "OK status account=present domain=present userEnabled=true")
     }
 
-    func testH36SignOutRemovesTheKeychainItem() async {
+    func testSignOutRemovesTheKeychainItem() async {
         let h = Harness(mode: .commandLine)
         h.storeAccount()
 
@@ -166,7 +166,7 @@ final class CommandTests: XCTestCase {
         XCTAssertNil(h.accounts.config)
     }
 
-    func testH36NoActionRunsTheStartUpSteps() async {
+    func testNoActionRunsTheStartUpSteps() async {
         for arguments in [["--poll"], ["--domain-path"], ["--status"], ["--bogus"]] {
             let h = Harness(mode: .commandLine)
             h.storeAccount()

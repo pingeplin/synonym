@@ -1,4 +1,4 @@
-//! S26 (`live-slow`): an upload interrupted inside chunk 3 over HTTP/1.1 (large-upload.md §3.4).
+//! "Live upload and download resume" (`live-slow`): an upload interrupted inside chunk 3 over HTTP/1.1 (large-upload.md §3.4).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -87,7 +87,7 @@ async fn interrupt(sb: &Arc<Sandbox>, req: &UploadRequest, journal: &Arc<MemJour
 
 #[tokio::test]
 #[ignore]
-async fn s26a_restart_with_new_tmp_id_when_resending_is_faster() {
+async fn restart_with_new_tmp_id_when_resending_is_faster() {
     with_sandbox(config(true), |sb| async move {
         let content = content();
         let req = sb.request(&sb.folder, "s26a.bin", &content, MTIME);
@@ -112,7 +112,7 @@ async fn s26a_restart_with_new_tmp_id_when_resending_is_faster() {
 
 #[tokio::test]
 #[ignore]
-async fn s26b_wait_for_the_lock_and_resume() {
+async fn wait_for_the_lock_and_resume() {
     with_sandbox(config(false), |sb| async move {
         let content = content();
         let req = sb.request(&sb.folder, "s26b.bin", &content, MTIME);

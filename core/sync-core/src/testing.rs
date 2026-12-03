@@ -220,7 +220,7 @@ impl FakeDrive {
         item.change_id = value;
     }
 
-    /// Test-only (S37): move into another view with the same `file_id` [ASSUMPTION A8]. Both views'
+    /// Test-only ("Cross-view move merges into an update"): move into another view with the same `file_id` [ASSUMPTION A8]. Both views'
     /// counters advance along their paths.
     pub fn cross_view_move(&self, id: &FileId, new_parent: &FileId) {
         let mut s = self.state();
@@ -232,7 +232,7 @@ impl FakeDrive {
         item.change_id = value;
     }
 
-    /// Test-only (S14): changes visible fields without touching any `change_id`. Deliberately breaks §1.
+    /// Test-only ("Reconcile finds a missed change"): changes visible fields without touching any `change_id`. Deliberately breaks §1.
     pub fn silent_edit(&self, id: &FileId, content: &str) {
         let mut s = self.state();
         let item = s.items.get_mut(id).expect("item");
@@ -240,7 +240,7 @@ impl FakeDrive {
         item.size = content.len() as u64;
     }
 
-    /// Test-only (spec 2611.0006 S15): replaces an item's `capabilities` without touching any
+    /// Test-only (spec 2611.0006 "View roots cannot be renamed moved or deleted"): replaces an item's `capabilities` without touching any
     /// `change_id`, so set them before a poll or `list` reads the item.
     pub fn set_capabilities(&self, id: &FileId, capabilities: Capabilities) {
         self.state().items.get_mut(id).expect("item").capabilities = capabilities;
@@ -256,7 +256,7 @@ impl FakeDrive {
         *self.state().failing_lists.entry(folder.clone()).or_default() += 1;
     }
 
-    /// Test-only (S38): runs `hook` after each `list(folder)` and before the caller's next call.
+    /// Test-only ("Folder change during listing is listed again"): runs `hook` after each `list(folder)` and before the caller's next call.
     pub fn on_after_list(&self, folder: &FileId, hook: impl Fn(&FakeDrive) + Send + Sync + 'static) {
         self.state().after_list.insert(folder.clone(), Arc::new(hook));
     }

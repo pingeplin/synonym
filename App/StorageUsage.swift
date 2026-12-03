@@ -1,6 +1,7 @@
 import Shared
 
-/// A size in megabytes as text: binary steps, MB / GB / TB, at most one decimal (spec 2611.0007, H60).
+/// A size in megabytes as text: binary steps, MB / GB / TB, at most one decimal (spec 2611.0007,
+/// "Storage size text uses binary units").
 enum StorageSize {
     private static let step: UInt64 = 1024
 
@@ -26,7 +27,8 @@ enum StorageSize {
     }
 }
 
-/// What the 「NAS 空間」 row of the 帳號 tab shows for one quota answer (spec 2611.0007, H61).
+/// What the 「NAS 空間」 row of the 帳號 tab shows for one quota answer (spec 2611.0007,
+/// "Storage row shows quota and usage").
 struct StorageUsage: Equatable {
     static let title = "NAS 空間"
 

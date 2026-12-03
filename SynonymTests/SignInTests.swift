@@ -5,7 +5,7 @@ import XCTest
 final class SignInTests: XCTestCase {
     private let address = SignInForm(target: .address("nas.local"), account: "tester", password: "pw")
 
-    func testH1SignInWritesTheAccountPollsThenRegisters() async {
+    func testSignInWritesTheAccountPollsThenRegisters() async {
         let h = Harness()
         h.core.pollDuration = 3
 
@@ -18,7 +18,7 @@ final class SignInTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .running(lastSync: h.clock.date(3)))
     }
 
-    func testH2OtpWithTrustedDeviceStoresTheDeviceToken() async {
+    func testOtpWithTrustedDeviceStoresTheDeviceToken() async {
         let h = Harness()
         h.core.signInResults = [.failure(CoreError.OtpRequired), .success(SignInResult(deviceName: "Synonym", did: "did-1"))]
 
@@ -32,7 +32,7 @@ final class SignInTests: XCTestCase {
         XCTAssertEqual(h.accounts.secrets["tester"], Secrets(password: "pw", deviceName: "Synonym", did: "did-1"))
     }
 
-    func testH2OtpWithoutTrustStoresOnlyThePassword() async {
+    func testOtpWithoutTrustStoresOnlyThePassword() async {
         let h = Harness()
         h.core.signInResults = [.failure(CoreError.OtpRequired), .success(SignInResult(deviceName: "Synonym", did: "did-1"))]
 
@@ -43,7 +43,7 @@ final class SignInTests: XCTestCase {
         XCTAssertEqual(h.accounts.secrets["tester"], Secrets(password: "pw", deviceName: nil, did: nil))
     }
 
-    func testH2RejectedOtpWritesNothing() async {
+    func testRejectedOtpWritesNothing() async {
         let h = Harness()
         h.core.signInResults = [.failure(CoreError.OtpRequired), .failure(CoreError.OtpInvalid)]
 
@@ -55,14 +55,14 @@ final class SignInTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .signedOut)
     }
 
-    func testH23FingerprintIsShownInPairs() {
+    func testFingerprintIsShownInPairs() {
         XCTAssertEqual(formatFingerprint("abCD12"), "ab:CD:12")
         let shown = formatFingerprint(Harness.sha)
         XCTAssertEqual(shown.split(separator: ":").count, 32)
         XCTAssertEqual(shown.replacingOccurrences(of: ":", with: ""), Harness.sha)
     }
 
-    func testH23TrustingTheCertificateSignsInWithThePin() async {
+    func testTrustingTheCertificateSignsInWithThePin() async {
         let h = Harness()
         h.core.signInResults = [.failure(CoreError.CertificateUntrusted(sha256: Harness.sha))]
 
@@ -82,7 +82,7 @@ final class SignInTests: XCTestCase {
         XCTAssertEqual(h.accounts.config?.target, .direct(host: "nas.local", port: 5001, trustedSha256: Harness.sha))
     }
 
-    func testH23FailedSignInAfterTrustWritesNothing() async {
+    func testFailedSignInAfterTrustWritesNothing() async {
         let h = Harness()
         h.core.signInResults = [.failure(CoreError.CertificateUntrusted(sha256: Harness.sha)), .failure(CoreError.NotAuthenticated)]
 
@@ -93,7 +93,7 @@ final class SignInTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .signedOut)
     }
 
-    func testH23CancelGoesBackAndWritesNothing() async {
+    func testCancelGoesBackAndWritesNothing() async {
         let h = Harness()
         h.core.signInResults = [.failure(CoreError.CertificateUntrusted(sha256: Harness.sha))]
 
@@ -105,7 +105,7 @@ final class SignInTests: XCTestCase {
         XCTAssertTrue(h.accounts.savedSecrets.isEmpty)
     }
 
-    func testH25FailedSignInLeavesNoData() async {
+    func testFailedSignInLeavesNoData() async {
         let errors: [CoreError] = [.NotAuthenticated, .OtpInvalid, .ServerUnreachable(detail: "x"), .Api(code: 400, api: "SYNO.API.Auth")]
         for error in errors {
             let h = Harness()
@@ -123,7 +123,7 @@ final class SignInTests: XCTestCase {
         }
     }
 
-    func testH26ChangedPasswordAsksToSignInAgainAndKeepsTheDomain() async {
+    func testChangedPasswordAsksToSignInAgainAndKeepsTheDomain() async {
         for error in [CoreError.NotAuthenticated, .OtpRequired, .OtpInvalid] {
             let h = Harness()
             await h.signedIn()
@@ -147,7 +147,7 @@ final class SignInTests: XCTestCase {
         }
     }
 
-    func testH28AddressWithoutPortUses5001() async {
+    func testAddressWithoutPortUses5001() async {
         let h = Harness()
 
         await h.controller.signIn(address)
@@ -155,7 +155,7 @@ final class SignInTests: XCTestCase {
         XCTAssertEqual(h.factory.configs.first?.target, .direct(host: "nas.local", port: 5001, trustedSha256: nil))
     }
 
-    func testH28AddressWithPortUsesIt() async {
+    func testAddressWithPortUsesIt() async {
         let h = Harness()
 
         await h.controller.signIn(SignInForm(target: .address("nas.local:8443"), account: "tester", password: "pw"))
@@ -163,7 +163,7 @@ final class SignInTests: XCTestCase {
         XCTAssertEqual(h.factory.configs.first?.target, .direct(host: "nas.local", port: 8443, trustedSha256: nil))
     }
 
-    func testH28InvalidFormsShowFieldErrorsAndCallNothing() async {
+    func testInvalidFormsShowFieldErrorsAndCallNothing() async {
         let forms = [
             SignInForm(target: .address("nas.local:0"), account: "tester", password: "pw"),
             SignInForm(target: .address("nas.local:70000"), account: "tester", password: "pw"),
@@ -184,7 +184,7 @@ final class SignInTests: XCTestCase {
         }
     }
 
-    func testH33RelayConsentDuringSignInSignsInAgainWithTheAnswer() async {
+    func testRelayConsentDuringSignInSignsInAgainWithTheAnswer() async {
         let h = Harness()
         h.core.signInResults = [.failure(CoreError.RelayConsentRequired)]
 
@@ -199,7 +199,7 @@ final class SignInTests: XCTestCase {
         XCTAssertEqual(h.accounts.config?.relayChoice, .allow)
     }
 
-    func testH33FailedSignInAfterConsentWritesNothing() async {
+    func testFailedSignInAfterConsentWritesNothing() async {
         let h = Harness()
         h.core.signInResults = [.failure(CoreError.RelayConsentRequired), .failure(CoreError.ServerUnreachable(detail: "x"))]
 
@@ -209,7 +209,7 @@ final class SignInTests: XCTestCase {
         XCTAssertTrue(h.accounts.savedConfigs.isEmpty)
     }
 
-    func testH37NoRegistrationBeforeTheFirstSuccessfulPoll() async {
+    func testNoRegistrationBeforeTheFirstSuccessfulPoll() async {
         let h = Harness()
         h.core.pollResults = [.failure(CoreError.ServerUnreachable(detail: "x"))]
 
@@ -227,7 +227,7 @@ final class SignInTests: XCTestCase {
         XCTAssertEqual(h.controller.state, .running(lastSync: h.clock.date(30)))
     }
 
-    func testH41LoginItemFollowsSignInSignOutAndTheSetting() async {
+    func testLoginItemFollowsSignInSignOutAndTheSetting() async {
         let h = Harness()
 
         await h.signedIn()

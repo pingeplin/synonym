@@ -61,7 +61,7 @@ The About tab checks for, downloads and installs updates with [Sparkle](https://
 
 Sparkle checks the DMG against an EdDSA key. The private key is in the owner's login keychain (`generate_keys` of `scripts/sparkle-tools.sh`); the public key is `SPARKLE_PUBLIC_KEY` in `project.yml`. If the private key is lost, installed copies can no longer update, so keep a backup: `build/sparkle-tools/bin/generate_keys -x <file>`. `scripts/test-release-lib.sh` tests the version and appcast functions.
 
-`scripts/e2e.sh` is the end-to-end test against a NAS and Finder (spec 2611.0006, L1–L6; spec 2611.0008, E0–E4). It changes the real environment: it installs `~/Applications/Synonym.app`, registers the File Provider domain `synonym` with the test account from `HM_TEST_ENV_FILE` (default `.env`), runs a Debug-only `--serve` instance of the app for the extension's relay, and writes one `/mydrive/hm-test-<16 hex>/` folder, which it deletes before it signs out. E3 moves 200 MiB several times to compare the relay with a direct connection.
+`scripts/e2e.sh` is the end-to-end test against a NAS and Finder (the live scenarios of spec 2611.0006 and of spec 2611.0008). It changes the real environment: it installs `~/Applications/Synonym.app`, registers the File Provider domain `synonym` with the test account from `HM_TEST_ENV_FILE` (default `.env`), runs a Debug-only `--serve` instance of the app for the extension's relay, and writes one `/mydrive/hm-test-<16 hex>/` folder, which it deletes before it signs out. The "Relay speed is at least 90 percent" scenario moves 200 MiB several times to compare the relay with a direct connection.
 
 ## License
 
