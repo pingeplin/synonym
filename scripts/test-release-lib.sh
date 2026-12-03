@@ -45,6 +45,30 @@ else
   fail "the appcast is not well-formed XML"
 fi
 
+progress_dir="$(mktemp -d)"
+RELEASE_PROGRESS="$progress_dir/progress.jsonl"
+progress_step preflight
+[[ -e "$RELEASE_PROGRESS" ]] && fail "a step before progress_start wrote a record"
+progress_start 1.2.3 /tmp/release.log
+progress_step tests
+progress_skip tests
+progress_fail $'tag "v1.2.3" exists\\here\nnext'
+progress_done https://example.com/v1.2.3
+expect_equal "$(wc -l < "$RELEASE_PROGRESS" | tr -d ' ')" "5"
+if python3 -I -c 'import json, sys; [json.loads(line) for line in open(sys.argv[1])]' "$RELEASE_PROGRESS" 2>/dev/null; then
+  field() { python3 -I -c 'import json, sys; print(json.loads(open(sys.argv[1]).readlines()[int(sys.argv[2])])[sys.argv[3]])' "$RELEASE_PROGRESS" "$1" "$2"; }
+  expect_equal "$(field 0 event)" "start"
+  expect_equal "$(field 0 version)" "1.2.3"
+  expect_equal "$(field 0 pid)" "$$"
+  expect_equal "$(field 1 step)" "tests"
+  expect_equal "$(field 2 event)" "skip"
+  expect_equal "$(field 3 message)" 'tag "v1.2.3" exists\here next'
+  expect_equal "$(field 4 url)" "https://example.com/v1.2.3"
+else
+  fail "the progress record is not one JSON object per line"
+fi
+rm -rf "$progress_dir"
+
 if (( failures > 0 )); then
   echo "$failures release-lib test(s) failed" >&2
   exit 1

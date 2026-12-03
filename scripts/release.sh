@@ -21,8 +21,12 @@ dmg="$repo/dist/Synonym-$version.dmg"
 appcast="$repo/dist/appcast.xml"
 exported="$repo/build/package/export/Synonym.app"
 bumped=false
+work="$repo/build/release"
+log="$work/release.log"
+RELEASE_PROGRESS="${RELEASE_PROGRESS-$work/progress.jsonl}"
 
 on_error() {
+  progress_fail "${failure:-a command failed; see the log}"
   echo "release: failed; nothing was pushed." >&2
   if $bumped; then
     echo "release: to drop the version commit: git -C \"$repo\" reset --hard HEAD~1" >&2
@@ -31,6 +35,7 @@ on_error() {
 trap on_error ERR
 
 die() {
+  failure="$*"
   echo "release: $*" >&2
   on_error
   exit 1
@@ -38,6 +43,10 @@ die() {
 
 cd "$repo"
 valid_version "$version" || die "usage: release.sh <major.minor.revision> [--skip-tests]"
+mkdir -p "$work"
+progress_start "$version" "$log"
+exec > >(tee "$log") 2>&1
+progress_step preflight
 
 [[ "$(git branch --show-current)" == main ]] || die "not on main"
 [[ -z "$(git status --porcelain)" ]] || die "the working tree has changes"
@@ -64,7 +73,10 @@ if ! probe_signature="$("$tools/sign_update" -p "$probe")" \
 fi
 rm -f "$probe"
 
-if ! $skip_tests; then
+progress_step tests
+if $skip_tests; then
+  progress_skip tests
+else
   export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
   echo "release: testing"
   (cd core && cargo test --workspace --quiet)
@@ -76,6 +88,7 @@ if ! $skip_tests; then
     DEVELOPMENT_TEAM=5Q458ND242 -quiet
 fi
 
+progress_step bump
 echo "release: version $version"
 # The first release can tag the version project.yml already has; then there is nothing to commit.
 if [[ "$(awk '$1 == "MARKETING_VERSION:" { print $2 }' project.yml)" != "$version" ]]; then
@@ -86,8 +99,10 @@ if [[ "$(awk '$1 == "MARKETING_VERSION:" { print $2 }' project.yml)" != "$versio
   bumped=true
 fi
 
+progress_step package
 scripts/package.sh "$profile"
 
+progress_step verify
 for plist in "$exported/Contents/Info.plist" \
   "$exported/Contents/PlugIns/FileProviderExtension.appex/Contents/Info.plist"; do
   for key in CFBundleShortVersionString CFBundleVersion; do
@@ -96,16 +111,21 @@ for plist in "$exported/Contents/Info.plist" \
   done
 done
 
+progress_step sign
 signature="$("$tools/sign_update" -p "$dmg")"
 write_appcast "$version" "$(stat -f %z "$dmg")" "$signature" > "$appcast"
 xmllint --noout "$appcast"
 
+progress_step push
 git tag -a "$tag" -m "Synonym $version"
 git push --quiet --atomic origin main "$tag"
 trap - ERR
+progress_step publish
 if ! gh release create "$tag" "$dmg" "$appcast" --repo "$RELEASE_REPO" --title "Synonym $version" --generate-notes; then
   echo "release: pushed $tag, but the GitHub release was not created. Rerun:" >&2
   echo "  gh release create $tag \"$dmg\" \"$appcast\" --repo $RELEASE_REPO --title \"Synonym $version\" --generate-notes" >&2
+  progress_fail "pushed $tag, but the GitHub release was not created"
   exit 1
 fi
+progress_done "https://github.com/$RELEASE_REPO/releases/tag/$tag"
 echo "release: published https://github.com/$RELEASE_REPO/releases/tag/$tag"
