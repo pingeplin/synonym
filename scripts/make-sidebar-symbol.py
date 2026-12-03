@@ -4,17 +4,37 @@
 usage: make-sidebar-symbol.py <plain|rounded|circle> <out.svg> [--preview]
 
 Without --preview the output is an SF Symbols template (Ultralight-S, Regular-S, Black-S).
-With --preview it is a plain 100x100 SVG of the Regular weight, for design reviews.
+With --preview it is a square SVG of the Regular weight, for design reviews.
 The tilde and bar follow MarkGeometry in App/Views/Design/MarkImage.swift (24-point grid).
 """
 import math
 import sys
+from collections import namedtuple
 
 CAP_HEIGHT = 70.459
-SAMPLES = 40
-CAP_SAMPLES = 12
-WEIGHTS = {"Ultralight": 0.32, "Regular": 1.0, "Black": 1.9}
-COLUMNS = {"Ultralight": 559.0, "Regular": 1391.3, "Black": 2224.0}
+CURVE_SAMPLES = 40
+ARC_SAMPLES = 12
+MARK_CENTER = (12.0, 12.6)
+STROKE_BASE = 0.6
+
+# Finder distorts a symbol whose image box is not square. macOS makes the box as tall as the ink
+# plus PADDING above and below (measured with NSImage(symbolName:bundle:)), so the side margins
+# give the box the same width.
+PADDING = 6.75
+
+Weight = namedtuple("Weight", "factor column")
+WEIGHTS = {
+    "Ultralight": Weight(0.32, 559.0),
+    "Regular": Weight(1.0, 1391.3),
+    "Black": Weight(1.9, 2224.0),
+}
+
+Variant = namedtuple("Variant", "scale stroke ring_size ring_corner")
+VARIANTS = {
+    "plain": Variant(4.3, 6.8, None, None),
+    "rounded": Variant(2.3, 5.2, 34.0, 10.0),
+    "circle": Variant(2.3, 5.2, 36.0, 36.0),
+}
 
 
 def cubic(p0, p1, p2, p3, t):
@@ -24,13 +44,11 @@ def cubic(p0, p1, p2, p3, t):
 
 def tilde_points():
     curves = [((4, 10.5), (5.8, 7.5), (8.4, 6.9), (12, 9)), ((12, 9), (15.6, 11.1), (18.2, 10.5), (20, 7.5))]
-    points = [cubic(*curves[0], i / SAMPLES) for i in range(SAMPLES)]
-    points += [cubic(*curves[1], i / SAMPLES) for i in range(SAMPLES + 1)]
-    return points
+    points = [cubic(*curves[0], i / CURVE_SAMPLES) for i in range(CURVE_SAMPLES)]
+    return points + [cubic(*curves[1], i / CURVE_SAMPLES) for i in range(CURVE_SAMPLES + 1)]
 
 
-def bar_points():
-    return [(4 + 16 * i / SAMPLES, 17.0) for i in range(SAMPLES + 1)]
+BAR_POINTS = [(4.0, 17.0), (20.0, 17.0)]
 
 
 def stroke_outline(points, width):
@@ -38,45 +56,39 @@ def stroke_outline(points, width):
     half = width / 2
 
     def normal(i):
-        a = points[max(i - 1, 0)]
-        b = points[min(i + 1, len(points) - 1)]
+        a, b = points[max(i - 1, 0)], points[min(i + 1, len(points) - 1)]
         dx, dy = b[0] - a[0], b[1] - a[1]
         length = math.hypot(dx, dy)
-        return (-dy / length, dx / length)
+        return -dy / length, dx / length
 
-    left = [(p[0] + normal(i)[0] * half, p[1] + normal(i)[1] * half) for i, p in enumerate(points)]
-    right = [(p[0] - normal(i)[0] * half, p[1] - normal(i)[1] * half) for i, p in enumerate(points)]
+    normals = [normal(i) for i in range(len(points))]
+    left = [(x + nx * half, y + ny * half) for (x, y), (nx, ny) in zip(points, normals)]
+    right = [(x - nx * half, y - ny * half) for (x, y), (nx, ny) in zip(points, normals)]
 
-    def cap(center, start, sweep_from):
+    def cap(center, start):
         angle0 = math.atan2(start[1] - center[1], start[0] - center[0])
-        return [
-            (center[0] + half * math.cos(angle0 + sweep_from * math.pi * k / CAP_SAMPLES),
-             center[1] + half * math.sin(angle0 + sweep_from * math.pi * k / CAP_SAMPLES))
-            for k in range(1, CAP_SAMPLES)
-        ]
+        return [(center[0] + half * math.cos(angle0 - math.pi * k / ARC_SAMPLES),
+                 center[1] + half * math.sin(angle0 - math.pi * k / ARC_SAMPLES))
+                for k in range(1, ARC_SAMPLES)]
 
-    end_cap = cap(points[-1], left[-1], -1)
-    start_cap = cap(points[0], right[0], -1)
-    return [left + end_cap + right[::-1] + start_cap]
+    return [left + cap(points[-1], left[-1]) + right[::-1] + cap(points[0], right[0])]
 
 
-def ring(center, radius_x, radius_y, corner, width):
-    """A rounded-rectangle ring as two contours of opposite direction."""
+def ring(center, size, corner, width):
+    """A rounded-square ring as two contours of opposite direction."""
 
-    def contour(rx, ry, r, clockwise):
+    def contour(r_box, r_corner, clockwise):
         cx, cy = center
-        corners = [(cx + rx - r, cy - ry + r, -90), (cx + rx - r, cy + ry - r, 0),
-                   (cx - rx + r, cy + ry - r, 90), (cx - rx + r, cy - ry + r, 180)]
-        points = []
-        for x, y, start in corners:
-            for k in range(CAP_SAMPLES + 1):
-                angle = math.radians(start + 90 * k / CAP_SAMPLES)
-                points.append((x + r * math.cos(angle), y + r * math.sin(angle)))
+        inset = r_box - r_corner
+        corners = [(cx + inset, cy - inset, -90), (cx + inset, cy + inset, 0),
+                   (cx - inset, cy + inset, 90), (cx - inset, cy - inset, 180)]
+        points = [(x + r_corner * math.cos(math.radians(start + 90 * k / ARC_SAMPLES)),
+                   y + r_corner * math.sin(math.radians(start + 90 * k / ARC_SAMPLES)))
+                  for x, y, start in corners for k in range(ARC_SAMPLES + 1)]
         return points if clockwise else points[::-1]
 
     half = width / 2
-    return [contour(radius_x + half, radius_y + half, corner + half, True),
-            contour(radius_x - half, radius_y - half, max(corner - half, 0.01), False)]
+    return [contour(size + half, corner + half, True), contour(size - half, corner - half, False)]
 
 
 def transform(contours, scale, dx, dy):
@@ -84,43 +96,37 @@ def transform(contours, scale, dx, dy):
 
 
 def glyph(variant, weight):
-    """Contours in symbol units: x from 0, baseline at y 0, up is negative y."""
-    factor = WEIGHTS[weight]
-    middle = -CAP_HEIGHT / 2
-    if variant == "plain":
-        scale, stroke = 4.3, 6.8 * factor + 0.6
-        side = 3.0
-        center_x = 8 * scale + stroke / 2 + side
-        contours = []
-    else:
-        scale, stroke = 2.3, 5.2 * factor + 0.6
-        size = 34.0 if variant == "rounded" else 36.0
-        corner = 10.0 if variant == "rounded" else size
-        side = 6.75
-        center_x = size + stroke / 2 + side
-        contours = ring((center_x, middle), size, size, corner, stroke)
-    mark = stroke_outline(tilde_points(), stroke / scale) + stroke_outline(bar_points(), stroke / scale)
-    mark = transform(mark, scale, center_x - 12 * scale, middle - 12.6 * scale)
-    contours = contours + mark
-    advance = max(x for c in contours for x, _ in c) + side
-    return contours, advance
+    """Contours in symbol units, centred in the image box: baseline at y 0, up is negative y."""
+    shape, metrics = VARIANTS[variant], WEIGHTS[weight]
+    stroke = shape.stroke * metrics.factor + STROKE_BASE
+    center = (0.0, -CAP_HEIGHT / 2)
+    contours = ring(center, shape.ring_size, shape.ring_corner, stroke) if shape.ring_size else []
+    mark = stroke_outline(tilde_points(), stroke / shape.scale) + stroke_outline(BAR_POINTS, stroke / shape.scale)
+    dx, dy = center[0] - MARK_CENTER[0] * shape.scale, center[1] - MARK_CENTER[1] * shape.scale
+    contours += transform(mark, shape.scale, dx, dy)
+    xs = [x for contour in contours for x, _ in contour]
+    ys = [y for contour in contours for _, y in contour]
+    advance = max(max(xs) - min(xs), max(ys) - min(ys)) + 2 * PADDING
+    return transform(contours, 1, advance / 2 - (max(xs) + min(xs)) / 2, 0), advance
 
 
 def path_data(contours):
-    parts = []
-    for contour in contours:
-        head, *rest = contour
-        parts.append(f"M{head[0]:.3f} {head[1]:.3f}" + "".join(f"L{x:.3f} {y:.3f}" for x, y in rest) + "Z")
-    return "".join(parts)
+    return "".join(
+        f"M{x0:.3f} {y0:.3f}" + "".join(f"L{x:.3f} {y:.3f}" for x, y in rest) + "Z"
+        for (x0, y0), *rest in contours
+    )
+
+
+def margin(side, weight, x):
+    return f'<line id="{side}-margin-{weight}-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="{x:.3f}" x2="{x:.3f}" y1="600.785" y2="720.121"/>'
 
 
 def template(variant):
     guides, symbols = [], []
-    for weight, column in COLUMNS.items():
+    for weight, metrics in WEIGHTS.items():
         contours, advance = glyph(variant, weight)
-        guides.append(f'<line id="left-margin-{weight}-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="{column:.3f}" x2="{column:.3f}" y1="600.785" y2="720.121"/>')
-        guides.append(f'<line id="right-margin-{weight}-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="{column + advance:.3f}" x2="{column + advance:.3f}" y1="600.785" y2="720.121"/>')
-        symbols.append(f'<g id="{weight}-S" transform="matrix(1 0 0 1 {column:.3f} 696)"><path d="{path_data(contours)}"/></g>')
+        guides += [margin("left", weight, metrics.column), margin("right", weight, metrics.column + advance)]
+        symbols.append(f'<g id="{weight}-S" transform="matrix(1 0 0 1 {metrics.column:.3f} 696)"><path d="{path_data(contours)}"/></g>')
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
 <svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="3300" height="2200">
@@ -152,7 +158,7 @@ def preview(variant):
 
 
 def main():
-    if len(sys.argv) < 3 or sys.argv[1] not in ("plain", "rounded", "circle"):
+    if len(sys.argv) < 3 or sys.argv[1] not in VARIANTS:
         sys.exit(__doc__)
     variant, out = sys.argv[1], sys.argv[2]
     text = preview(variant) if "--preview" in sys.argv[3:] else template(variant)
