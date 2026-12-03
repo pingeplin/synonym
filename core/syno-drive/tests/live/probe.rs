@@ -374,11 +374,11 @@ async fn probe_body(main: &Raw, rec: &Recorder, folder: &str, folder_id: &str) {
     let by_id = main.get(&format!("id:{x_id}")).await.expect("get id:");
     let by_path = main.get(&format!("{folder}/x.txt")).await.expect("get path");
     rec.save("files_get_file", &by_id);
-    rec.observe("S27 get id: == get path", json!(by_id == by_path));
+    rec.observe("Live id paths work like plain paths: get id: == get path", json!(by_id == by_path));
 
     let list_id = main.list(&id_folder, 0, 1000).await.expect("list id:");
     let list_path = main.list(folder, 0, 1000).await.expect("list path");
-    rec.observe("S27 list id: == list path", json!(list_id == list_path));
+    rec.observe("Live id paths work like plain paths: list id: == list path", json!(list_id == list_path));
 
     let sub = main
         .call(
@@ -388,12 +388,12 @@ async fn probe_body(main: &Raw, rec: &Recorder, folder: &str, folder_id: &str) {
             &[("path", json_string(&format!("{id_folder}/sub"))), ("type", json_string("folder"))],
         )
         .await;
-    rec.observe("S27 create id:F/sub", result_value(&sub));
+    rec.observe("Live id paths work like plain paths: create id:F/sub", result_value(&sub));
     let sub_id = s(sub.as_ref().expect("create id:F/sub"), "file_id");
     let sub2 = main
         .call(FILES, "create", 2, &[("path", json_string(&format!("{folder}/sub2"))), ("type", json_string("folder"))])
         .await;
-    rec.observe("S27 create path sub2 ok", json!(sub2.is_ok()));
+    rec.observe("Live id paths work like plain paths: create path sub2 ok", json!(sub2.is_ok()));
 
     let renamed = main
         .call(FILES, "update", 2, &[("path", json_string(&format!("id:{x_id}"))), ("name", json_string("y.txt"))])
@@ -401,17 +401,17 @@ async fn probe_body(main: &Raw, rec: &Recorder, folder: &str, folder_id: &str) {
     rec.save("files_update_rename", &result_value(&renamed));
     let renamed = renamed.expect("update id:");
     rec.observe(
-        "S27 update id: name",
+        "Live id paths work like plain paths: update id: name",
         json!({"name": renamed.get("name"), "file_id_same": s(&renamed, "file_id") == x_id}),
     );
     let renamed_by_path = main.get(&format!("{folder}/y.txt")).await;
     rec.observe(
-        "S27 rename visible via path",
+        "Live id paths work like plain paths: rename visible via path",
         json!(renamed_by_path.as_ref().map(|v| s(v, "file_id") == x_id).unwrap_or(false)),
     );
 
     let (_, x2) = main.upload_whole(&format!("{folder}/x2.txt"), mtime, pattern(1000, 3)).await;
-    rec.observe("S27 upload by path ok", json!(x2.get("file_id").is_some()));
+    rec.observe("Live id paths work like plain paths: upload by path ok", json!(x2.get("file_id").is_some()));
 
     // Download, Range.
     let response =
@@ -482,7 +482,7 @@ async fn probe_body(main: &Raw, rec: &Recorder, folder: &str, folder_id: &str) {
     let moved_task = main.wait_task(&s(moved.as_ref().expect("move"), "async_task_id"), rec, "move").await;
     let after_move = main.get(&format!("id:{x_id}")).await;
     rec.observe(
-        "S27 move id: then get",
+        "Live id paths work like plain paths: move id: then get",
         json!(
             after_move
                 .as_ref()
@@ -522,7 +522,7 @@ async fn probe_body(main: &Raw, rec: &Recorder, folder: &str, folder_id: &str) {
     let (_, a2u) = main.upload_whole(&format!("{id_folder}/b.txt"), mtime + 5, pattern(6000, 12)).await;
     let a2 = main.get(&format!("id:{}", s(&a2u, "file_id"))).await.unwrap();
     rec.observe(
-        "S28/S29/S30",
+        "file id, hash and revisions",
         json!({
             "file_id_after_rename_same": s(&a1, "file_id") == a_id,
             "file_id_after_version_upload_same": s(&a2, "file_id") == a_id,
@@ -560,7 +560,7 @@ async fn probe_body(main: &Raw, rec: &Recorder, folder: &str, folder_id: &str) {
     let gone = main.get(&format!("id:{a_id}")).await;
     rec.save("files_get_deleted", &result_value(&gone));
     let never = main.get(&format!("{id_folder}/no-such-file")).await;
-    rec.observe("S43 get never-existed", result_value(&never));
+    rec.observe("Live not-found error codes: get never-existed", result_value(&never));
     let listing = main.list(&id_folder, 0, 1000).await.unwrap();
     let still_listed = listing["items"].as_array().unwrap().iter().any(|i| i["file_id"] == a_id);
     rec.observe("A7 deleted item still in list", json!(still_listed));
@@ -569,7 +569,7 @@ async fn probe_body(main: &Raw, rec: &Recorder, folder: &str, folder_id: &str) {
     let (other, _) = Raw::login(&LiveEnv::from_env(), main.ch.clone(), main.info.clone()).await.expect("second login");
     other.logout().await.expect("logout second");
     let stale = other.list(&id_folder, 0, 10).await;
-    rec.observe("S31 list with logged-out sid", result_value(&stale));
+    rec.observe("Live logged-out session error codes: list with logged-out sid", result_value(&stale));
 
     // "Live two sessions work side by side": two sessions at once.
     let env = LiveEnv::from_env();
@@ -583,7 +583,7 @@ async fn probe_body(main: &Raw, rec: &Recorder, folder: &str, folder_id: &str) {
     a.logout().await.expect("logout A");
     let b_after = b.list(&id_folder, 0, 10).await.is_ok();
     b.logout().await.expect("logout B");
-    rec.observe("S32", json!({"interleaved_ok": ok, "b_after_a_logout": b_after}));
+    rec.observe("Live two sessions work side by side", json!({"interleaved_ok": ok, "b_after_a_logout": b_after}));
 }
 
 async fn move_and_compare(

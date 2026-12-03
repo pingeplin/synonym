@@ -136,7 +136,7 @@ async fn lan_endpoint_within_three_seconds() {
     let elapsed = started.elapsed();
     let api_ok = api_info(&connector, &endpoint).await;
 
-    println!("L1 route={:?} elapsed={elapsed:?} tls={} api_info_ok={api_ok}", endpoint.route, policy_name(&endpoint.tls));
+    println!("LAN endpoint resolves within three seconds: route={:?} elapsed={elapsed:?} tls={} api_info_ok={api_ok}", endpoint.route, policy_name(&endpoint.tls));
     assert!(matches!(endpoint.route, Route::LanSmartDns | Route::LanIp));
     assert!(elapsed <= Duration::from_secs(3));
     assert!(api_ok);
@@ -164,7 +164,7 @@ async fn ca_fingerprints_pin_the_lan_ip_leaf() {
     let info = server_info(&qc_id()).await;
     let raw = fingerprints(&info);
     println!(
-        "L2 ca_fingerprints: count={} lengths={:?} lowercase={:?} hex_only={:?}",
+        "Live fingerprints pin the LAN leaf: ca_fingerprints: count={} lengths={:?} lowercase={:?} hex_only={:?}",
         raw.len(),
         raw.iter().map(String::len).collect::<Vec<_>>(),
         raw.iter().map(|f| *f == f.to_lowercase()).collect::<Vec<_>>(),
@@ -183,7 +183,7 @@ async fn ca_fingerprints_pin_the_lan_ip_leaf() {
         let seen = pingpong_with_chain(&candidate).await;
         let chain = describe_chain(&seen.presented_chain, &raw);
         let pong = seen.result.as_deref().is_ok_and(|b| pingpong_ok(b, &info));
-        println!("L2 interface[{n}] chain_len={} {chain:?} pinned_accepted={:?} pingpong_ezid_ok={pong}", seen.presented_chain.len(), seen.accepted);
+        println!("Live fingerprints pin the LAN leaf: interface[{n}] chain_len={} {chain:?} pinned_accepted={:?} pingpong_ezid_ok={pong}", seen.presented_chain.len(), seen.accepted);
 
         let leaf = seen.presented_chain.first().expect("server presented a certificate");
         assert!(raw.iter().any(|f| f.eq_ignore_ascii_case(&hex::encode(sha256(leaf)))), "ca_fingerprints must contain SHA-256(leaf DER)");
@@ -227,7 +227,7 @@ async fn allowed_relay_carries_dsm_https_with_system_roots() {
     let info = server_info(&id).await;
     let raw = fingerprints(&info);
     let has_relay = info["service"]["relay_port"].as_u64().unwrap_or(0) != 0;
-    println!("L3 get_server_info has relay address: {has_relay}");
+    println!("Live relay works with system roots: get_server_info has relay address: {has_relay}");
 
     let serv = Arc::new(RelayOnly { inner: HttpsServClient::new(Vec::new()), tunnel: Mutex::new(None) });
     let connector = live_connector(serv.clone(), RelayPolicy::Allow);
@@ -235,15 +235,15 @@ async fn allowed_relay_carries_dsm_https_with_system_roots() {
 
     if let Some((body, reply)) = serv.tunnel.lock().unwrap().clone() {
         let keys: Vec<&String> = body.as_object().unwrap().keys().collect();
-        println!("L3 request_tunnel body keys: {keys:?}");
-        println!("L3 request_tunnel reply shape: {}", reply.as_ref().map(shape).unwrap_or_else(|e| json!(error_kind(&e.to_string()))));
+        println!("Live relay works with system roots: request_tunnel body keys: {keys:?}");
+        println!("Live relay works with system roots: request_tunnel reply shape: {}", reply.as_ref().map(shape).unwrap_or_else(|e| json!(error_kind(&e.to_string()))));
     }
     match &result {
         Ok(endpoint) => {
             let pinned = Candidate { route: Route::Relay, base_url: endpoint.base_url.clone(), tls: TlsPolicy::Pinned(pins(&info)) };
             let seen = pingpong_with_chain(&pinned).await;
             println!(
-                "L3 relay certificate chain_len={} {:?}; Pinned(ca_fingerprints) accepted={:?}",
+                "Live relay works with system roots: relay certificate chain_len={} {:?}; Pinned(ca_fingerprints) accepted={:?}",
                 seen.presented_chain.len(),
                 describe_chain(&seen.presented_chain, &raw),
                 seen.accepted,
@@ -251,15 +251,15 @@ async fn allowed_relay_carries_dsm_https_with_system_roots() {
         }
         Err(ConnectError::NoReachableCandidate { attempts }) => {
             for (route, _, reason) in attempts {
-                println!("L3 attempt {route:?}: {}", error_kind(reason));
+                println!("Live relay works with system roots: attempt {route:?}: {}", error_kind(reason));
             }
         }
-        Err(e) => println!("L3 error: {}", error_kind(&e.to_string())),
+        Err(e) => println!("Live relay works with system roots: error: {}", error_kind(&e.to_string())),
     }
 
     let endpoint = result.expect("relay endpoint");
     let api_ok = api_info(&connector, &endpoint).await;
-    println!("L3 endpoint route={:?} tls={} api_info_ok={api_ok}", endpoint.route, policy_name(&endpoint.tls));
+    println!("Live relay works with system roots: endpoint route={:?} tls={} api_info_ok={api_ok}", endpoint.route, policy_name(&endpoint.tls));
     assert_eq!((endpoint.route, &endpoint.tls), (Route::Relay, &TlsPolicy::SystemRoots));
     assert!(api_ok);
 }
@@ -268,7 +268,7 @@ async fn allowed_relay_carries_dsm_https_with_system_roots() {
 async fn wan_smartdns_with_system_roots() {
     let info = server_info(&qc_id()).await;
     let Some(name) = info["smartdns"]["external"].as_str().filter(|s| !s.is_empty() && *s != "NULL") else {
-        println!("L4 no smartdns.external in server info");
+        println!("Live WAN SmartDNS result is recorded: no smartdns.external in server info");
         return;
     };
     let candidate = Candidate { route: Route::WanSmartDns, base_url: url(name, port(&info)), tls: TlsPolicy::SystemRoots };
@@ -277,12 +277,12 @@ async fn wan_smartdns_with_system_roots() {
 
     match (&seen.accepted, &seen.result) {
         (None, Err(e)) => println!(
-            "L4 no TLS handshake from the LAN ({}); cannot test from inside the LAN, premise #3 moves to L5",
+            "Live WAN SmartDNS result is recorded: no TLS handshake from the LAN ({}); cannot test from inside the LAN, premise #3 moves to \"Off-LAN endpoint uses a WAN route\"",
             error_kind(&e.to_string())
         ),
         (accepted, result) => {
             let pong = result.as_deref().is_ok_and(|b| pingpong_ok(b, &info));
-            println!("L4 SystemRoots accepted={accepted:?} pingpong_ezid_ok={pong}");
+            println!("Live WAN SmartDNS result is recorded: SystemRoots accepted={accepted:?} pingpong_ezid_ok={pong}");
             assert_eq!(*accepted, Some(true));
             assert!(pong);
         }

@@ -148,14 +148,14 @@ async fn identity_hash_and_versions() {
         let after_upload = sb.client.get(&first.file_id).await.unwrap();
         let revisions_after = revisions(&first.file_id).await;
 
-        assert_eq!(renamed.file_id, first.file_id, "S28: rename changed file_id");
+        assert_eq!(renamed.file_id, first.file_id, "Live file id stays the same: rename changed file_id");
         assert_eq!(after_rename.file_id, first.file_id);
-        assert_eq!(second.file_id, first.file_id, "S28: versioned upload changed file_id");
+        assert_eq!(second.file_id, first.file_id, "Live file id stays the same: versioned upload changed file_id");
         assert_eq!(after_upload.file_id, first.file_id);
-        assert_eq!(after_rename.hash, first.hash, "S29: rename changed hash");
-        assert_ne!(after_upload.hash, after_rename.hash, "S29: new content kept the hash");
-        assert_eq!(revisions_after, revisions_before + 1, "S30: versioned upload did not add one revision");
-        println!("S30 revisions: before upload {revisions_before}, after {revisions_after}");
+        assert_eq!(after_rename.hash, first.hash, "Live rename keeps the hash: rename changed hash");
+        assert_ne!(after_upload.hash, after_rename.hash, "Live rename keeps the hash: new content kept the hash");
+        assert_eq!(revisions_after, revisions_before + 1, "Live versioned upload adds a revision: versioned upload did not add one revision");
+        println!("Live versioned upload adds a revision: revisions: before upload {revisions_before}, after {revisions_after}");
     })
     .await;
 }
@@ -180,9 +180,9 @@ async fn logged_out_session_error_code() {
     })
     .await;
 
-    println!("S31 with a logged-out sid: Files list {files:?}; TeamFolders list {team_folders:?}");
-    assert_eq!(files, Err(RawError::Api { code: 1002 }), "S31: Files list");
-    assert_eq!(team_folders, Err(RawError::Api { code: 105 }), "S31: TeamFolders list");
+    println!("Live logged-out session error codes: with a logged-out sid: Files list {files:?}; TeamFolders list {team_folders:?}");
+    assert_eq!(files, Err(RawError::Api { code: 1002 }), "Live logged-out session error codes: Files list");
+    assert_eq!(team_folders, Err(RawError::Api { code: 105 }), "Live logged-out session error codes: TeamFolders list");
 }
 
 #[tokio::test]
@@ -221,15 +221,15 @@ async fn not_found_codes() {
         })
         .await;
 
-        println!("S43 delete outcome: {deleted:?}");
+        println!("Live not-found error codes: delete outcome: {deleted:?}");
         println!(
-            "S43 raw get of the deleted item: {:?}",
+            "Live not-found error codes: raw get of the deleted item: {:?}",
             raw_deleted.as_ref().map(
                 |v| json!({"removed": v["removed"], "file_id_same": v["file_id"] == json!(x.file_id.to_string())})
             )
         );
-        println!("S43 raw get of a path that never existed: {raw_never:?}");
-        println!("S43 DriveClient::get of the deleted item: {typed_deleted:?}");
+        println!("Live not-found error codes: raw get of a path that never existed: {raw_never:?}");
+        println!("Live not-found error codes: DriveClient::get of the deleted item: {typed_deleted:?}");
         assert_eq!(raw_never, Err(RawError::Api { code: 1003 }));
         assert_eq!(never, Err(DriveError::NotFound));
         assert_eq!(typed_deleted, Err(DriveError::NotFound), "a trashed item must read as NotFound");
@@ -242,7 +242,7 @@ async fn not_found_codes() {
 #[ignore]
 async fn wrong_password_code() {
     if std::env::var("HM_TEST_ALLOW_BAD_LOGIN").as_deref() != Ok("1") {
-        println!("S44 SKIPPED: set HM_TEST_ALLOW_BAD_LOGIN=1 to try one bad login");
+        println!("Live wrong password error code: SKIPPED: set HM_TEST_ALLOW_BAD_LOGIN=1 to try one bad login");
         return;
     }
     let env = LiveEnv::from_env();
@@ -250,7 +250,7 @@ async fn wrong_password_code() {
 
     let result = Session::connect(Arc::new(PinnedTransport::new(&env)), bad, None).await;
 
-    println!("S44 wrong password: {:?}", result.as_ref().map(|_| ()));
+    println!("Live wrong password error code: wrong password: {:?}", result.as_ref().map(|_| ()));
     assert!(matches!(result, Err(DriveError::InvalidCredentials)), "{:?}", result.map(|_| ()));
 }
 
@@ -258,7 +258,7 @@ async fn wrong_password_code() {
 #[ignore]
 async fn enforced_two_factor_code() {
     let Ok(account) = std::env::var("HM_TEST_ENFORCED_2FA_ACCOUNT") else {
-        println!("S47 SKIPPED: HM_TEST_ENFORCED_2FA_ACCOUNT is not set");
+        println!("Live enforced two-factor error code: SKIPPED: HM_TEST_ENFORCED_2FA_ACCOUNT is not set");
         return;
     };
     let env = LiveEnv::from_env();
@@ -270,7 +270,7 @@ async fn enforced_two_factor_code() {
         Err(e) => Err(e),
     };
 
-    println!("S47 enforced 2FA that is not set up: {outcome:?}");
+    println!("Live enforced two-factor error code: enforced 2FA that is not set up: {outcome:?}");
     assert_eq!(outcome, Err(DriveError::OtpEnforced));
 }
 
@@ -278,7 +278,7 @@ async fn enforced_two_factor_code() {
 #[ignore]
 async fn two_factor_login() {
     let Ok(account) = std::env::var("HM_TEST_2FA_ACCOUNT") else {
-        println!("S33 SKIPPED: HM_TEST_2FA_ACCOUNT is not set");
+        println!("Live two-factor sign-in flow: SKIPPED: HM_TEST_2FA_ACCOUNT is not set");
         return;
     };
     let env = LiveEnv::from_env();
@@ -296,7 +296,7 @@ async fn two_factor_login() {
         Session::connect(transport(), Credentials { device: Some(device), ..cred }, None).await.expect("device login");
     remembered.0.logout().await.unwrap();
 
-    println!("S33 without OTP: {required:?}; wrong OTP: {invalid:?}");
+    println!("Live two-factor sign-in flow: without OTP: {required:?}; wrong OTP: {invalid:?}");
     assert_eq!(required, Err(DriveError::OtpRequired));
     assert_eq!(invalid, Err(DriveError::OtpInvalid));
 }

@@ -5,8 +5,8 @@ mod diag;
 mod harness;
 mod probe;
 #[cfg(feature = "live-slow")]
-mod s26_resume;
-#[cfg(feature = "live-slow")]
-mod s34_tmp_retention;
+mod resume;
 mod scenarios;
 mod support;
+#[cfg(feature = "live-slow")]
+mod tmp_retention;

@@ -94,8 +94,8 @@ async fn observe_retention(sessions: Sessions, rec: &Recorder, folder_id: &str) 
     let _ = upload.await;
 
     let first = query(&session, &target, &tmp_id).await;
-    rec.observe("S34 first query after abort", result_value(&first));
-    assert_eq!(first, Err(RawError::Api { code: 1054 }), "S34 premise: the first query after an abort must be 1054");
+    rec.observe("Live temporary upload retention is observed: first query after abort", result_value(&first));
+    assert_eq!(first, Err(RawError::Api { code: 1054 }), "Live temporary upload retention is observed: premise: the first query after an abort must be 1054");
 
     let released = loop {
         tokio::time::sleep(Duration::from_secs(20)).await;
@@ -104,8 +104,8 @@ async fn observe_retention(sessions: Sessions, rec: &Recorder, folder_id: &str) 
             other => break other,
         }
     };
-    rec.observe("S34 lock released after seconds", json!(aborted_at.elapsed().as_secs()));
-    rec.observe("S34 query after lock release", result_value(&released));
+    rec.observe("Live temporary upload retention is observed: lock released after seconds", json!(aborted_at.elapsed().as_secs()));
+    rec.observe("Live temporary upload retention is observed: query after lock release", result_value(&released));
     rec.flush();
 
     for round in 1..=8 {
@@ -114,7 +114,7 @@ async fn observe_retention(sessions: Sessions, rec: &Recorder, folder_id: &str) 
         if let Err(RawError::Api { code }) = &result
             && *code != 1054
         {
-            rec.observe(&format!("S34 round {round}: error after 15 min idle"), json!(code));
+            rec.observe(&format!("Live temporary upload retention is observed: round {round}: error after 15 min idle"), json!(code));
             let (fresh, _) =
                 Raw::login(&LiveEnv::from_env(), session.ch.clone(), session.info.clone()).await.expect("re-login");
             fresh.confine(session.guard());
@@ -122,10 +122,10 @@ async fn observe_retention(sessions: Sessions, rec: &Recorder, folder_id: &str) 
             sessions.lock().await.push(session.clone());
             result = query(&session, &target, &tmp_id).await;
         }
-        rec.observe(&format!("S34 round {round} ({} min after release)", round * 15), result_value(&result));
+        rec.observe(&format!("Live temporary upload retention is observed: round {round} ({} min after release)", round * 15), result_value(&result));
         rec.flush();
         if result.as_ref().is_ok_and(|v| v["tmp_newly_created"] == json!(true)) {
-            rec.observe("S34 temporary file gone; lower bound minutes after release", json!(round * 15));
+            rec.observe("Live temporary upload retention is observed: temporary file gone; lower bound minutes after release", json!(round * 15));
             break;
         }
     }

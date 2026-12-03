@@ -65,6 +65,20 @@ relay_token=""
 probe=""
 denied=unknown
 
+# Scenario titles of specs 2611.0006 and 2611.0008, used in the PASS, FAIL and NOTE lines.
+host_listens="Only the host app may listen"
+views_shown="Domain shows the views"
+denial_recorded="Extension denial state is recorded"
+relay_reached="Rust reaches the NAS through the relay"
+placeholder_opened="Placeholder downloads on open"
+local_create="Local create reaches the NAS"
+local_rename_delete="Local rename and delete reach the NAS"
+nas_change="NAS change reaches Finder"
+relay_speed="Relay speed is at least 90 percent"
+domain_removed="Cleanup removes the domain"
+serve_ends="Serve mode ends cleanly without leaks"
+success_criteria="Live run meets the success criteria"
+
 fail() {
   echo "FAIL $1: $2"
   $finishing || exit 1
@@ -236,11 +250,11 @@ finish() {
   finishing=true
   rm -f "$dev_credentials"
   if $folder_created; then
-    drive rmdir "$folder" || { echo "FAIL L6: cannot delete $folder"; status=1; }
+    drive rmdir "$folder" || { echo "FAIL $domain_removed: cannot delete $folder"; status=1; }
   fi
   if $signed_in && ! $blocked; then
     line=$(hostapp sign-out)
-    [[ $line == "OK sign-out keychain=absent" ]] || { echo "FAIL L6: sign-out answered <$line>"; status=1; }
+    [[ $line == "OK sign-out keychain=absent" ]] || { echo "FAIL $domain_removed: sign-out answered <$line>"; status=1; }
   fi
   stop_serve || { echo "FAIL cleanup: the --serve instance did not end"; status=1; }
   stop_any_serve "without a known pid"
@@ -282,14 +296,14 @@ build() {
 }
 
 # "Only the host app may listen": the extension keeps network.client alone.
-scenario_e0() {
+scenario_only_the_host_app_may_listen() {
   local app_entitlements extension_entitlements
   app_entitlements=$(codesign -d --entitlements - --xml "$built_app" 2>/dev/null)
   extension_entitlements=$(codesign -d --entitlements - --xml "$built_app/Contents/PlugIns/FileProviderExtension.appex" 2>/dev/null)
-  [[ -n $extension_entitlements ]] || fail E0 "cannot read the extension's entitlements"
-  [[ $app_entitlements == *com.apple.security.network.server* ]] || fail E0 "Synonym.app lacks com.apple.security.network.server"
-  [[ $extension_entitlements != *com.apple.security.network.server* ]] || fail E0 "the extension has com.apple.security.network.server"
-  pass E0
+  [[ -n $extension_entitlements ]] || fail "$host_listens" "cannot read the extension's entitlements"
+  [[ $app_entitlements == *com.apple.security.network.server* ]] || fail "$host_listens" "Synonym.app lacks com.apple.security.network.server"
+  [[ $extension_entitlements != *com.apple.security.network.server* ]] || fail "$host_listens" "the extension has com.apple.security.network.server"
+  pass "$host_listens"
 }
 
 # The app must not be in a hidden folder, or System Settings does not list its extension.
@@ -334,7 +348,7 @@ sign_in() {
     "$account" "$password" "$base_url" "$cert_sha256" > "$dev_credentials")
   signed_in=true
   line=$(hostapp dev-sign-in)
-  [[ ! -e $dev_credentials ]] || fail L1 "dev-credentials.env still exists after --dev-sign-in"
+  [[ ! -e $dev_credentials ]] || fail "$views_shown" "dev-credentials.env still exists after --dev-sign-in"
   case "$line" in
     "OK dev-sign-in "*) echo "NOTE registration: ${line#OK dev-sign-in }" ;;
     "ERROR dev-sign-in user-disabled")
@@ -358,23 +372,23 @@ Local Network, then run this script again.
 EOF
       exit 2
       ;;
-    *) fail L1 "dev-sign-in answered <$line>" ;;
+    *) fail "$views_shown" "dev-sign-in answered <$line>" ;;
   esac
 }
 
-scenario_l1() {
+scenario_domain_shows_the_views() {
   local line expected actual
   line=$(hostapp domain-path)
-  [[ $line == "OK domain-path "* ]] || fail L1 "domain-path answered <$line>"
+  [[ $line == "OK domain-path "* ]] || fail "$views_shown" "domain-path answered <$line>"
   domain=${line#OK domain-path }
-  [[ $(dirname "$domain") == "$cloud" ]] || fail L1 "domain folder is not directly in ~/Library/CloudStorage"
-  listable_within "$domain" "$listable_seconds" || fail L1 "${domain/#$HOME/~} was not listable within ${listable_seconds}s"
-  drive views > "$work/views" || fail L1 "cannot list the views"
+  [[ $(dirname "$domain") == "$cloud" ]] || fail "$views_shown" "domain folder is not directly in ~/Library/CloudStorage"
+  listable_within "$domain" "$listable_seconds" || fail "$views_shown" "${domain/#$HOME/~} was not listable within ${listable_seconds}s"
+  drive views > "$work/views" || fail "$views_shown" "cannot list the views"
   expected=$(LC_ALL=C sort "$work/views")
   actual=$(with_timeout 30 ls -1 "$domain" | LC_ALL=C sort)
-  [[ $actual == "$expected" ]] || fail L1 "the domain folder does not list exactly the $(wc -l < "$work/views" | tr -d ' ') views"
-  echo "NOTE L1 domain folder: ${domain/#$HOME/~}"
-  pass L1
+  [[ $actual == "$expected" ]] || fail "$views_shown" "the domain folder does not list exactly the $(wc -l < "$work/views" | tr -d ' ') views"
+  echo "NOTE $views_shown: domain folder: ${domain/#$HOME/~}"
+  pass "$views_shown"
 }
 
 # The extension's log lines, for "Extension denial state is recorded". Without access to them it
@@ -389,12 +403,12 @@ start_extension_log() {
 
 # "Extension denial state is recorded": before the relay runs, the first listing that needs the NAS shows whether macOS denies
 # the extension the local network. Never fails.
-scenario_e1a() {
+scenario_extension_denial_state_is_recorded() {
   local listed=false
   probe=$(grep -vx 'My Drive' "$work/views" | head -1)
   [[ -n $probe ]] || probe="My Drive"
   if [[ -e $relay_file ]]; then
-    echo "NOTE E1 relay.json existed before --serve; removed"
+    echo "NOTE $denial_recorded: relay.json existed before --serve; removed"
     rm -f "$relay_file"
   fi
   start_extension_log
@@ -411,8 +425,8 @@ scenario_e1a() {
     denied=unknown
   fi
   case "$denied" in
-    unknown) echo "NOTE E1 denial state unknown" ;;
-    *) echo "NOTE E1 extension denied=$denied" ;;
+    unknown) echo "NOTE $denial_recorded: denial state unknown" ;;
+    *) echo "NOTE $denial_recorded: extension denied=$denied" ;;
   esac
 }
 
@@ -426,22 +440,22 @@ start_serve() {
     sleep 0.1
     ((waited++))
   done
-  [[ $line == "OK serve pid="* && -e $relay_file ]] || fail E1 "serve answered <${line:-nothing}>"
+  [[ $line == "OK serve pid="* && -e $relay_file ]] || fail "$relay_reached" "serve answered <${line:-nothing}>"
   serve_pid=${line#OK serve pid=}
   if ! [[ $serve_pid =~ ^[0-9]+$ ]] || ! kill -0 "$serve_pid" 2>/dev/null; then
-    fail E1 "the --serve instance is not running"
+    fail "$relay_reached" "the --serve instance is not running"
   fi
   relay_token=$(sed -nE 's/.*"token": *"([0-9a-fA-F]{64})".*/\1/p' "$relay_file")
-  [[ -n $relay_token ]] || fail E1 "relay.json has no token"
+  [[ -n $relay_token ]] || fail "$relay_reached" "relay.json has no token"
 }
 
 # "Rust reaches the NAS through the relay": through the relay, the extension reaches the NAS.
-scenario_e1b() {
+scenario_rust_reaches_the_nas_through_the_relay() {
   local denial_lines_before late listed=false deadline
   denial_lines_before=$(count_lines 'localNetworkDenied=true' "$extension_log")
   start_serve
   if [[ $denied == false ]]; then
-    echo "NOTE E1 the relay is checked after L2"
+    echo "NOTE $relay_reached: the relay is checked after $placeholder_opened"
     return
   fi
   deadline=$((SECONDS + 60))
@@ -452,11 +466,11 @@ scenario_e1b() {
     sleep 2
   done
   late=$(($(count_lines 'localNetworkDenied=true' "$extension_log") - denial_lines_before))
-  ((late > 0)) && echo "NOTE E1 late denial lines=$late"
-  $listed || fail E1 "the probe folder was not listable through the relay within 60s"
-  relay_carried_data || fail E1 "serve-log.txt shows no relayed session with data both ways"
-  echo "NOTE E1 sessions=$(relay_sessions)"
-  pass E1
+  ((late > 0)) && echo "NOTE $relay_reached: late denial lines=$late"
+  $listed || fail "$relay_reached" "the probe folder was not listable through the relay within 60s"
+  relay_carried_data || fail "$relay_reached" "serve-log.txt shows no relayed session with data both ways"
+  echo "NOTE $relay_reached: sessions=$(relay_sessions)"
+  pass "$relay_reached"
 }
 
 wait_for_file() {
@@ -468,27 +482,27 @@ wait_for_file() {
   return 1
 }
 
-scenario_l2() {
+scenario_placeholder_downloads_on_open() {
   local line placeholder
   folder="hm-test-$(openssl rand -hex 8)"
-  drive mkdir "$folder" || fail L2 "cannot create the test folder"
+  drive mkdir "$folder" || fail "$placeholder_opened" "cannot create the test folder"
   folder_created=true
-  head -c $((5 * mib)) /dev/urandom > "$work/l2.bin"
-  drive upload "$folder" "$work/l2.bin" l2.bin > /dev/null || fail L2 "cannot upload l2.bin"
+  head -c $((5 * mib)) /dev/urandom > "$work/placeholder.bin"
+  drive upload "$folder" "$work/placeholder.bin" placeholder.bin > /dev/null || fail "$placeholder_opened" "cannot upload placeholder.bin"
   line=$(hostapp poll)
-  [[ $line == "OK poll journal_added="* ]] || fail L2 "poll answered <$line>"
-  placeholder="$domain/My Drive/$folder/l2.bin"
-  wait_for_file "$placeholder" || fail L2 "l2.bin did not appear in Finder within ${appear_seconds}s"
+  [[ $line == "OK poll journal_added="* ]] || fail "$placeholder_opened" "poll answered <$line>"
+  placeholder="$domain/My Drive/$folder/placeholder.bin"
+  wait_for_file "$placeholder" || fail "$placeholder_opened" "placeholder.bin did not appear in Finder within ${appear_seconds}s"
   # shellcheck disable=SC2010
-  ls -lO "$placeholder" | grep dataless > /dev/null || fail L2 "l2.bin is not dataless before reading"
-  [[ $(stat -f %z "$placeholder") == $((5 * mib)) ]] || fail L2 "l2.bin does not declare 5 MiB"
-  with_timeout 60 cat "$placeholder" > "$work/l2.read" || fail L2 "cannot read l2.bin"
-  [[ $(sha256_of "$work/l2.read") == $(sha256_of "$work/l2.bin") ]] || fail L2 "l2.bin content differs"
-  pass L2
+  ls -lO "$placeholder" | grep dataless > /dev/null || fail "$placeholder_opened" "placeholder.bin is not dataless before reading"
+  [[ $(stat -f %z "$placeholder") == $((5 * mib)) ]] || fail "$placeholder_opened" "placeholder.bin does not declare 5 MiB"
+  with_timeout 60 cat "$placeholder" > "$work/placeholder.read" || fail "$placeholder_opened" "cannot read placeholder.bin"
+  [[ $(sha256_of "$work/placeholder.read") == $(sha256_of "$work/placeholder.bin") ]] || fail "$placeholder_opened" "placeholder.bin content differs"
+  pass "$placeholder_opened"
   if [[ $denied == false ]]; then
-    relay_carried_data || fail E1 "serve-log.txt shows no relayed session with data both ways after L2"
-    echo "NOTE E1 sessions=$(relay_sessions)"
-    pass E1
+    relay_carried_data || fail "$relay_reached" "serve-log.txt shows no relayed session with data both ways after $placeholder_opened"
+    echo "NOTE $relay_reached: sessions=$(relay_sessions)"
+    pass "$relay_reached"
   fi
 }
 
@@ -516,51 +530,51 @@ wait_for_remote_gone() {
   return 1
 }
 
-l3_id=""
+created_id=""
 
-scenario_l3() {
+scenario_local_create_reaches_the_nas() {
   local local_dir="$domain/My Drive/$folder" entry
-  head -c $((256 * 1024)) /dev/urandom > "$work/l3.bin"
-  cp "$work/l3.bin" "$local_dir/l3.bin" || fail L3 "cannot write l3.bin in Finder"
-  entry=$(wait_for_remote l3.bin) || fail L3 "l3.bin did not reach the NAS within ${appear_seconds}s"
-  l3_id=${entry%% *}
-  [[ ${entry##* } == $((256 * 1024)) ]] || fail L3 "l3.bin has the wrong size on the NAS"
-  drive cat "$folder" l3.bin "$work/l3.remote" || fail L3 "cannot download l3.bin"
-  cmp -s "$work/l3.bin" "$work/l3.remote" || fail L3 "l3.bin content differs on the NAS"
-  pass L3
+  head -c $((256 * 1024)) /dev/urandom > "$work/created.bin"
+  cp "$work/created.bin" "$local_dir/created.bin" || fail "$local_create" "cannot write created.bin in Finder"
+  entry=$(wait_for_remote created.bin) || fail "$local_create" "created.bin did not reach the NAS within ${appear_seconds}s"
+  created_id=${entry%% *}
+  [[ ${entry##* } == $((256 * 1024)) ]] || fail "$local_create" "created.bin has the wrong size on the NAS"
+  drive cat "$folder" created.bin "$work/created.remote" || fail "$local_create" "cannot download created.bin"
+  cmp -s "$work/created.bin" "$work/created.remote" || fail "$local_create" "created.bin content differs on the NAS"
+  pass "$local_create"
 }
 
-scenario_l4() {
+scenario_local_rename_and_delete_reach_the_nas() {
   local local_dir="$domain/My Drive/$folder" entry
-  mv "$local_dir/l3.bin" "$local_dir/l4.bin" || fail L4 "cannot rename in Finder"
-  entry=$(wait_for_remote l4.bin) || fail L4 "the new name did not reach the NAS within ${appear_seconds}s"
-  [[ ${entry%% *} == "$l3_id" ]] || fail L4 "the renamed file has a new file_id"
-  wait_for_remote_gone l3.bin || fail L4 "the old name is still listed"
-  rm "$local_dir/l4.bin" || fail L4 "cannot delete in Finder"
-  wait_for_remote_gone l4.bin || fail L4 "the deleted file is still listed after ${appear_seconds}s"
-  pass L4
+  mv "$local_dir/created.bin" "$local_dir/renamed.bin" || fail "$local_rename_delete" "cannot rename in Finder"
+  entry=$(wait_for_remote renamed.bin) || fail "$local_rename_delete" "the new name did not reach the NAS within ${appear_seconds}s"
+  [[ ${entry%% *} == "$created_id" ]] || fail "$local_rename_delete" "the renamed file has a new file_id"
+  wait_for_remote_gone created.bin || fail "$local_rename_delete" "the old name is still listed"
+  rm "$local_dir/renamed.bin" || fail "$local_rename_delete" "cannot delete in Finder"
+  wait_for_remote_gone renamed.bin || fail "$local_rename_delete" "the deleted file is still listed after ${appear_seconds}s"
+  pass "$local_rename_delete"
 }
 
-scenario_l5() {
+scenario_nas_change_reaches_finder() {
   local line added deadline expected
-  head -c $((5 * mib)) /dev/urandom > "$work/l5.bin"
-  drive upload "$folder" "$work/l5.bin" l2.bin > /dev/null || fail L5 "cannot upload the new version"
+  head -c $((5 * mib)) /dev/urandom > "$work/new-version.bin"
+  drive upload "$folder" "$work/new-version.bin" placeholder.bin > /dev/null || fail "$nas_change" "cannot upload the new version"
   line=$(hostapp poll)
-  [[ $line == "OK poll journal_added="* ]] || fail L5 "poll answered <$line>"
+  [[ $line == "OK poll journal_added="* ]] || fail "$nas_change" "poll answered <$line>"
   added=${line#OK poll journal_added=}
-  ((added >= 1)) || fail L5 "poll found no change (journal_added=$added)"
-  expected=$(sha256_of "$work/l5.bin")
+  ((added >= 1)) || fail "$nas_change" "poll found no change (journal_added=$added)"
+  expected=$(sha256_of "$work/new-version.bin")
   deadline=$((SECONDS + refresh_seconds))
   while ((SECONDS < deadline)); do
-    if with_timeout 30 cat "$domain/My Drive/$folder/l2.bin" > "$work/l5.read" 2>/dev/null &&
-      [[ $(sha256_of "$work/l5.read") == "$expected" ]]; then
-      echo "NOTE L5 journal_added=$added"
-      pass L5
+    if with_timeout 30 cat "$domain/My Drive/$folder/placeholder.bin" > "$work/new-version.read" 2>/dev/null &&
+      [[ $(sha256_of "$work/new-version.read") == "$expected" ]]; then
+      echo "NOTE $nas_change: journal_added=$added"
+      pass "$nas_change"
       return
     fi
     sleep 2
   done
-  fail L5 "Finder did not show the new content within ${refresh_seconds}s"
+  fail "$nas_change" "Finder did not show the new content within ${refresh_seconds}s"
 }
 
 last_ms=0
@@ -582,7 +596,7 @@ timed_transfer() {
   fi
   after=$(relay_sessions)
   if [[ $mode == B ]] && ((after <= before)); then
-    fail E3 "relay not used"
+    fail "$relay_speed" "relay not used"
   fi
   if [[ $mode == A ]]; then
     direct_sessions=$((direct_sessions + after - before))
@@ -592,7 +606,7 @@ timed_transfer() {
 }
 
 # One A B B A round of $1 (upload or download). Sets round_a and round_b, the sums in ms.
-e3_round() {
+speed_round() {
   local direction=$1 mode
   round_a=0
   round_b=0
@@ -600,11 +614,11 @@ e3_round() {
     if [[ $direction == upload ]]; then
       uploads=$((uploads + 1))
       timed_transfer "$mode" time-upload "$folder" "$bench" "bench-u$uploads.bin" ||
-        fail E3 "upload $mode failed"
+        fail "$relay_speed" "upload $mode failed"
     else
       timed_transfer "$mode" time-cat "$folder" bench-u1.bin "$work/bench.read" ||
-        fail E3 "download $mode failed"
-      [[ $(sha256_of "$work/bench.read") == "$bench_sha" ]] || fail E3 "downloaded content differs"
+        fail "$relay_speed" "download $mode failed"
+      [[ $(sha256_of "$work/bench.read") == "$bench_sha" ]] || fail "$relay_speed" "downloaded content differs"
       rm -f "$work/bench.read"
     fi
     if [[ $mode == A ]]; then
@@ -628,11 +642,11 @@ ratio_ok() {
 bench_sha=""
 
 # One untimed transfer in the direction of $1, so the first timed run does not start cold.
-e3_warm_up() {
+speed_warm_up() {
   if [[ $1 == upload ]]; then
-    drive upload "$folder" "$bench" bench-warm.bin > /dev/null || fail E3 "warm-up upload failed"
+    drive upload "$folder" "$bench" bench-warm.bin > /dev/null || fail "$relay_speed" "warm-up upload failed"
   else
-    drive cat "$folder" bench-u1.bin "$work/bench.read" || fail E3 "warm-up download failed"
+    drive cat "$folder" bench-u1.bin "$work/bench.read" || fail "$relay_speed" "warm-up download failed"
     rm -f "$work/bench.read"
   fi
 }
@@ -640,22 +654,22 @@ e3_warm_up() {
 # "Relay speed is at least 90 percent": through the relay, 200 MiB moves at least 90% as fast as directly. Each direction starts
 # with one untimed warm-up transfer. A run that misses the bar gets one more A B B A round, and
 # both rounds count together.
-scenario_e3() {
+scenario_relay_speed_is_at_least_90_percent() {
   local direction a b final_upload final_download
   head -c $((200 * mib)) /dev/urandom > "$bench"
   bench_sha=$(sha256_of "$bench")
   for direction in upload download; do
-    e3_warm_up "$direction"
-    e3_round "$direction"
+    speed_warm_up "$direction"
+    speed_round "$direction"
     a=$round_a
     b=$round_b
     if ! ratio_ok "$a" "$b"; then
-      echo "NOTE E3 $direction round=1 ratio=$(ratio "$a" "$b")"
-      e3_round "$direction"
-      echo "NOTE E3 $direction round=2 ratio=$(ratio "$round_a" "$round_b")"
+      echo "NOTE $relay_speed: $direction round=1 ratio=$(ratio "$a" "$b")"
+      speed_round "$direction"
+      echo "NOTE $relay_speed: $direction round=2 ratio=$(ratio "$round_a" "$round_b")"
       a=$((a + round_a))
       b=$((b + round_b))
-      ratio_ok "$a" "$b" || fail E3 "$direction ratio=$(ratio "$a" "$b")"
+      ratio_ok "$a" "$b" || fail "$relay_speed" "$direction ratio=$(ratio "$a" "$b")"
     fi
     if [[ $direction == upload ]]; then
       final_upload=$(ratio "$a" "$b")
@@ -664,33 +678,33 @@ scenario_e3() {
     fi
   done
   rm -f "$bench"
-  ((direct_sessions > 0)) && echo "NOTE E3 relay sessions during a direct run=$direct_sessions"
-  echo "NOTE E3 upload ratio=$final_upload download ratio=$final_download"
-  pass E3
+  ((direct_sessions > 0)) && echo "NOTE $relay_speed: relay sessions during a direct run=$direct_sessions"
+  echo "NOTE $relay_speed: upload ratio=$final_upload download ratio=$final_download"
+  pass "$relay_speed"
 }
 
-scenario_l6() {
+scenario_cleanup_removes_the_domain() {
   local line
-  drive rmdir "$folder" || fail L6 "cannot delete the test folder"
+  drive rmdir "$folder" || fail "$domain_removed" "cannot delete the test folder"
   folder_created=false
   line=$(hostapp sign-out)
   signed_in=false
-  [[ $line == "OK sign-out keychain=absent" ]] || fail L6 "sign-out answered <$line>"
-  ! domain_is_registered || fail L6 "the domain is still in fileproviderctl dump"
-  [[ ! -e $domain ]] || fail L6 "${domain/#$HOME/~} still exists"
+  [[ $line == "OK sign-out keychain=absent" ]] || fail "$domain_removed" "sign-out answered <$line>"
+  ! domain_is_registered || fail "$domain_removed" "the domain is still in fileproviderctl dump"
+  [[ ! -e $domain ]] || fail "$domain_removed" "${domain/#$HOME/~} still exists"
   teardown_done=true
-  pass L6
+  pass "$domain_removed"
 }
 
 # "Serve mode ends cleanly without leaks": the relay stops on SIGTERM, deletes relay.json, and no log holds the NAS host or the token.
-scenario_e4() {
-  stop_serve || fail E4 "the --serve instance did not end within ${stop_seconds}s"
-  [[ ! -e $relay_file ]] || fail E4 "relay.json still exists"
-  [[ -f $serve_log ]] || fail E4 "serve-log.txt does not exist"
-  ! grep -qF -e "$nas_host" "$serve_log" || fail E4 "serve-log.txt contains the NAS host"
-  ! grep -qF -e "$relay_token" "$serve_log" || fail E4 "serve-log.txt contains the relay token"
-  ! grep -qF -e "$nas_host" "$extension_log" || fail E4 "extension.log contains the NAS host"
-  pass E4
+scenario_serve_mode_ends_cleanly_without_leaks() {
+  stop_serve || fail "$serve_ends" "the --serve instance did not end within ${stop_seconds}s"
+  [[ ! -e $relay_file ]] || fail "$serve_ends" "relay.json still exists"
+  [[ -f $serve_log ]] || fail "$serve_ends" "serve-log.txt does not exist"
+  ! grep -qF -e "$nas_host" "$serve_log" || fail "$serve_ends" "serve-log.txt contains the NAS host"
+  ! grep -qF -e "$relay_token" "$serve_log" || fail "$serve_ends" "serve-log.txt contains the relay token"
+  ! grep -qF -e "$nas_host" "$extension_log" || fail "$serve_ends" "extension.log contains the NAS host"
+  pass "$serve_ends"
 }
 
 main() {
@@ -703,21 +717,21 @@ main() {
   other_before=$(other_domains)
   trap finish EXIT
   build
-  scenario_e0
+  scenario_only_the_host_app_may_listen
   install_app
   clean_start
   sign_in
-  scenario_l1
-  scenario_e1a
-  scenario_e1b
-  scenario_l2
-  scenario_l3
-  scenario_l4
-  scenario_l5
-  scenario_e3
-  scenario_l6
-  scenario_e4
-  pass E2
+  scenario_domain_shows_the_views
+  scenario_extension_denial_state_is_recorded
+  scenario_rust_reaches_the_nas_through_the_relay
+  scenario_placeholder_downloads_on_open
+  scenario_local_create_reaches_the_nas
+  scenario_local_rename_and_delete_reach_the_nas
+  scenario_nas_change_reaches_finder
+  scenario_relay_speed_is_at_least_90_percent
+  scenario_cleanup_removes_the_domain
+  scenario_serve_mode_ends_cleanly_without_leaks
+  pass "$success_criteria"
 }
 
 main
