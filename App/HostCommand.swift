@@ -148,7 +148,7 @@ struct HostCommandRunner {
     /// returns. No domain, polling or login item. The result is written once the relay is ready;
     /// at the end nothing is written, because scripts/e2e.sh may be running another action then.
     private func serve() async -> String {
-        guard let stored = AccountRecords.storedCredentials(deps.accounts) else {
+        guard let stored = try? AccountRecords.storedCredentials(deps.accounts) else {
             return write("ERROR serve NotAuthenticated")
         }
         let core: CoreFacade
@@ -173,7 +173,7 @@ struct HostCommandRunner {
     #endif
 
     private func poll() async -> String {
-        guard let stored = AccountRecords.storedCredentials(deps.accounts) else {
+        guard let stored = try? AccountRecords.storedCredentials(deps.accounts) else {
             return "ERROR poll NotAuthenticated"
         }
         let core: CoreFacade

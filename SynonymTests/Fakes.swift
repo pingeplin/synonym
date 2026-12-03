@@ -476,7 +476,15 @@ final class FakeAccounts: AccountStoring, @unchecked Sendable {
         config = nil
     }
 
-    func loadSecrets(account: String) throws -> Secrets? { secrets[account] }
+    /// Thrown by the next reads of `loadSecrets`, first one first.
+    var loadSecretsErrors: [Error] = []
+
+    func loadSecrets(account: String) throws -> Secrets? {
+        if !loadSecretsErrors.isEmpty {
+            throw loadSecretsErrors.removeFirst()
+        }
+        return secrets[account]
+    }
 
     func saveSecrets(_ secrets: Secrets, account: String) throws {
         log?.record("saveSecrets")
@@ -487,6 +495,10 @@ final class FakeAccounts: AccountStoring, @unchecked Sendable {
     func deleteSecrets() throws {
         log?.record("deleteSecrets")
         secrets = [:]
+    }
+
+    func updateSecretsAccessibility() throws {
+        log?.record("updateSecretsAccessibility")
     }
 
     func loadPendingAttention() -> PendingAttention? { pendingAttention }

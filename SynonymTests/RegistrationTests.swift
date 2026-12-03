@@ -1,4 +1,5 @@
 import Shared
+import Security
 import XCTest
 
 @MainActor
@@ -164,6 +165,36 @@ final class RegistrationTests: XCTestCase {
 
         XCTAssertEqual(h.controller.state, .needsSignIn)
         XCTAssertEqual(h.log.count(add), 0)
+    }
+
+    func testH20LockedKeychainWaitsForTheUnlockAndKeepsTheAccount() async {
+        let h = Harness()
+        h.storeAccount()
+        let locked = KeychainError(status: errSecInteractionNotAllowed)
+        h.accounts.loadSecretsErrors = [locked, locked]
+
+        let started = h.controller.start()
+        await h.clock.settle()
+        let whileLocked = h.log.count(add)
+        await h.clock.advance(to: 2 * HostController.lockedKeychainRetrySeconds)
+        await started.value
+
+        XCTAssertEqual(whileLocked, 0)
+        XCTAssertEqual(h.log.count(add), 1)
+        XCTAssertEqual(h.controller.state, .running(lastSync: nil))
+        XCTAssertFalse(h.states.contains(.needsSignIn))
+        XCTAssertEqual(h.log.count("updateSecretsAccessibility"), 1)
+    }
+
+    func testH20UnreadableKeychainAsksToSignInAndLogsTheStatus() async {
+        let h = Harness()
+        h.storeAccount()
+        h.accounts.loadSecretsErrors = [KeychainError(status: errSecMissingEntitlement)]
+
+        await h.controller.start().value
+
+        XCTAssertEqual(h.controller.state, .needsSignIn)
+        XCTAssertTrue(h.hostLog.warnings.contains("cannot read the keychain: KeychainError\(errSecMissingEntitlement)"))
     }
 
     func testH20NoAccountIsSignedOut() async {

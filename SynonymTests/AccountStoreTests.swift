@@ -15,6 +15,12 @@ final class FakeKeychain: KeychainAccess, @unchecked Sendable {
     func delete(service: String) throws {
         items[service] = nil
     }
+
+    private(set) var accessibilityUpdates: [String] = []
+
+    func updateAccessibility(service: String) throws {
+        accessibilityUpdates.append(service)
+    }
 }
 
 final class AccountStoreTests: XCTestCase {
@@ -112,5 +118,11 @@ final class AccountStoreTests: XCTestCase {
         }
         store.clearPendingAttention()
         XCTAssertNil(store.loadPendingAttention())
+    }
+
+    func testUpdatingTheAccessibilityTouchesOnlyTheAccountService() throws {
+        try store.updateSecretsAccessibility()
+
+        XCTAssertEqual(keychain.accessibilityUpdates, [Identifiers.keychainService])
     }
 }

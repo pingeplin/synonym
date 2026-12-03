@@ -33,10 +33,11 @@ struct AccountRecords {
         return config
     }
 
-    /// The stored configuration and its secrets; nil when either is missing.
-    static func storedCredentials(_ accounts: AccountConfigStoring & AccountSecretsStoring) -> (config: AccountConfig, secrets: Secrets)? {
+    /// The stored configuration and its secrets; nil when either is missing. Throws when the
+    /// keychain cannot be read, for example while it is locked.
+    static func storedCredentials(_ accounts: AccountConfigStoring & AccountSecretsStoring) throws -> (config: AccountConfig, secrets: Secrets)? {
         guard let config = accounts.loadConfig(),
-              let secrets = (try? accounts.loadSecrets(account: config.account)) ?? nil
+              let secrets = try accounts.loadSecrets(account: config.account)
         else {
             return nil
         }

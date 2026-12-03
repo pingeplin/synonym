@@ -79,6 +79,8 @@ final class HostController: ObservableObject {
     private var signInCall: SignInCall?
     private var trustDevice = true
 
+    static let lockedKeychainRetrySeconds: Double = 5
+
     init(deps: HostDependencies, mode: HostMode = .interactive) {
         self.deps = deps
         self.mode = mode
@@ -144,10 +146,11 @@ final class HostController: ObservableObject {
             setState(.signedOut)
             return
         }
-        guard loadStoredCore() else {
+        guard await loadStoredCoreOnceUnlocked() else {
             setState(.needsSignIn)
             return
         }
+        updateSecretsAccessibility()
         let ids = (try? await deps.domains.domainIDs()) ?? []
         if ids.contains(Identifiers.domainID) {
             await registerDomain(resume: false)
@@ -157,10 +160,57 @@ final class HostController: ObservableObject {
         }
     }
 
-    /// Builds the core from the stored account; false without a stored password.
+    /// Builds the core from the stored account; false without a stored password or when the
+    /// keychain cannot be read.
     @discardableResult
     func loadStoredCore() -> Bool {
-        guard let stored = AccountRecords.storedCredentials(deps.accounts) else {
+        do {
+            return try buildStoredCore()
+        } catch {
+            deps.log.warn("cannot read the keychain: \(reasonName(error))")
+            return false
+        }
+    }
+
+    /// `loadStoredCore`, but a locked keychain is read again every few seconds: a login item can
+    /// start before the user unlocks the Mac, for example after a system update.
+    private func loadStoredCoreOnceUnlocked() async -> Bool {
+        var waited = false
+        while true {
+            do {
+                let loaded = try buildStoredCore()
+                if waited {
+                    deps.log.info("keychain unlocked")
+                }
+                return loaded
+            } catch let error as KeychainError where error.isLocked {
+                if !waited {
+                    deps.log.info("keychain locked; waiting for the unlock")
+                }
+                waited = true
+                do {
+                    try await deps.sleeper.sleep(seconds: Self.lockedKeychainRetrySeconds)
+                } catch {
+                    return false
+                }
+            } catch {
+                deps.log.warn("cannot read the keychain: \(reasonName(error))")
+                return false
+            }
+        }
+    }
+
+    /// Items saved before the accessibility changed still lock with the screen.
+    private func updateSecretsAccessibility() {
+        do {
+            try deps.accounts.updateSecretsAccessibility()
+        } catch {
+            deps.log.warn("cannot update the keychain accessibility: \(reasonName(error))")
+        }
+    }
+
+    private func buildStoredCore() throws -> Bool {
+        guard let stored = try AccountRecords.storedCredentials(deps.accounts) else {
             return false
         }
         do {

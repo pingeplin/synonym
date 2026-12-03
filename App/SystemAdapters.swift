@@ -239,6 +239,7 @@ struct UnavailableAccounts: AccountStoring {
     func loadSecrets(account: String) throws -> Secrets? { nil }
     func saveSecrets(_ secrets: Secrets, account: String) throws { throw Unavailable() }
     func deleteSecrets() throws {}
+    func updateSecretsAccessibility() throws {}
     func loadPendingAttention() -> PendingAttention? { nil }
     func savePendingAttention(_ attention: PendingAttention) {}
     func clearPendingAttention() {}

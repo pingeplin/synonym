@@ -73,6 +73,8 @@ public protocol AccountSecretsStoring: Sendable {
     func saveSecrets(_ secrets: Secrets, account: String) throws
     /// Deletes the secrets of every account.
     func deleteSecrets() throws
+    /// Moves secrets saved by an older version to the current keychain accessibility.
+    func updateSecretsAccessibility() throws
 }
 
 public protocol PendingAttentionStoring: Sendable {
@@ -130,6 +132,10 @@ public final class AccountStore: AccountStoring, @unchecked Sendable {
 
     public func deleteSecrets() throws {
         try keychain.delete(service: Identifiers.keychainService)
+    }
+
+    public func updateSecretsAccessibility() throws {
+        try keychain.updateAccessibility(service: Identifiers.keychainService)
     }
 
     public func loadPendingAttention() -> PendingAttention? {

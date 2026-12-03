@@ -6,17 +6,29 @@ public protocol KeychainAccess: Sendable {
     func write(_ data: Data, service: String, account: String) throws
     /// Deletes every item of `service`; succeeds when there is none.
     func delete(service: String) throws
+    /// Gives every item of `service` the current accessibility; succeeds when there is none.
+    func updateAccessibility(service: String) throws
 }
 
 public struct KeychainError: Error, CustomStringConvertible {
     public let status: OSStatus
+
+    public init(status: OSStatus) {
+        self.status = status
+    }
+
+    /// The keychain is locked: the same read can succeed after the user unlocks the Mac.
+    public var isLocked: Bool {
+        status == errSecInteractionNotAllowed
+    }
 
     public var description: String {
         "keychain status \(status)"
     }
 }
 
-/// Generic passwords in the data-protection keychain, shared through an access group.
+/// Generic passwords in the data-protection keychain, shared through an access group. Items stay
+/// readable after the first unlock, so a login item can read them while the screen is locked.
 public struct SystemKeychain: KeychainAccess {
     private let accessGroup: String
 
@@ -43,7 +55,8 @@ public struct SystemKeychain: KeychainAccess {
     public func write(_ data: Data, service: String, account: String) throws {
         var query = baseQuery(service: service)
         query[kSecAttrAccount as String] = account
-        let updateStatus = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        let attributes: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: Self.accessibility]
+        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
         if updateStatus == errSecSuccess {
             return
         }
@@ -51,6 +64,7 @@ public struct SystemKeychain: KeychainAccess {
             throw KeychainError(status: updateStatus)
         }
         query[kSecValueData as String] = data
+        query[kSecAttrAccessible as String] = Self.accessibility
         let addStatus = SecItemAdd(query as CFDictionary, nil)
         guard addStatus == errSecSuccess else {
             throw KeychainError(status: addStatus)
@@ -63,6 +77,16 @@ public struct SystemKeychain: KeychainAccess {
             throw KeychainError(status: status)
         }
     }
+
+    public func updateAccessibility(service: String) throws {
+        let attributes = [kSecAttrAccessible as String: Self.accessibility]
+        let status = SecItemUpdate(baseQuery(service: service) as CFDictionary, attributes as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw KeychainError(status: status)
+        }
+    }
+
+    private static let accessibility = kSecAttrAccessibleAfterFirstUnlock
 
     private func baseQuery(service: String) -> [String: Any] {
         [

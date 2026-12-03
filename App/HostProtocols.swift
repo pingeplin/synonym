@@ -191,6 +191,9 @@ func reasonName(_ error: Error) -> String {
     if let relay = error as? RelayFailure {
         return relay.rawValue
     }
+    if let keychain = error as? KeychainError {
+        return "KeychainError\(keychain.status)"
+    }
     return "NSError\((error as NSError).code)"
 }
 
