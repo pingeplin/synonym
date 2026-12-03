@@ -108,7 +108,7 @@ error: No profiles for 'com.eplin.hmsynology' were found: Xcode couldn't find an
 
 - 移除舊的 app：`fileproviderctl dump com.eplin.hmsynology.fileprovider/spike` 沒有 `domain:` 行（沒有註冊的 domain），所以不需要舊 app 的 `--teardown`。確認 `CFBundleIdentifier` 是 `com.eplin.hmsynology` 以後，執行 `lsregister -u`，然後刪除 `~/Applications/HostApp.app`。之後 `pluginkit -m -p com.apple.fileprovider-nonui` 不再列出 `com.eplin.hmsynology.fileprovider`。
 - 新的 bundle id 是新的 extension，所以使用者要在「系統設定」再啟用一次（見「手動啟用和 app 位置」）。2026-11-09 實測：改名以後第一次 e2e 在 2611.0002 "System loads extension and domain appears" 得到 `user-disabled`；專案負責人啟用 `Synonym` 以後，第二次 e2e 的 2611.0002 的 e2e 情境全部通過，2611.0002 "System loads extension and domain appears"、2611.0002 "Repeated setup and teardown stay clean"、2611.0002 "Missing keychain item reads as MISSING" 的註冊都沒有重試（`retries=0`）。
-- **新的 domain 資料夾名稱（實測）：** `~/Library/CloudStorage/Synonym-SynonymSpike`（來自 `getUserVisibleURL`，e2e 的 `NOTE System loads extension and domain appears: domain folder`）。Domain display name `Synonym Spike` 的空白被移除，和改名以前的 `HostApp-HMSpike` 規則相同。現在 `CFBundleName`、執行檔名稱和 `CFBundleDisplayName` 都是 `Synonym`，所以這次實測仍然不能分辨字首來自哪一個。
+- **新的 domain 資料夾名稱（實測）：** `~/Library/CloudStorage/Synonym-SynonymSpike`（來自 `getUserVisibleURL`，e2e 的 `NOTE S3 domain folder`，即 2611.0002 "System loads extension and domain appears"）。Domain display name `Synonym Spike` 的空白被移除，和改名以前的 `HostApp-HMSpike` 規則相同。現在 `CFBundleName`、執行檔名稱和 `CFBundleDisplayName` 都是 `Synonym`，所以這次實測仍然不能分辨字首來自哪一個。
 - `e2e.sh` 的殘留資料夾檢查用字首 `Synonym-`。
 
 ### Domain 出現以後，要等一下才能讀取
@@ -144,7 +144,7 @@ error: No profiles for 'com.eplin.hmsynology' were found: Xcode couldn't find an
 - **Deployment target 26.0：** Rust 標準函式庫是為 macOS 26.0 編譯的；deployment target 15.0 時，連結器對每個 std 物件檔發出警告。
 - **`uniffi-bindgen-swift --xcframework`** 產生 `framework module`，不適合 `-library` + `-headers` 的 xcframework，所以不使用。
 - **`pipefail` 和 `grep -q`：** `codesign -dv … | grep -qx …` 在 `pipefail` 下會失敗（SIGPIPE），`e2e.sh` 改用 `grep … > /dev/null`。
-- **Trash：** 2611.0002 "Placeholder tree matches the static tree" 印出 `NOTE Placeholder tree matches the static tree: dotfiles: .Trash`；extension 對 trash 的列舉回傳 `noSuchItem`，log 記錄 `fetchAndStartEnumeratingWithSettings … FP -1005`，沒有其他影響。
+- **Trash：** 2611.0002 "Placeholder tree matches the static tree" 印出 `NOTE S4 dotfiles: .Trash`（舊 spike 的原始輸出）；extension 對 trash 的列舉回傳 `noSuchItem`，log 記錄 `fetchAndStartEnumeratingWithSettings … FP -1005`，沒有其他影響。
 
 ### A1–A10 的狀態
 
